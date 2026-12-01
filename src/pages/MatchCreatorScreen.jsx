@@ -17,6 +17,9 @@ export default function MatchCreatorScreen() {
   const [matches,setMatches] = useState([]);
 
   const [round,setRound] = useState("QF");
+  // Match format defaults to the current 15-point tournament format. Keep it
+  // on the match so a match can be loaded with the same rules later.
+  const [gameFormat,setGameFormat] = useState(15);
   const [matchLabel,setMatchLabel] = useState("Select Match");
   const [teamA,setTeamA] = useState("Select Team");
   const [teamB,setTeamB] = useState("Select Team");
@@ -104,6 +107,7 @@ export default function MatchCreatorScreen() {
     const snap = await getDoc(doc(db,"tournamentConfig","current"));
     if(!snap.exists()) return;
     setTournament(snap.data());
+    setGameFormat(snap.data().gameFormat === 21 ? 21 : 15);
   }
 
   async function loadAllTeams() {
@@ -222,6 +226,7 @@ export default function MatchCreatorScreen() {
       round,
       teamAId: teamA,
       teamBId: teamB,
+      gameFormat,
       createdAt: serverTimestamp()
     });
 
@@ -410,3 +415,8 @@ export default function MatchCreatorScreen() {
     </div>
   );
 }
+
+
+
+
+

@@ -13,8 +13,14 @@ export default function PrematchPanel({ game }) {
   const [loadingMatches, setLoadingMatches] = useState(true);
   const [loadingResults, setLoadingResults] = useState(true);
   const [loadingTeams, setLoadingTeams] = useState(true);
+  const [tournamentFormat, setTournamentFormat] = useState(15);
+  const [matchFormat, setMatchFormat] = useState(15);
 
   useEffect(() => {
+    getDoc(doc(db, "tournamentConfig", "current")).then(snap => {
+      if (snap.exists()) setTournamentFormat(snap.data().gameFormat === 21 ? 21 : 15);
+    });
+
     const unsubscribeMatches = onSnapshot(collection(db, "tournamentMatches"), matchSnap => {
       setMatches(matchSnap.docs.map(d => ({
         id: d.id,
@@ -92,6 +98,14 @@ export default function PrematchPanel({ game }) {
     const snap = await getDoc(doc(db, "tournamentMatches", matchId));
     if (!snap.exists()) return;
     const data = snap.data();
+    const configuredFormat = data.gameFormat === 15 ? 15 : tournamentFormat;
+    setTournamentFormat(configuredFormat);
+    const selectedFormat = match.gameFormat === 15 || match.gameFormat === 21 ? match.gameFormat : configuredFormat;
+    if (selectedFormat !== configuredFormat) {
+      const override = window.confirm(`This match uses ${selectedFormat}-point format while the tournament uses ${configuredFormat}-point format. Continue with ${selectedFormat}-point format for this match?`);
+      if (!override) { setMatchFormat(configuredFormat); return; }
+    }
+    setMatchFormat(selectedFormat);
 
     const teamASnap = await getDoc(doc(db, "teams", data.teamAId));
     const teamBSnap = await getDoc(doc(db, "teams", data.teamBId));
@@ -115,7 +129,8 @@ export default function PrematchPanel({ game }) {
       teamB: {
         name: teamBData.teamName,
         players: teamBData.players
-      }
+      },
+      gameFormat: selectedFormat
     }));
   };
 
@@ -140,6 +155,19 @@ export default function PrematchPanel({ game }) {
                     {m.label}
                   </option>
                 ))}
+              </select>
+            </div>
+
+            <div className="prematch-field">
+              <label>Match Game Format</label>
+              <select value={matchFormat} onChange={(e) => {
+                const next = Number(e.target.value);
+                if (next !== tournamentFormat && !window.confirm(`This differs from the tournament ${tournamentFormat}-point format. Apply it only to this match?`)) return;
+                setMatchFormat(next);
+                dispatch({ type: "game/setGameFormat", payload: next });
+              }}>
+                <option value={21}>21 points</option>
+                <option value={15}>15 points</option>
               </select>
             </div>
 
@@ -193,3 +221,9 @@ export default function PrematchPanel({ game }) {
     </>
   );
 }
+
+
+
+
+
+

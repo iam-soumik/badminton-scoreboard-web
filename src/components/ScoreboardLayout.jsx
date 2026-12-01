@@ -57,14 +57,14 @@ export default function ScoreboardLayout({
         <LeftTeamPanel
           game={game}
           score={readOnly ? () => {} : score}
-          canScore={!readOnly && canScore}
+          canScore={!readOnly && canScore && game.matchStatus === "live"}
           isServingPlayer={isServingPlayer}
           onSwap={onSwap}
         />
 
         <CenterPanel
           game={game}
-          canScore={!readOnly && canScore}
+          canScore={!readOnly && canScore && game.matchStatus === "live"}
           undo={undo}
           announceScore={announceScore}
           manualSync={manualSync}
@@ -98,7 +98,7 @@ export default function ScoreboardLayout({
           <strong>Tip:</strong>
           <span>
             Use +1 buttons to add points. Match is played in Best of 3 games.
-            Each game is first to 21, win by 2, capped at 30.
+            Each game is first to {game.gameFormat || 21}, win by 2, capped at {game.gameFormat === 15 ? 21 : 30}.
           </span>
         </div>
       </section>
@@ -119,3 +119,6 @@ export default function ScoreboardLayout({
     </main>
   );
 }
+
+
+

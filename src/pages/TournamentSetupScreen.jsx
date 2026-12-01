@@ -9,6 +9,7 @@ export default function TournamentSetupScreen(){
   const [venue,setVenue] = useState("");
   const [date,setDate] = useState("");
   const [teamCount,setTeamCount] = useState(8);
+  const [gameFormat,setGameFormat] = useState(15);
 
   const [firstRound,setFirstRound] = useState("");
 
@@ -46,6 +47,7 @@ export default function TournamentSetupScreen(){
     setDate(data.date || "")
     setTeamCount(data.teamCount || 8)
     setFirstRound(data.firstRound || "QF")
+    setGameFormat(data.gameFormat === 21 ? 21 : 15)
 
   }
 
@@ -63,6 +65,7 @@ export default function TournamentSetupScreen(){
         date,
         teamCount,
         firstRound: round,
+        gameFormat,
         createdAt: serverTimestamp()
       }
     )
@@ -116,6 +119,12 @@ export default function TournamentSetupScreen(){
           <option value={32}>32 Teams</option>
         </select>
 
+        <label>Game Format</label>
+        <select value={gameFormat} onChange={e=>setGameFormat(Number(e.target.value))}>
+          <option value={21}>21-point game</option>
+          <option value={15}>15-point game</option>
+        </select>
+
         <div className="round-info">
           First Round: <b>{firstRound}</b>
         </div>
@@ -130,3 +139,7 @@ export default function TournamentSetupScreen(){
 
   )
 }
+
+
+
+

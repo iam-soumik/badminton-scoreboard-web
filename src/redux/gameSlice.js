@@ -71,6 +71,11 @@ const gameSlice = createSlice({
       return engine.getState();
     },
 
+    setGameFormat(state, action) {
+      engine.setGameFormat(action.payload);
+      return engine.getState();
+    },
+
     setFirstServerTeam(state, action) {
       engine.setFirstServerTeam(action.payload);
       return engine.getState();
@@ -89,7 +94,11 @@ export const { addPoint, undo, reset,
                startMatch, pauseMatch, resumeMatch, 
                loadPrematch, swapPlayers, swapTeams,
                clearLastSetResult, startNewMatch,
-               setFirstServerTeam, confirmThirdSetSwap
+               setFirstServerTeam, confirmThirdSetSwap, setGameFormat
 } = gameSlice.actions;
 
 export default gameSlice.reducer;
+
+
+
+

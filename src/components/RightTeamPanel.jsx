@@ -28,7 +28,7 @@ export default function RightTeamPanel({
         )}
 
         {/* 🔄 Swap Button (Only One) */}
-        {!game.started && !game.matchFinished && (
+        {game.matchStatus === "idle" && !game.matchFinished && (
           <button
             className="swap-btn"
             onClick={() => onSwap(rightTeam)}

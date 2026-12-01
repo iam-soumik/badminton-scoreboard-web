@@ -1,14 +1,18 @@
 export function createScoringEngine() {
-  const RULES = {
-    TARGET: 21,
-    WIN_BY: 2,
-    MAX: 30,
-    MAX_GAMES: 3,
+  const FORMAT_RULES = {
+    15: { TARGET: 15, MAX: 21, COURT_SWAP: 8 },
+    21: { TARGET: 21, MAX: 30, COURT_SWAP: 11 },
+  }
+
+  function getRules() {
+    return FORMAT_RULES[state.gameFormat] || FORMAT_RULES[15]
   }
 
   function initialState() {
     return {
       // 🔢 Logical team scores
+      gameFormat: 15,
+
       score: {
         teamA: 0,
         teamB: 0,
@@ -89,6 +93,7 @@ export function createScoringEngine() {
   /* ---------------- HELPERS ---------------- */
   function getSnapshot(state) {
         return {
+            gameFormat: state.gameFormat,
             score: state.score,
             players: state.players,
             server: state.server,
@@ -117,6 +122,7 @@ export function createScoringEngine() {
 
   function setFullState(newState) {
     state = JSON.parse(JSON.stringify(newState));
+    if (state.gameFormat !== 15 && state.gameFormat !== 21) state.gameFormat = 15;
     console.log("setFullState :-  ",state);
   }
 
@@ -127,10 +133,11 @@ export function createScoringEngine() {
   }
 
   function isGameOver(a, b) {
-    if ((a >= RULES.TARGET || b >= RULES.TARGET) && Math.abs(a - b) >= RULES.WIN_BY) {
+    const rules = getRules()
+    if ((a >= rules.TARGET || b >= rules.TARGET) && Math.abs(a - b) >= 2) {
       return true
     }
-    if (a === RULES.MAX || b === RULES.MAX) return true
+    if (a === rules.MAX || b === rules.MAX) return true
     return false
   }
 
@@ -201,7 +208,7 @@ export function createScoringEngine() {
 
     // 🔁 3rd set mid swap at 11
     if (state.gameNumber === 3 && !state.thirdGameSwapDone && !state.thirdGameSwapPending) {
-      if (state.score.teamA === 11 || state.score.teamB === 11) {
+      if (state.score.teamA === getRules().COURT_SWAP || state.score.teamB === getRules().COURT_SWAP) {
         state.thirdGameSwapPending = true;
       }
     }
@@ -293,6 +300,7 @@ export function createScoringEngine() {
   function loadPrematchData(payload) {
 
     const { matchId, tournamentMatchId, matchLabel, round, teamAId, teamBId, teamA, teamB } = payload;
+    if (payload.gameFormat === 15 || payload.gameFormat === 21) state.gameFormat = payload.gameFormat
 
     state.prematch.matchId = matchId;
     state.prematch.tournamentMatchId = tournamentMatchId || matchId;
@@ -338,6 +346,7 @@ export function createScoringEngine() {
     state.lastSetResult = null;
     state.gameNumber = 1;
     state.thirdGameSwapDone = false;
+    state.thirdGameSwapPending = false;
 
     state.revision = (state.revision || 0) + 1;
   }
@@ -416,6 +425,13 @@ export function createScoringEngine() {
     state = fresh;
   }
 
+  function setGameFormat(format) {
+    if (state.matchStatus !== 'idle') return
+    if (format !== 15 && format !== 21) return
+    state.gameFormat = format
+    state.revision++
+  }
+
   function setFirstServerTeam(team) {
     state.matchConfig.firstServerTeam = team;
     const rightIndex = state.players[team].findIndex(
@@ -436,6 +452,13 @@ export function createScoringEngine() {
   return { addPoint, undo, reset, getState, 
             pauseMatch, resumeMatch, startMatch,
             setFullState, loadPrematchData, swapPlayers, swapTeams,
-            clearLastSetResult, startNewMatch , setFirstServerTeam,confirmThirdSetSwap
+            clearLastSetResult, startNewMatch , setFirstServerTeam,confirmThirdSetSwap, setGameFormat
   }
 }
+
+
+
+
+
+
+

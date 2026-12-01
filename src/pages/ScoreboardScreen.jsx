@@ -335,7 +335,7 @@ export default function ScoreboardScreen({ device }) {
           <div className="swap-popup-card">
             <h2>🔄 Court Change</h2>
             <p>
-              One team reached 11 points in the final set.
+              One team reached {game.gameFormat === 15 ? 8 : 11} points in the final set.
               Players must change court sides.
             </p>
             <button
@@ -360,3 +360,6 @@ export default function ScoreboardScreen({ device }) {
     </div>
   );
 }
+
+
+
