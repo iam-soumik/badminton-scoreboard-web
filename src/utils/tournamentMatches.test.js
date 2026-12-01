@@ -100,6 +100,40 @@ test("completed matches are excluded from the selectable list", () => {
   assert.deepEqual(selectable.map(m => m.label), ["QF2"]);
 });
 
+test("stale completion flags do not complete a regular match", () => {
+  const stale = match("qf1", "QF1", "QF", {
+    status: "completed",
+    completed: true,
+    matchFinished: true,
+  });
+
+  assert.equal(isMatchCompleted(stale, []), false);
+  assert.deepEqual(
+    getSelectableMatches([stale, match("qf2", "QF2", "QF")], []).map(m => m.label),
+    ["QF1", "QF2"]
+  );
+});
+
+test("a recorded result is authoritative for regular match completion", () => {
+  const qf1 = match("qf1", "QF1", "QF");
+
+  assert.equal(isMatchCompleted(qf1, [{ matchId: "qf1" }]), true);
+  assert.equal(isMatchCompleted(qf1, [{ matchLabel: "QF1", round: "QF" }]), true);
+});
+
+test("missing team assignments keep the active round blocked", () => {
+  const matches = [
+    match("qf1", "QF1", "QF", { teamBId: "" }),
+    match("sf1", "SF1", "SF"),
+  ];
+  const teams = [
+    { id: "qf1-team-a", teamName: "Team A" },
+  ];
+
+  assert.equal(getActiveTournamentRound(matches, []), "QF");
+  assert.deepEqual(getSelectableMatches(matches, [], teams), []);
+});
+
 test("malformed labels do not crash sorting or parsing", () => {
   assert.doesNotThrow(() => parseTournamentMatchLabel("mystery label"));
   assert.deepEqual(sortTournamentMatches([match("bad", "mystery label", "")]).map(m => m.label), ["mystery label"]);

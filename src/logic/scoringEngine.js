@@ -123,7 +123,30 @@ export function createScoringEngine() {
   function setFullState(newState) {
     state = JSON.parse(JSON.stringify(newState));
     if (state.gameFormat !== 15 && state.gameFormat !== 21) state.gameFormat = 15;
+    // Preserve active matches written by the previous lifecycle model while
+    // keeping an explicitly persisted waiting state (started: false) intact.
+    if (typeof state.started !== "boolean") {
+      state.started = state.matchStatus === "live" || state.matchStatus === "paused";
+    } else if (
+      state.matchStatus === "live" &&
+      state.gameNumber === 1 &&
+      !state.started &&
+      state.gamesWon?.teamA === 0 &&
+      state.gamesWon?.teamB === 0 &&
+      state.score?.teamA === 0 &&
+      state.score?.teamB === 0
+    ) {
+      // The previous implementation persisted Game 1 as live before its
+      // first rally. Treat that legacy snapshot as an already-started game.
+      state.started = true;
+    }
     console.log("setFullState :-  ",state);
+  }
+
+  function getRightPlayerIndex(team) {
+    const players = state.players[team] || [];
+    const rightIndex = players.findIndex(player => player.court === "RIGHT");
+    return rightIndex === -1 ? 0 : rightIndex;
   }
 
   function swapCourtsOnly() {
@@ -166,32 +189,13 @@ export function createScoringEngine() {
 
   function addPoint(courtSide) {
     if (state.matchFinished) return;
+    if (!state.started) return;
     if (state.matchStatus !== "live") return;   // 🔥 CRITICAL
     if (state.thirdGameSwapPending) return; // 🔒 Block scoring during 3rd set court change
-
-    // ✅ Auto-start match on first rally
-    /*if (state.matchStatus === "idle") {
-      state.matchStatus = "live";
-    }*/
-
-    // ✅ If paused, resume automatically when scoring happens
-    if (state.matchStatus === "paused") {
-      state.matchStatus = "live";
-    }
 
     snapshot()
 
     const team = state.courtSides[courtSide]
-
-    if (!state.started) {
-      const servingTeam = state.matchConfig.firstServerTeam;
-      const rightIndex = state.players[servingTeam].findIndex(
-        p => p.court === "RIGHT"
-      );
-      state.server.team = servingTeam;
-      state.server.playerIndex = rightIndex === -1 ? 0 : rightIndex;
-      state.started = true;
-    }
 
     // clear popup on new rally
     if (state.lastSetResult && state.score.teamA === 0 && state.score.teamB === 0) {
@@ -247,11 +251,13 @@ export function createScoringEngine() {
 
       // winner serves next set
       state.server.team = winner
-      state.server.playerIndex = 0
+      state.server.playerIndex = getRightPlayerIndex(winner)
 
       state.gameNumber++
       state.score.teamA = 0
       state.score.teamB = 0
+      // The winner serves next, but the referee must position both teams and
+      // explicitly start the next game.
       state.started = false
       state.thirdGameSwapDone = false
 
@@ -270,7 +276,7 @@ export function createScoringEngine() {
     /* 🔄 Recalculate 3rd set swap condition */
     if (
       state.gameNumber === 3 &&
-      (state.score.teamA < 11 && state.score.teamB < 11)
+      (state.score.teamA < getRules().COURT_SWAP && state.score.teamB < getRules().COURT_SWAP)
     ) {
       state.thirdGameSwapPending = false
       state.thirdGameSwapDone = false
@@ -282,7 +288,7 @@ export function createScoringEngine() {
   }
 
   function pauseMatch() {
-    if (state.matchStatus === "live") {
+    if (state.matchStatus === "live" && state.started) {
       state.matchStatus = "paused";
     }
   }
@@ -352,16 +358,37 @@ export function createScoringEngine() {
   }
 
   function startMatch() {
-    if (state.matchStatus !== "idle") return;
-    state.matchStatus = "live";
-    if(!state.matchTiming.startTime){
-      state.matchTiming.startTime = Date.now();
+    if (state.matchFinished) return;
+
+    if (state.matchStatus === "idle") {
+      const servingTeam = state.matchConfig.firstServerTeam;
+      state.server.team = servingTeam;
+      state.server.playerIndex = getRightPlayerIndex(servingTeam);
+      state.matchStatus = "live";
+      state.started = true;
+      if(!state.matchTiming.startTime){
+        state.matchTiming.startTime = Date.now();
+      }
+      state.revision++;
+      return;
     }
-    state.revision++;
+
+    if (state.matchStatus === "live" && !state.started && !state.lastSetResult) {
+      // Preserve the winner-selected serving team and the referee's player
+      // positioning. Only refresh the serving player from the right court.
+      state.server.playerIndex = getRightPlayerIndex(state.server.team);
+      state.started = true;
+      state.revision++;
+    }
   }
 
-  // This swap function is for prematch screen.
+  // Player positioning is allowed only before the current game starts.
   function swapPlayers(team) {
+    if (
+      state.matchFinished ||
+      state.started ||
+      !["idle", "live"].includes(state.matchStatus)
+    ) return;
 
     const player1 = state.players[team][0];
     const player2 = state.players[team][1];
@@ -433,12 +460,10 @@ export function createScoringEngine() {
   }
 
   function setFirstServerTeam(team) {
+    if (state.matchStatus !== "idle") return;
     state.matchConfig.firstServerTeam = team;
-    const rightIndex = state.players[team].findIndex(
-      p => p.court === "RIGHT"
-    );
     state.server.team = team;
-    state.server.playerIndex = rightIndex === -1 ? 0 : rightIndex;
+    state.server.playerIndex = getRightPlayerIndex(team);
     state.revision++;
   }
 

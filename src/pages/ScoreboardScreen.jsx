@@ -1,5 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { addPoint, confirmThirdSetSwap, loadFullState, pauseMatch, reset, resumeMatch, startNewMatch, swapPlayers, undo } from '../redux/gameSlice';
+import { addPoint, confirmThirdSetSwap, loadFullState, pauseMatch, reset, resumeMatch, startMatch, startNewMatch, swapPlayers, undo } from '../redux/gameSlice';
 import { useEffect, useState, useRef } from 'react';
 import { speak } from '../utils/speak';
 import { store } from '../redux/store';
@@ -34,6 +34,12 @@ export default function ScoreboardScreen({ device }) {
   const canScore =
     device?.mode === "primary" ||
     device?.mode === "active";
+
+  function speakIfPrimary(text) {
+    if (device?.mode === "primary") {
+      speak(text);
+    }
+  }
 
   useEffect(() => {
     prevServerRef.current = game.server;
@@ -117,6 +123,7 @@ export default function ScoreboardScreen({ device }) {
   function score(courtSide) {
     if (!canScore) return;
     if (game.matchFinished) return;
+    if (!game.started) return;
     if (game.matchStatus !== "live") return;   // 🔥 block scoring
 
     const prevServer = prevServerRef.current;
@@ -228,12 +235,6 @@ export default function ScoreboardScreen({ device }) {
     );
   }
 
-  function speakIfPrimary(text) {
-    if (device?.mode === "primary") {
-        speak(text);
-    }
-  }
-
   function announceCurrentScore() {
     if (!canScore) return;
     if (game.matchFinished) return;
@@ -272,6 +273,8 @@ export default function ScoreboardScreen({ device }) {
   }
 
   function undoLast() {
+        if (game.matchStatus !== "live") return;
+        if (!game.started && !game.lastSetResult) return;
         if (!canScore) return;          // 🔒
         if (!confirmAction('Undo last point?')) return
         dispatch(undo())
@@ -316,6 +319,7 @@ export default function ScoreboardScreen({ device }) {
           announceMatchResult={announceMatchResult}
           readOnly={false}
           onSwap={handleSwap}
+           onStartGame={() => dispatch(startMatch())}
           onSetPopupClose={handleSetPopupClose}
           onStartNewMatch={handleStartNewMatch}
           showHistory={showHistory}

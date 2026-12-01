@@ -10,6 +10,8 @@ export default function CenterPanel({
   resume,
   deviceMode,
   onStartNewMatch,
+  onStartGame,
+  canStartGame = false,
   readOnly = false,
   setShowHistory
 }) {
@@ -43,7 +45,7 @@ export default function CenterPanel({
 
       {/* 🔧 PREMATCH SECTION */}
       { game.matchStatus === "idle" && (
-        <PrematchPanel game={game} />
+        <PrematchPanel game={game} canManageMatch={canStartGame} />
       )}
 
       {/* 🏆 SET GRID */}
@@ -79,6 +81,15 @@ export default function CenterPanel({
       {!readOnly && (
         <div className="utility-div">
 
+            {canStartGame && game.matchStatus === "live" && !game.started && !game.matchFinished && (
+              <button
+                className="utility-btn start-match-btn"
+                onClick={onStartGame}
+              >
+                Start Game {game.gameNumber}
+              </button>
+            )}
+
             <button className="utility-btn" disabled={!canScore} onClick={undo} >
               Undo
             </button>
@@ -97,7 +108,7 @@ export default function CenterPanel({
             🔄 Manual Sync
             </button>
 
-            {game.matchStatus === "live" && (
+            {game.matchStatus === "live" && game.started && (
             <button
                 className="utility-btn"
                 onClick={pause}

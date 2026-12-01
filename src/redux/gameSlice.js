@@ -24,10 +24,8 @@ const gameSlice = createSlice({
       return action.payload;
     },
     setFullState(state, action) {
-      return {
-        ...state,
-        ...action.payload,
-      };
+      engine.setFullState(action.payload);
+      return engine.getState();
     },
     pauseMatch(state) {
       if (state.matchStatus === "live") {

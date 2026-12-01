@@ -22,6 +22,7 @@ export default function ScoreboardLayout({
   onSwap,   
   onSetPopupClose,
   onStartNewMatch,
+  onStartGame,
   readOnly = false,
   setShowHistory,
 }) {
@@ -43,6 +44,15 @@ export default function ScoreboardLayout({
     : 0);
 
   const serverName = game.teamInfo[game.server.team];
+  const canControl = !readOnly && canScore;
+  const scoringEnabled = canControl &&
+    game.matchStatus === "live" &&
+    game.started &&
+    !game.matchFinished;
+  const canSwap = canControl &&
+    !game.matchFinished &&
+    (game.matchStatus === "idle" ||
+      (game.matchStatus === "live" && !game.started));
 
   return (
     <main className={`court ${game.matchFinished ? 'match-finished' : ''}`}>
@@ -57,14 +67,15 @@ export default function ScoreboardLayout({
         <LeftTeamPanel
           game={game}
           score={readOnly ? () => {} : score}
-          canScore={!readOnly && canScore && game.matchStatus === "live"}
+          canScore={scoringEnabled}
+          canSwap={canSwap}
           isServingPlayer={isServingPlayer}
           onSwap={onSwap}
         />
 
         <CenterPanel
           game={game}
-          canScore={!readOnly && canScore && game.matchStatus === "live"}
+          canScore={scoringEnabled}
           undo={undo}
           announceScore={announceScore}
           manualSync={manualSync}
@@ -72,6 +83,8 @@ export default function ScoreboardLayout({
           resume={resume}
           deviceMode={device?.mode}
           readOnly={readOnly}
+          canStartGame={canControl}
+          onStartGame={onStartGame}
           onStartNewMatch={onStartNewMatch}
           setShowHistory={setShowHistory}
         />
@@ -79,7 +92,8 @@ export default function ScoreboardLayout({
         <RightTeamPanel
           game={game}
           score={readOnly ? () => {} : score}
-          canScore={!readOnly && canScore}
+          canScore={scoringEnabled}
+          canSwap={canSwap}
           isServingPlayer={isServingPlayer}
           onSwap={onSwap}
         />

@@ -10,23 +10,47 @@ function scoreLogical(engine, team, points = 1) {
   }
 }
 
-function startEngine() {
-  const engine = createScoringEngine();
-  engine.startMatch();
-  return engine;
-}
-
-function reachScore(engine, teamA, teamB) {
-  scoreLogical(engine, "teamA", teamA);
-  scoreLogical(engine, "teamB", teamB);
-}
-
 function reachTiedScore(engine, score) {
   for (let i = 0; i < score; i++) {
     scoreLogical(engine, "teamA");
     scoreLogical(engine, "teamB");
   }
 }
+
+function startEngine(format) {
+  const engine = createScoringEngine();
+  if (format !== undefined) engine.setGameFormat(format);
+  engine.startMatch();
+  return engine;
+}
+
+function completeGame(engine, winner, loserScore = 0) {
+  const loser = winner === "teamA" ? "teamB" : "teamA";
+  scoreLogical(engine, loser, loserScore);
+  scoreLogical(engine, winner, engine.getState().gameFormat);
+}
+
+function startNextGame(engine) {
+  engine.clearLastSetResult();
+  engine.startMatch();
+  assert.equal(engine.getState().started, true);
+  assert.equal(engine.getState().matchStatus, "live");
+}
+
+function enterThirdGame(format) {
+  const engine = startEngine(format);
+  completeGame(engine, "teamA");
+  startNextGame(engine);
+  completeGame(engine, "teamB");
+  startNextGame(engine);
+  assert.equal(engine.getState().gameNumber, 3);
+  return engine;
+}
+
+test("15-point format is the default", () => {
+  const engine = createScoringEngine();
+  assert.equal(engine.getState().gameFormat, 15);
+});
 
 test("scoring is blocked until the match is live", () => {
   const engine = createScoringEngine();
@@ -37,97 +61,229 @@ test("scoring is blocked until the match is live", () => {
   assert.equal(engine.getState().matchStatus, "idle");
 });
 
-test("a game ends at 21 with a two-point margin and advances to the next game", () => {
-  const engine = startEngine();
+for (const format of [15, 21]) {
+  const target = format;
+  const normalLoserScore = format - 2;
 
-  reachScore(engine, 20, 19);
-  assert.equal(engine.getState().gameNumber, 1);
+  test(`${format}-point game ends with a two-point winning margin`, () => {
+    const engine = startEngine(format);
 
+    scoreLogical(engine, "teamB", normalLoserScore);
+    scoreLogical(engine, "teamA", target);
+
+    const state = engine.getState();
+    assert.equal(state.gameNumber, 2);
+    assert.deepEqual(state.gamesWon, { teamA: 1, teamB: 0 });
+    assert.deepEqual(state.setResults, [{ teamA: target, teamB: normalLoserScore }]);
+    assert.deepEqual(state.score, { teamA: 0, teamB: 0 });
+  });
+
+  test(`${format}-point game handles deuce at ${format - 1}-${format - 1}`, () => {
+    const engine = startEngine(format);
+
+    reachTiedScore(engine, format - 1);
+    scoreLogical(engine, "teamA");
+
+    assert.equal(engine.getState().gameNumber, 1);
+    assert.deepEqual(engine.getState().score, {
+      teamA: format,
+      teamB: format - 1,
+    });
+
+    scoreLogical(engine, "teamA");
+    const state = engine.getState();
+    assert.equal(state.gameNumber, 2);
+    assert.deepEqual(state.setResults, [{ teamA: format + 1, teamB: format - 1 }]);
+  });
+}
+
+test("15-point format uses 21-20 as the capped deciding result", () => {
+  const engine = startEngine(15);
+
+  reachTiedScore(engine, 20);
   scoreLogical(engine, "teamA");
-  const state = engine.getState();
 
+  const state = engine.getState();
   assert.equal(state.gameNumber, 2);
+  assert.deepEqual(state.setResults, [{ teamA: 21, teamB: 20 }]);
   assert.deepEqual(state.gamesWon, { teamA: 1, teamB: 0 });
-  assert.deepEqual(state.setResults, [{ teamA: 21, teamB: 19 }]);
-  assert.deepEqual(state.score, { teamA: 0, teamB: 0 });
-  assert.equal(state.courtSides.left, "teamB");
-  assert.equal(state.courtSides.right, "teamA");
-  assert.equal(state.server.team, "teamA");
 });
 
-test("deuce requires a two-point margin before 30", () => {
-  const engine = startEngine();
-
-  reachScore(engine, 20, 20);
-  scoreLogical(engine, "teamA");
-  assert.equal(engine.getState().gameNumber, 1);
-  assert.deepEqual(engine.getState().score, { teamA: 21, teamB: 20 });
-
-  scoreLogical(engine, "teamA");
-  const state = engine.getState();
-
-  assert.equal(state.gameNumber, 2);
-  assert.deepEqual(state.setResults, [{ teamA: 22, teamB: 20 }]);
-});
-
-test("a game ends at the 30-point cap without a two-point margin", () => {
-  const engine = startEngine();
+test("21-point format uses 30-29 as the capped deciding result", () => {
+  const engine = startEngine(21);
 
   reachTiedScore(engine, 29);
   scoreLogical(engine, "teamA");
-  const state = engine.getState();
 
+  const state = engine.getState();
   assert.equal(state.gameNumber, 2);
   assert.deepEqual(state.setResults, [{ teamA: 30, teamB: 29 }]);
   assert.deepEqual(state.gamesWon, { teamA: 1, teamB: 0 });
 });
 
-test("a match finishes when one team wins two games", () => {
-  const engine = startEngine();
+test("21-point format can be explicitly selected before starting", () => {
+  const engine = createScoringEngine();
 
-  scoreLogical(engine, "teamA", 21);
-  scoreLogical(engine, "teamA", 21);
-  const state = engine.getState();
+  engine.setGameFormat(21);
 
-  assert.equal(state.matchStatus, "finished");
-  assert.equal(state.matchFinished, true);
-  assert.deepEqual(state.gamesWon, { teamA: 2, teamB: 0 });
-  assert.deepEqual(state.score, { teamA: 21, teamB: 0 });
-  assert.equal(state.matchTiming.endTime > 0, true);
+  assert.equal(engine.getState().gameFormat, 21);
+  engine.startMatch();
+  scoreLogical(engine, "teamA", 21);
+  assert.deepEqual(engine.getState().setResults, [{ teamA: 21, teamB: 0 }]);
 });
 
-test("third game pauses scoring for the mid-game court change at 11", () => {
-  const engine = startEngine();
+for (const format of [15, 21]) {
+  test(`${format}-point format preserves service rotation`, () => {
+    const engine = startEngine(format);
 
-  scoreLogical(engine, "teamA", 21);
-  scoreLogical(engine, "teamB", 21);
-  scoreLogical(engine, "teamA", 11);
+    assert.deepEqual(engine.getState().server, { team: "teamA", playerIndex: 0 });
 
-  const pendingState = engine.getState();
-  assert.equal(pendingState.gameNumber, 3);
-  assert.equal(pendingState.thirdGameSwapPending, true);
+    scoreLogical(engine, "teamA");
+    let state = engine.getState();
+    assert.deepEqual(state.server, { team: "teamA", playerIndex: 0 });
+    assert.equal(state.players.teamA[0].court, "LEFT");
 
-  scoreLogical(engine, "teamA");
-  assert.equal(engine.getState().score.teamA, 11);
+    scoreLogical(engine, "teamB");
+    state = engine.getState();
+    assert.deepEqual(state.server, { team: "teamB", playerIndex: 1 });
 
-  engine.confirmThirdSetSwap();
-  assert.equal(engine.getState().thirdGameSwapPending, false);
-  assert.equal(engine.getState().thirdGameSwapDone, true);
+    scoreLogical(engine, "teamB");
+    state = engine.getState();
+    assert.deepEqual(state.server, { team: "teamB", playerIndex: 1 });
+    assert.equal(state.players.teamB[1].court, "RIGHT");
+    assert.equal(state.players.teamB[0].court, "LEFT");
+  });
 
-  scoreLogical(engine, "teamA");
-  assert.equal(engine.getState().score.teamA, 12);
-});
+  test(`${format}-point format preserves the winner as next-set server and swaps courts`, () => {
+    const engine = startEngine(format);
 
-test("undo restores the previous scoring snapshot", () => {
-  const engine = startEngine();
+    completeGame(engine, "teamA");
+    let state = engine.getState();
+    assert.equal(state.gameNumber, 2);
+    assert.deepEqual(state.server, { team: "teamA", playerIndex: 1 });
+    assert.equal(state.started, false);
+    assert.deepEqual(state.courtSides, { left: "teamB", right: "teamA" });
+    assert.equal(state.players.teamA[1].court, "RIGHT");
 
-  scoreLogical(engine, "teamA");
-  scoreLogical(engine, "teamA");
-  engine.undo();
+    startNextGame(engine);
+    scoreLogical(engine, "teamA");
+    state = engine.getState();
+    assert.deepEqual(state.server, { team: "teamA", playerIndex: 1 });
+    assert.equal(state.players.teamA[1].court, "LEFT");
+  });
+}
 
-  assert.deepEqual(engine.getState().score, { teamA: 1, teamB: 0 });
-  assert.equal(engine.getState().started, true);
-});
+for (const format of [15, 21]) {
+  const threshold = format === 15 ? 8 : 11;
+
+  test(`${format}-point format pauses the third set at ${threshold}`, () => {
+    const engine = enterThirdGame(format);
+
+    scoreLogical(engine, "teamA", threshold);
+    let state = engine.getState();
+    assert.equal(state.thirdGameSwapPending, true);
+    assert.equal(state.score.teamA, threshold);
+
+    scoreLogical(engine, "teamA");
+    assert.equal(engine.getState().score.teamA, threshold);
+
+    const beforeSwap = state.courtSides;
+    engine.confirmThirdSetSwap();
+    state = engine.getState();
+    assert.equal(state.thirdGameSwapPending, false);
+    assert.equal(state.thirdGameSwapDone, true);
+    assert.deepEqual(state.courtSides, {
+      left: beforeSwap.right,
+      right: beforeSwap.left,
+    });
+
+    scoreLogical(engine, "teamA");
+    assert.equal(engine.getState().score.teamA, threshold + 1);
+  });
+
+  test(`${format}-point format undoes the rally that triggers the third-set change`, () => {
+    const engine = enterThirdGame(format);
+
+    scoreLogical(engine, "teamA", threshold);
+    engine.undo();
+
+    const state = engine.getState();
+    assert.equal(state.score.teamA, threshold - 1);
+    assert.equal(state.thirdGameSwapPending, false);
+    assert.equal(state.thirdGameSwapDone, false);
+    assert.deepEqual(state.courtSides, { left: "teamA", right: "teamB" });
+  });
+
+  test(`${format}-point format preserves a confirmed court change when undoing the next rally`, () => {
+    const engine = enterThirdGame(format);
+
+    scoreLogical(engine, "teamA", threshold);
+    engine.confirmThirdSetSwap();
+    const swappedSides = engine.getState().courtSides;
+    scoreLogical(engine, "teamA");
+    engine.undo();
+
+    const state = engine.getState();
+    assert.equal(state.score.teamA, threshold);
+    assert.equal(state.thirdGameSwapPending, false);
+    assert.equal(state.thirdGameSwapDone, true);
+    assert.deepEqual(state.courtSides, swappedSides);
+  });
+}
+
+for (const format of [15, 21]) {
+  test(`${format}-point format completes a match after two set wins`, () => {
+    const engine = startEngine(format);
+
+    completeGame(engine, "teamA");
+    startNextGame(engine);
+    completeGame(engine, "teamA");
+    const state = engine.getState();
+
+    assert.equal(state.matchStatus, "finished");
+    assert.equal(state.matchFinished, true);
+    assert.deepEqual(state.gamesWon, { teamA: 2, teamB: 0 });
+    assert.deepEqual(state.score, { teamA: format, teamB: 0 });
+    assert.deepEqual(state.setResults, [
+      { teamA: format, teamB: 0 },
+      { teamA: format, teamB: 0 },
+    ]);
+    assert.equal(state.lastSetResult.setNumber, 2);
+    assert.equal(state.lastSetResult.winner, "teamA");
+    assert.equal(state.matchTiming.endTime > 0, true);
+
+    scoreLogical(engine, "teamA");
+    assert.deepEqual(engine.getState().score, { teamA: format, teamB: 0 });
+  });
+}
+
+for (const format of [15, 21]) {
+  test(`${format}-point format undoes a normal rally`, () => {
+    const engine = startEngine(format);
+
+    scoreLogical(engine, "teamA", 2);
+    engine.undo();
+
+    assert.deepEqual(engine.getState().score, { teamA: 1, teamB: 0 });
+    assert.equal(engine.getState().started, true);
+  });
+
+  test(`${format}-point format undoes a set-completing rally`, () => {
+    const engine = startEngine(format);
+
+    scoreLogical(engine, "teamB", format - 1);
+    scoreLogical(engine, "teamA", format);
+    engine.undo();
+
+    const state = engine.getState();
+    assert.equal(state.gameNumber, 1);
+    assert.deepEqual(state.score, { teamA: format - 1, teamB: format - 1 });
+    assert.deepEqual(state.gamesWon, { teamA: 0, teamB: 0 });
+    assert.deepEqual(state.setResults, []);
+    assert.equal(state.matchFinished, false);
+    assert.equal(state.matchStatus, "live");
+  });
+}
 
 test("prematch stable identifiers are retained across full-state restoration", () => {
   const engine = createScoringEngine();
@@ -168,4 +324,138 @@ test("prematch team ids stay aligned when logical teams are swapped", () => {
   assert.equal(engine.getState().teamInfo.teamA, "Team B");
   assert.equal(engine.getState().prematch.teamAId, "team-b-id");
   assert.equal(engine.getState().prematch.teamBId, "team-a-id");
+});
+
+test("Game 1 start initializes the selected team and right-court server", () => {
+  const engine = createScoringEngine();
+
+  engine.swapPlayers("teamA");
+  engine.setFirstServerTeam("teamA");
+  assert.equal(engine.getState().started, false);
+
+  engine.addPoint("left");
+  assert.deepEqual(engine.getState().score, { teamA: 0, teamB: 0 });
+
+  engine.startMatch();
+  const state = engine.getState();
+  assert.equal(state.matchStatus, "live");
+  assert.equal(state.started, true);
+  assert.deepEqual(state.server, { team: "teamA", playerIndex: 1 });
+  assert.equal(state.players.teamA[1].court, "RIGHT");
+  assert.equal(state.matchTiming.startTime > 0, true);
+});
+
+for (const format of [15, 21]) {
+  test(`${format}-point format allows positioning before Game 2 and blocks scoring`, () => {
+    const engine = startEngine(format);
+    completeGame(engine, "teamA");
+
+    let state = engine.getState();
+    assert.equal(state.gameNumber, 2);
+    assert.equal(state.matchStatus, "live");
+    assert.equal(state.started, false);
+    assert.deepEqual(state.score, { teamA: 0, teamB: 0 });
+    assert.deepEqual(state.gamesWon, { teamA: 1, teamB: 0 });
+    assert.deepEqual(state.server, { team: "teamA", playerIndex: 1 });
+    assert.equal(state.lastSetResult.winner, "teamA");
+
+    engine.addPoint("left");
+    assert.deepEqual(engine.getState().score, { teamA: 0, teamB: 0 });
+
+    const historyBeforePositioning = state.history.length;
+    const transitionRevision = state.revision;
+    engine.swapPlayers("teamA");
+    engine.swapPlayers("teamB");
+    state = engine.getState();
+    assert.equal(state.revision > transitionRevision, true);
+    assert.deepEqual(state.server, { team: "teamA", playerIndex: 0 });
+    assert.equal(state.players.teamA[0].court, "RIGHT");
+    assert.equal(state.players.teamB[0].court, "LEFT");
+    assert.equal(state.history.length, historyBeforePositioning);
+
+    const beforeStartRevision = engine.getState().revision;
+    startNextGame(engine);
+    state = engine.getState();
+    assert.equal(state.revision > beforeStartRevision, true);
+    assert.equal(state.started, true);
+    assert.deepEqual(state.server, { team: "teamA", playerIndex: 0 });
+
+    scoreLogical(engine, "teamA");
+    assert.equal(engine.getState().score.teamA, 1);
+  });
+
+  test(`${format}-point format preserves the previous winner as Game 3 server`, () => {
+    const engine = startEngine(format);
+    completeGame(engine, "teamA");
+    startNextGame(engine);
+    completeGame(engine, "teamB");
+
+    const state = engine.getState();
+    assert.equal(state.gameNumber, 3);
+    assert.equal(state.started, false);
+    assert.equal(state.server.team, "teamB");
+    assert.equal(state.matchConfig.firstServerTeam, "teamA");
+    assert.deepEqual(state.score, { teamA: 0, teamB: 0 });
+  });
+
+  test(`${format}-point format supports first-rally undo after Game 2 positioning`, () => {
+    const engine = startEngine(format);
+    completeGame(engine, "teamA");
+    startNextGame(engine);
+    engine.swapPlayers("teamA");
+    const positionedPlayers = engine.getState().players;
+
+    scoreLogical(engine, "teamA");
+    engine.undo();
+
+    const state = engine.getState();
+    assert.deepEqual(state.score, { teamA: 0, teamB: 0 });
+    assert.equal(state.started, true);
+    assert.deepEqual(state.players, positionedPlayers);
+    assert.equal(state.gameNumber, 2);
+  });
+}
+
+test("player swaps are blocked during live, paused and finished games", () => {
+  const engine = startEngine(15);
+  const initialPlayers = engine.getState().players;
+
+  engine.swapPlayers("teamA");
+  assert.deepEqual(engine.getState().players, initialPlayers);
+
+  engine.pauseMatch();
+  engine.swapPlayers("teamB");
+  assert.deepEqual(engine.getState().players, initialPlayers);
+
+  engine.resumeMatch();
+  completeGame(engine, "teamA");
+  engine.clearLastSetResult();
+  startNextGame(engine);
+  completeGame(engine, "teamA");
+  engine.swapPlayers("teamA");
+  assert.equal(engine.getState().matchStatus, "finished");
+  assert.deepEqual(engine.getState().players, initialPlayers);
+});
+
+test("waiting game state and configured positions survive full-state restoration", () => {
+  const engine = startEngine(21);
+  const matchStartTime = engine.getState().matchTiming.startTime;
+  completeGame(engine, "teamA");
+  engine.swapPlayers("teamA");
+  const waitingState = engine.getState();
+
+  const restored = createScoringEngine();
+  restored.setFullState(waitingState);
+  assert.equal(restored.getState().gameNumber, 2);
+  assert.equal(restored.getState().started, false);
+  assert.deepEqual(restored.getState().players, waitingState.players);
+  assert.deepEqual(restored.getState().server, waitingState.server);
+  assert.equal(restored.getState().matchTiming.startTime, matchStartTime);
+
+  restored.addPoint("left");
+  assert.deepEqual(restored.getState().score, { teamA: 0, teamB: 0 });
+  restored.clearLastSetResult();
+  restored.startMatch();
+  assert.equal(restored.getState().started, true);
+  assert.equal(restored.getState().matchTiming.startTime, matchStartTime);
 });

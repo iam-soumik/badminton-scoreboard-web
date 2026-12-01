@@ -171,7 +171,6 @@ export function resultMatchesTournamentMatch(result, match) {
 export function isMatchCompleted(match, results = []) {
   if (!match) return false;
   if (match.bye || match.autoAdvanced || match.autoAdvance) return true;
-  if (match.status === "completed" || match.completed || match.matchFinished) return true;
 
   return (results || []).some(result => {
     return resultMatchesTournamentMatch(result, match);

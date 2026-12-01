@@ -3,9 +3,15 @@ import { db } from "../firebase/firebase";
 import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
 import { useDispatch } from "react-redux";
 import { loadPrematch, reset, setFirstServerTeam, startMatch, swapTeams } from "../redux/gameSlice";
-import { getActiveTournamentRound, getSelectableMatches } from "../utils/utility";
+import {
+  getActiveTournamentRound,
+  getSelectableMatches,
+  getTournamentMatchRound,
+  isMatchCompleted,
+  isMatchReady,
+} from "../utils/utility";
 
-export default function PrematchPanel({ game }) {
+export default function PrematchPanel({ game, canManageMatch = true }) {
   const dispatch = useDispatch();
   const [matches, setMatches] = useState([]);
   const [results, setResults] = useState([]);
@@ -13,22 +19,41 @@ export default function PrematchPanel({ game }) {
   const [loadingMatches, setLoadingMatches] = useState(true);
   const [loadingResults, setLoadingResults] = useState(true);
   const [loadingTeams, setLoadingTeams] = useState(true);
+  const [dataErrors, setDataErrors] = useState({
+    matches: null,
+    results: null,
+    teams: null,
+  });
+  const [selectionError, setSelectionError] = useState("");
   const [tournamentFormat, setTournamentFormat] = useState(15);
   const [matchFormat, setMatchFormat] = useState(15);
 
+  const setDataError = (source, error) => {
+    setDataErrors(current => ({
+      ...current,
+      [source]: error ? `Unable to load ${source}. Please try again.` : null,
+    }));
+  };
+
   useEffect(() => {
-    getDoc(doc(db, "tournamentConfig", "current")).then(snap => {
-      if (snap.exists()) setTournamentFormat(snap.data().gameFormat === 21 ? 21 : 15);
-    });
+    getDoc(doc(db, "tournamentConfig", "current"))
+      .then(snap => {
+        if (snap.exists()) setTournamentFormat(snap.data().gameFormat === 21 ? 21 : 15);
+      })
+      .catch(error => {
+        console.error("Failed to load tournament configuration:", error);
+      });
 
     const unsubscribeMatches = onSnapshot(collection(db, "tournamentMatches"), matchSnap => {
       setMatches(matchSnap.docs.map(d => ({
         id: d.id,
         ...d.data()
       })));
+      setDataError("matches", null);
       setLoadingMatches(false);
     }, error => {
       console.error("Failed to load tournament matches:", error);
+      setDataError("matches", error);
       setLoadingMatches(false);
     });
 
@@ -37,9 +62,11 @@ export default function PrematchPanel({ game }) {
         id: d.id,
         ...d.data()
       })));
+      setDataError("results", null);
       setLoadingResults(false);
     }, error => {
       console.error("Failed to load match results:", error);
+      setDataError("results", error);
       setLoadingResults(false);
     });
 
@@ -48,9 +75,11 @@ export default function PrematchPanel({ game }) {
         id: d.id,
         ...d.data()
       })));
+      setDataError("teams", null);
       setLoadingTeams(false);
     }, error => {
       console.error("Failed to load teams:", error);
+      setDataError("teams", error);
       setLoadingTeams(false);
     });
 
@@ -62,18 +91,30 @@ export default function PrematchPanel({ game }) {
   }, []);
 
   const loadingTournamentData = loadingMatches || loadingResults || loadingTeams;
-  const selectableMatches = getSelectableMatches(matches, results, teams);
-  const activeRound = getActiveTournamentRound(matches, results);
+  const dataError = Object.values(dataErrors).find(Boolean) || "";
+  const tournamentDataReady = !loadingTournamentData && !dataError;
+  const selectableMatches = tournamentDataReady
+    ? getSelectableMatches(matches, results, teams)
+    : [];
+  const activeRound = tournamentDataReady
+    ? getActiveTournamentRound(matches, results)
+    : null;
+  const activeRoundMatches = activeRound
+    ? matches.filter(match => getTournamentMatchRound(match) === activeRound)
+    : [];
+  const activeRoundHasMissingTeams = tournamentDataReady && activeRoundMatches.some(match =>
+    !isMatchCompleted(match, results) && !isMatchReady(match, teams)
+  );
   const selectedMatchIsSelectable = selectableMatches.some(
     match => match.id === game.prematch.matchId
   );
-  const tournamentCompleted = !loadingTournamentData && matches.length > 0 && !activeRound;
-  const activeRoundBlocked = !loadingTournamentData && Boolean(activeRound) && selectableMatches.length === 0;
+  const tournamentCompleted = tournamentDataReady && matches.length > 0 && !activeRound;
+  const activeRoundBlocked = tournamentDataReady && Boolean(activeRound) && selectableMatches.length === 0;
 
   useEffect(() => {
     if (game.matchStatus !== "idle") return;
     if (!game.prematch.matchId) return;
-    if (loadingTournamentData) return;
+    if (!tournamentDataReady) return;
     if (selectedMatchIsSelectable) return;
 
     dispatch(reset());
@@ -81,7 +122,7 @@ export default function PrematchPanel({ game }) {
     dispatch,
     game.matchStatus,
     game.prematch.matchId,
-    loadingTournamentData,
+    tournamentDataReady,
     selectedMatchIsSelectable,
   ]);
 
@@ -95,43 +136,55 @@ export default function PrematchPanel({ game }) {
     );
     if (!confirmLoad) return;
 
-    const snap = await getDoc(doc(db, "tournamentMatches", matchId));
-    if (!snap.exists()) return;
-    const data = snap.data();
-    const configuredFormat = data.gameFormat === 15 ? 15 : tournamentFormat;
-    setTournamentFormat(configuredFormat);
-    const selectedFormat = match.gameFormat === 15 || match.gameFormat === 21 ? match.gameFormat : configuredFormat;
-    if (selectedFormat !== configuredFormat) {
-      const override = window.confirm(`This match uses ${selectedFormat}-point format while the tournament uses ${configuredFormat}-point format. Continue with ${selectedFormat}-point format for this match?`);
-      if (!override) { setMatchFormat(configuredFormat); return; }
+    try {
+      const snap = await getDoc(doc(db, "tournamentMatches", matchId));
+      if (!snap.exists()) {
+        setSelectionError("The selected match is no longer available.");
+        return;
+      }
+      const data = snap.data();
+      const configuredFormat = data.gameFormat === 15 ? 15 : tournamentFormat;
+      setTournamentFormat(configuredFormat);
+      const selectedFormat = match.gameFormat === 15 || match.gameFormat === 21 ? match.gameFormat : configuredFormat;
+      if (selectedFormat !== configuredFormat) {
+        const override = window.confirm(`This match uses ${selectedFormat}-point format while the tournament uses ${configuredFormat}-point format. Continue with ${selectedFormat}-point format for this match?`);
+        if (!override) { setMatchFormat(configuredFormat); return; }
+      }
+      setMatchFormat(selectedFormat);
+
+      const teamASnap = await getDoc(doc(db, "teams", data.teamAId));
+      const teamBSnap = await getDoc(doc(db, "teams", data.teamBId));
+      if (!teamASnap.exists() || !teamBSnap.exists()) {
+        setSelectionError("The selected match does not have two valid team records.");
+        return;
+      }
+
+      const teamAData = teamASnap.data();
+      const teamBData = teamBSnap.data();
+
+      dispatch(loadPrematch({
+        matchId,
+        tournamentMatchId: matchId,
+        matchLabel: data.label,
+        round: data.round,
+        teamAId: data.teamAId,
+        teamBId: data.teamBId,
+
+        teamA: {
+          name: teamAData.teamName,
+          players: teamAData.players
+        },
+        teamB: {
+          name: teamBData.teamName,
+          players: teamBData.players
+        },
+        gameFormat: selectedFormat
+      }));
+      setSelectionError("");
+    } catch (error) {
+      console.error("Failed to load selected match:", error);
+      setSelectionError("Unable to load the selected match. Please try again.");
     }
-    setMatchFormat(selectedFormat);
-
-    const teamASnap = await getDoc(doc(db, "teams", data.teamAId));
-    const teamBSnap = await getDoc(doc(db, "teams", data.teamBId));
-    if (!teamASnap.exists() || !teamBSnap.exists()) return;
-
-    const teamAData = teamASnap.data();
-    const teamBData = teamBSnap.data();
-
-    dispatch(loadPrematch({
-      matchId,
-      tournamentMatchId: matchId,
-      matchLabel: data.label,
-      round: data.round,
-      teamAId: data.teamAId,
-      teamBId: data.teamBId,
-
-      teamA: {
-        name: teamAData.teamName,
-        players: teamAData.players
-      },
-      teamB: {
-        name: teamBData.teamName,
-        players: teamBData.players
-      },
-      gameFormat: selectedFormat
-    }));
   };
 
   return (
@@ -145,10 +198,10 @@ export default function PrematchPanel({ game }) {
               <select
                 value={selectedMatchIsSelectable ? game.prematch.matchId : ""}
                 onChange={(e) => handleSelect(e.target.value)}
-                disabled={loadingTournamentData || selectableMatches.length === 0}
+                disabled={!canManageMatch || !tournamentDataReady || selectableMatches.length === 0}
               >
                 <option value="">
-                  {loadingTournamentData ? "Loading matches..." : "-- Select Match --"}
+                  {loadingTournamentData ? "Loading matches..." : dataError ? "Match data unavailable" : "-- Select Match --"}
                 </option>
                 {selectableMatches.map(m => (
                   <option key={m.id} value={m.id}>
@@ -158,9 +211,16 @@ export default function PrematchPanel({ game }) {
               </select>
             </div>
 
+            {dataError && (
+              <div className="round-info">{dataError} Select Match is disabled until the data is available.</div>
+            )}
+            {selectionError && (
+              <div className="round-info">{selectionError}</div>
+            )}
+
             <div className="prematch-field">
               <label>Match Game Format</label>
-              <select value={matchFormat} onChange={(e) => {
+              <select disabled={!canManageMatch} value={matchFormat} onChange={(e) => {
                 const next = Number(e.target.value);
                 if (next !== tournamentFormat && !window.confirm(`This differs from the tournament ${tournamentFormat}-point format. Apply it only to this match?`)) return;
                 setMatchFormat(next);
@@ -175,6 +235,7 @@ export default function PrematchPanel({ game }) {
               <h4>First Serve</h4>
               <label>Serving Team</label>
               <select
+                disabled={!canManageMatch}
                 value={game.matchConfig.firstServerTeam}
                 onChange={(e) =>
                   dispatch(setFirstServerTeam(e.target.value))
@@ -192,19 +253,25 @@ export default function PrematchPanel({ game }) {
             {selectedMatchIsSelectable && (
               <button
                 className="start-match-btn"
+                disabled={!canManageMatch}
                 onClick={() => dispatch(startMatch())}
               >
                 Start Match
               </button>
             )}
 
-            {!loadingTournamentData && matches.length === 0 && (
+            {tournamentDataReady && matches.length === 0 && (
               <div className="round-info">No tournament matches generated.</div>
             )}
             {tournamentCompleted && (
               <div className="round-info">Tournament completed - no pending matches.</div>
             )}
-            {activeRoundBlocked && (
+            {activeRoundHasMissingTeams && (
+              <div className="round-info">
+                Current round has pending matches with missing or unresolved team assignments.
+              </div>
+            )}
+            {activeRoundBlocked && !activeRoundHasMissingTeams && (
               <div className="round-info">Current round has no ready matches.</div>
             )}
           </div>
@@ -213,6 +280,7 @@ export default function PrematchPanel({ game }) {
       {game.matchStatus === "idle" && (
         <button
           className="swapTeams-btn"
+          disabled={!canManageMatch}
           onClick={() => dispatch(swapTeams())}
         >
           Swap Teams
