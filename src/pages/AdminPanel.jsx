@@ -1,43 +1,50 @@
 import { useEffect, useState } from "react";
 import { db } from "../firebase/firebase";
-import { collection, doc, updateDoc, getDocs } from "firebase/firestore";
+import { collection, doc, onSnapshot, updateDoc } from "firebase/firestore";
+
+const HEARTBEAT_TIMEOUT_MS = 120000;
+
+function getTimestampMillis(value) {
+  if (!value) return null;
+  if (typeof value.toMillis === "function") return value.toMillis();
+  if (typeof value.toDate === "function") return value.toDate().getTime();
+  if (typeof value.seconds === "number") {
+    return value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1000000);
+  }
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "number") return value;
+  return null;
+}
 
 function AdminPanel() {
   const [devices, setDevices] = useState([]);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [editingId, setEditingId] = useState(null);
   const [tempNick, setTempNick] = useState("");
+  const [syncStatus, setSyncStatus] = useState("connecting");
 
   useEffect(() => {
-
-    // ✅ Function to load devices ONCE
-    const loadDevices = async () => {
-      try {
-        const snap = await getDocs(collection(db, "devices"));
-
+    const unsubscribe = onSnapshot(
+      collection(db, "devices"),
+      { includeMetadataChanges: true },
+      (snap) => {
         const list = snap.docs.map(docSnap => ({
           id: docSnap.id,
           ...docSnap.data(),
         }));
 
         setDevices(list);
+        setSyncStatus(snap.metadata.fromCache ? "cached" : "connected");
+      },
+      (error) => {
+        console.error("Admin device listener failed:", error);
+        // Preserve the last successful list while Firestore reconnects.
+        setSyncStatus("error");
+      },
+    );
 
-      } catch (err) {
-        console.error("Failed to fetch devices:", err);
-      }
-    };
-
-    // 🔥 Load immediately when AdminPanel opens
-    loadDevices();
-
-    // 🔁 Poll every 10 seconds instead of realtime streaming
-    const interval = setInterval(loadDevices, 10000);
-
-    // Cleanup when leaving page
-    return () => clearInterval(interval);
-
+    return () => unsubscribe();
   }, []);
-
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -50,38 +57,32 @@ function AdminPanel() {
   const isOnline = (lastHeartbeat) => {
     if (!lastHeartbeat) return true; // treat pending write as online
 
-    const last = lastHeartbeat.toDate().getTime();
-    return now - last < 120000; // 2 minutes
+    const last = getTimestampMillis(lastHeartbeat);
+    if (last === null) return true;
+    return now - last < HEARTBEAT_TIMEOUT_MS; // 2 minutes
   };
 
   const setPrimary = async (deviceId) => {
-    const snapshot = await getDocs(collection(db, "devices"));
-
-    // Remove existing primary safely
-    for (const docSnap of snapshot.docs) {
-      if (docSnap.data().mode === "primary") {
-        await updateDoc(doc(db, "devices", docSnap.id), {
+    // Use the realtime listener's current device list for the existing
+    // primary-device check. The listener keeps this view current without a
+    // separate collection read for each button action.
+    for (const device of devices) {
+      if (device.mode === "primary" && device.id !== deviceId) {
+        await updateDoc(doc(db, "devices", device.id), {
           mode: "standby"
         });
       }
     }
 
-    // Set selected device as primary
     await updateDoc(doc(db, "devices", deviceId), {
       mode: "primary"
     });
   };
 
   const setActive = async (deviceId) => {
-    const snapshot = await getDocs(collection(db, "devices"));
-
-    let activeCount = 0;
-
-    snapshot.forEach(docSnap => {
-      if (docSnap.data().mode === "active" || docSnap.data().mode === "primary") {
-        activeCount++;
-      }
-    });
+    const activeCount = devices.filter(device =>
+      device.mode === "active" || device.mode === "primary"
+    ).length;
 
     if (activeCount >= 2) {
       alert("Maximum 2 active devices allowed.");
@@ -137,6 +138,13 @@ function AdminPanel() {
   return (
     <div style={{ padding: 20 }}>
       <h2>Admin Device Monitor</h2>
+      {syncStatus !== "connected" && (
+        <div className="admin-sync-status" role="status">
+          {syncStatus === "error"
+            ? "Device synchronization unavailable. Showing the last received list."
+            : "Showing cached device data while reconnecting."}
+        </div>
+      )}
 
       <table border="1" cellPadding="10">
         <thead>
