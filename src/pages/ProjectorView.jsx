@@ -1,57 +1,73 @@
 import { useEffect, useState, useRef } from "react";
 import { db } from "../firebase/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import ScoreboardLayout from "../components/ScoreboardLayout";
 
 export default function ProjectorView() {
 
   const [game, setGame] = useState(null);
+  const [syncStatus, setSyncStatus] = useState("connecting");
   const lastRevisionRef = useRef(null);
 
   useEffect(() => {
     const matchRef = doc(db, "matches", "live");
 
-    let interval;
-
-    const checkRevision = async () => {
-      try {
-        const snap = await getDoc(matchRef);
-        if (!snap.exists()) return;
-
-        const data = snap.data();
-        const serverRevision = data.revision || 0;
-
-        if (serverRevision !== lastRevisionRef.current) {
-          lastRevisionRef.current = serverRevision;
-          setGame(data.gameState);
-
-          if (data.gameState?.matchStatus === "finished") {
-            clearInterval(interval);
-          }
+    const unsubscribe = onSnapshot(
+      matchRef,
+      (snap) => {
+        if (!snap.exists()) {
+          setSyncStatus("waiting");
+          return;
         }
 
-      } catch (err) {
-        console.error("Projector fetch failed:", err);
-      }
-    };
+        const data = snap.data();
+        const serverRevision = data.revision ?? 0;
 
-    checkRevision();
-    interval = setInterval(checkRevision, 4000);
+        // Revisions are monotonic during a match, but a new match can start
+        // with a different revision sequence. Accept any changed revision so
+        // valid undo and new-match states are never rejected.
+        if (serverRevision !== lastRevisionRef.current) {
+          lastRevisionRef.current = serverRevision;
+          if (data.gameState) setGame(data.gameState);
+        }
 
-    return () => clearInterval(interval);
+        setSyncStatus(snap.metadata.fromCache ? "cached" : "connected");
+      },
+      (error) => {
+        console.error("Projector live-match listener failed:", error);
+        // Keep the last successfully received game visible while Firestore
+        // reconnects. The listener's SDK-managed retry behavior remains in
+        // effect without starting a second polling loop.
+        setSyncStatus("error");
+      },
+    );
+
+    return () => unsubscribe();
 
   }, []);
 
   if (!game) {
     return (
       <div style={{ textAlign: "center", padding: "50px" }}>
-        Waiting for match...
+        <div>Waiting for match...</div>
+        {syncStatus !== "connected" && (
+          <div className="projector-sync-status" role="status">
+            {syncStatus === "error" ? "Synchronisation unavailable" : "Connecting to live scoreboard"}
+          </div>
+        )}
       </div>
     );
   }
 
   return (
     <div className="app-root">
+      {syncStatus !== "connected" && (
+        <div className="projector-sync-status" role="status">
+          {syncStatus === "error"
+            ? "Synchronisation unavailable. Showing last received score."
+            : "Showing cached score while reconnecting."}
+        </div>
+      )}
       <ScoreboardLayout
         game={game}
         device={{ mode: "projector" }}
