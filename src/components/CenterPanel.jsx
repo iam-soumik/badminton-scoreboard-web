@@ -12,6 +12,7 @@ export default function CenterPanel({
   onStartNewMatch,
   onStartGame,
   canStartGame = false,
+  canUndo = false,
   readOnly = false,
   setShowHistory
 }) {
@@ -85,12 +86,14 @@ export default function CenterPanel({
               <button
                 className="utility-btn start-match-btn"
                 onClick={onStartGame}
+                aria-label={`Start game ${game.gameNumber}`}
               >
-                Start Game {game.gameNumber}
+                <span className="start-game-play-icon" aria-hidden="true">▶</span>
+                <span>Start Game {game.gameNumber}</span>
               </button>
             )}
 
-            <button className="utility-btn" disabled={!canScore} onClick={undo} >
+            <button className="utility-btn" disabled={!canUndo} onClick={undo} >
               Undo
             </button>
 

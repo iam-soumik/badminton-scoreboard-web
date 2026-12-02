@@ -2,6 +2,7 @@ export default function SetPopup({
   result,
   game,
   canScore,
+  canUndo = canScore,
   deviceMode,
   onUndo,
   onAnnounce,
@@ -36,7 +37,7 @@ export default function SetPopup({
         <div className="popup-actions">
 
           <button
-            disabled={!canScore}
+            disabled={!canUndo}
             onClick={onUndo}
           >
             Undo

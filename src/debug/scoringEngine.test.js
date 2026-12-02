@@ -255,6 +255,32 @@ for (const format of [15, 21]) {
     scoreLogical(engine, "teamA");
     assert.deepEqual(engine.getState().score, { teamA: format, teamB: 0 });
   });
+  test(`${format}-point format can undo the rally that completed the match`, () => {
+    const engine = startEngine(format);
+
+    completeGame(engine, "teamA");
+    startNextGame(engine);
+    completeGame(engine, "teamA");
+
+    const finished = engine.getState();
+    assert.equal(finished.matchStatus, "finished");
+    assert.equal(finished.matchFinished, true);
+    assert.equal(finished.matchTiming.endTime > 0, true);
+
+    engine.undo();
+
+    const restored = engine.getState();
+    assert.equal(restored.matchStatus, "live");
+    assert.equal(restored.matchFinished, false);
+    assert.equal(restored.started, true);
+    assert.equal(restored.gameNumber, 2);
+    assert.deepEqual(restored.score, { teamA: format - 1, teamB: 0 });
+    assert.deepEqual(restored.gamesWon, { teamA: 1, teamB: 0 });
+    assert.deepEqual(restored.setResults, [{ teamA: format, teamB: 0 }]);
+    assert.equal(restored.lastSetResult, null);
+    assert.equal(restored.matchTiming.endTime, null);
+    assert.equal(restored.revision > finished.revision, true);
+  });
 }
 
 for (const format of [15, 21]) {

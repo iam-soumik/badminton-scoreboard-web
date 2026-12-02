@@ -49,6 +49,9 @@ export default function ScoreboardLayout({
     game.matchStatus === "live" &&
     game.started &&
     !game.matchFinished;
+  const undoEnabled = canControl &&
+    game.history?.length > 0 &&
+    (game.matchStatus === "live" || game.matchStatus === "finished");
   const canSwap = canControl &&
     !game.matchFinished &&
     (game.matchStatus === "idle" ||
@@ -76,6 +79,7 @@ export default function ScoreboardLayout({
         <CenterPanel
           game={game}
           canScore={scoringEnabled}
+          canUndo={undoEnabled}
           undo={undo}
           announceScore={announceScore}
           manualSync={manualSync}
@@ -123,6 +127,7 @@ export default function ScoreboardLayout({
           result={setPopup}
           game={game}
           canScore={canScore}
+          canUndo={undoEnabled}
           deviceMode={device?.mode}
           onUndo={undo}
           onAnnounce={announceMatchResult}

@@ -275,6 +275,28 @@ html, body, #root {
   font-weight: 700;
 }
 
+/* Keep the action that begins scoring visually distinct from utility controls. */
+.utility-btn.start-match-btn {
+  min-width: 144px;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  border: 1px solid #fbbf24;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2), 0 4px 12px rgba(234, 88, 12, 0.28);
+  letter-spacing: 0.01em;
+}
+
+.utility-btn.start-match-btn:hover {
+  background: linear-gradient(135deg, #fbbf24, #f97316);
+  opacity: 1;
+}
+
+.start-game-play-icon {
+  display: inline-block;
+  margin-right: 7px;
+  font-size: 12px;
+  transform: translateY(-1px);
+}
+
 .utility-div {
   margin-top: auto;
   display: flex;

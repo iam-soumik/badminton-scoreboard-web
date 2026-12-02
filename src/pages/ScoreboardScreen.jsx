@@ -11,7 +11,7 @@ import LeftTeamPanel from '../components/LeftTeamPanel';
 import RightTeamPanel from '../components/RightTeamPanel';
 import SetPopup from '../components/SetPopup';
 import { manualTwoWaySync } from '../utils/syncMatchManually'
-import { doc, updateDoc, serverTimestamp, getDoc, setDoc } from "firebase/firestore";
+import { doc, updateDoc, serverTimestamp, getDoc, setDoc, deleteDoc } from "firebase/firestore";
 import { db } from "../firebase/firebase";
 import confirmAction, { buildMatchResultPayload } from '../utils/utility';
 import ScoreboardLayout from "../components/ScoreboardLayout";
@@ -30,6 +30,7 @@ export default function ScoreboardScreen({ device }) {
   const [swapPopup,setSwapPopup] = useState(false);
   const prevServerRef = useRef(game.server);
   const savedResultKeyRef = useRef(null);
+  const resultWritePromiseRef = useRef(null);
 
   const canScore =
     device?.mode === "primary" ||
@@ -215,12 +216,21 @@ export default function ScoreboardScreen({ device }) {
         `match_${game.tournamentMatchNumber}`
       );
 
-      await setDoc(
+      const writePromise = setDoc(
         matchRef,
         buildMatchResultPayload(game, serverTimestamp()),
         { merge: true }
       );
-      console.log("✅ Match result saved");
+      resultWritePromiseRef.current = writePromise;
+
+      try {
+        await writePromise;
+        console.log("Match result saved");
+      } finally {
+        if (resultWritePromiseRef.current === writePromise) {
+          resultWritePromiseRef.current = null;
+        }
+      }
     };
 
     saveMatchResult();
@@ -272,12 +282,37 @@ export default function ScoreboardScreen({ device }) {
     return players.map(p => p.name).join(" and ");
   }
 
-  function undoLast() {
-        if (game.matchStatus !== "live") return;
-        if (!game.started && !game.lastSetResult) return;
+  async function undoLast() {
+        if (game.matchStatus !== "live" && game.matchStatus !== "finished") return;
+        if (!game.history?.length) return;
         if (!canScore) return;          // 🔒
         if (!confirmAction('Undo last point?')) return
+        const wasFinished = game.matchFinished;
+        const resultRef = wasFinished
+          ? doc(db, "matchResults", `match_${game.tournamentMatchNumber}`)
+          : null;
+
         dispatch(undo())
+
+        // A completed match has already been written to matchResults. Remove
+        // that authoritative completion record when the final rally is undone.
+        // Wait for an in-flight save first so it cannot recreate the record.
+        if (wasFinished && resultRef) {
+          savedResultKeyRef.current = null;
+          const pendingWrite = resultWritePromiseRef.current;
+          if (pendingWrite) {
+            await pendingWrite.catch((error) => {
+              console.error("Failed to save completed match before undo", error);
+            });
+          }
+
+          try {
+            await deleteDoc(resultRef);
+            console.log("Match result removed after undo");
+          } catch (error) {
+            console.error("Failed to remove match result after undo", error);
+          }
+        }
   }
 
   function handleSwap(team) {

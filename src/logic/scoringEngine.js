@@ -108,6 +108,7 @@ export function createScoringEngine() {
             matchFinished: state.matchFinished,
             matchStatus: state.matchStatus,   // ✅ ADD THIS
             teamInfo: state.teamInfo,   // 👈 REQUIRED
+            matchTiming: state.matchTiming,
             revision: state.revision
         }
   }
@@ -271,8 +272,12 @@ export function createScoringEngine() {
 
   function undo() {
     if (!state.history.length) return
+    const currentRevision = state.revision || 0
     const previous = state.history.pop()
     Object.assign(state, previous)
+    // Undo is itself a state change. Keep revisions monotonic so the restored
+    // state can still win the next device synchronisation comparison.
+    state.revision = Math.max(currentRevision, previous.revision || 0) + 1
     /* 🔄 Recalculate 3rd set swap condition */
     if (
       state.gameNumber === 3 &&
