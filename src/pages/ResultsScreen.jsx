@@ -58,7 +58,9 @@ export default function ResultsScreen() {
                 winnerDisplay
             });
         }
-        setResults(sortMatchResultsNewestFirst(list));
+        const uniqueResults = new Map();
+        list.forEach(result => uniqueResults.set(result.matchId || result.tournamentMatchId || result.id, result));
+        setResults(sortMatchResultsNewestFirst([...uniqueResults.values()]));
     }
 
     loadResults();

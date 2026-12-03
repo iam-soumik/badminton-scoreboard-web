@@ -1,8 +1,8 @@
 export function createResultPersistence({ write, remove, onStatus = () => {} }) {
-  let savedKey = null;
-  let savedPayload = null;
-  let savePromise = null;
-  let deletePromise = null;
+  const savedKeys = new Set();
+  const payloads = new Map();
+  const savePromises = new Map();
+  const deletePromises = new Map();
   let lastError = null;
   let lastKey = null;
 
@@ -11,16 +11,17 @@ export function createResultPersistence({ write, remove, onStatus = () => {} }) 
   }
 
   function save(key, payload) {
+    if (!key) return Promise.reject(new Error("Cannot persist a result without a match identity"));
     lastKey = key;
-    if (savedKey === key) return Promise.resolve({ state: "saved", deduplicated: true });
-    if (savePromise && savePromise.key === key) return savePromise.promise;
+    if (savedKeys.has(key)) return Promise.resolve({ state: "saved", deduplicated: true });
+    if (savePromises.has(key)) return savePromises.get(key);
 
     lastError = null;
-    savedPayload = payload;
+    payloads.set(key, payload);
     notify("syncing");
     const promise = Promise.resolve(write(payload)).then((ack) => {
-      savedKey = key;
-      savedPayload = payload;
+      savedKeys.add(key);
+      payloads.set(key, payload);
       notify("saved");
       return { state: "saved", ack };
     }).catch((error) => {
@@ -28,26 +29,26 @@ export function createResultPersistence({ write, remove, onStatus = () => {} }) 
       notify("failed");
       throw error;
     }).finally(() => {
-      if (savePromise?.promise === promise) savePromise = null;
+      if (savePromises.get(key) === promise) savePromises.delete(key);
     });
-    savePromise = { key, promise };
+    savePromises.set(key, promise);
     return promise;
   }
 
   function retry() {
-    if (!savedPayload) return Promise.reject(new Error("No failed result is available for retry"));
-    return save(lastKey || savedKey, savedPayload);
+    const payload = payloads.get(lastKey);
+    if (!payload || savedKeys.has(lastKey)) return Promise.reject(new Error("No failed result is available for retry"));
+    return save(lastKey, payload);
   }
 
   function removeSaved(key) {
-    if (deletePromise && deletePromise.key === key) return deletePromise.promise;
+    if (!key) return Promise.reject(new Error("Cannot remove a result without a match identity"));
+    if (deletePromises.has(key)) return deletePromises.get(key);
     lastError = null;
     notify("deleting");
     const promise = Promise.resolve(remove()).then((ack) => {
-      if (savedKey === key) {
-        savedKey = null;
-        savedPayload = null;
-      }
+      savedKeys.delete(key);
+      payloads.delete(key);
       notify("deleted");
       return { state: "deleted", ack };
     }).catch((error) => {
@@ -55,11 +56,11 @@ export function createResultPersistence({ write, remove, onStatus = () => {} }) 
       notify("delete-failed");
       throw error;
     }).finally(() => {
-      if (deletePromise?.promise === promise) deletePromise = null;
+      if (deletePromises.get(key) === promise) deletePromises.delete(key);
     });
-    deletePromise = { key, promise };
+    deletePromises.set(key, promise);
     return promise;
   }
 
-  return { save, retry, removeSaved, getSavedKey: () => savedKey };
+  return { save, retry, removeSaved, getSavedKey: () => lastKey && savedKeys.has(lastKey) ? lastKey : null };
 }

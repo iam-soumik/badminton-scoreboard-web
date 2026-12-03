@@ -21,6 +21,7 @@ import { clearLastSetResult } from '../redux/gameSlice';
 import MatchHistoryView from '../components/MatchHistoryView';
 import { createLatestStateSync } from '../utils/latestStateSync';
 import { tournamentLiveDoc, tournamentSubDoc, useActiveTournament } from "../utils/tournament";
+import { getLegacyResultDocumentId, getResultDocumentId, getResultKey, getTournamentMatchIdentity } from "../utils/resultIdentity";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function ScoreboardScreen({ device }) {
@@ -235,12 +236,36 @@ export default function ScoreboardScreen({ device }) {
   }
 
   async function saveMatchResult(state = game) {
-    const resultKey = `${state.tournamentMatchNumber}:${state.prematch.tournamentMatchId || state.prematch.matchId || state.prematch.matchLabel}`;
+    const tournamentId = activeTournament?.id;
+    let resultKey;
+    let resultDocumentId;
+    try {
+      resultKey = getResultKey(tournamentId, state);
+      resultDocumentId = getResultDocumentId(state);
+    } catch (error) {
+      console.error(error);
+      setResultSyncStatus("failed");
+      return;
+    }
     const operation = ++resultOperationRef.current;
-    const matchRef = tournamentSubDoc(activeTournament.id, "matchResults", `match_${state.tournamentMatchNumber}`);
+    let matchRef = tournamentSubDoc(tournamentId, "matchResults", resultDocumentId);
+    const legacyId = getLegacyResultDocumentId(state);
+    try {
+      if (legacyId && legacyId !== resultDocumentId) {
+        const legacyRef = tournamentSubDoc(tournamentId, "matchResults", legacyId);
+        const legacySnap = await getDoc(legacyRef);
+        const legacyIdentity = legacySnap.data()?.tournamentMatchId || legacySnap.data()?.matchId;
+        if (legacySnap.exists() && legacyIdentity === resultDocumentId) matchRef = legacyRef;
+      }
+    } catch (error) {
+      console.error("Failed to inspect legacy match result:", error);
+      setResultSyncStatus("failed");
+      return;
+    }
 
     setResultSyncStatus("syncing");
-    const writePromise = setDoc(matchRef, buildMatchResultPayload(state, serverTimestamp()), { merge: true });
+    const payload = buildMatchResultPayload(state, serverTimestamp());
+    const writePromise = setDoc(matchRef, { ...payload, tournamentId, resultDocumentId }, { merge: true });
     resultWritePromiseRef.current = writePromise;
 
     try {
@@ -275,10 +300,17 @@ export default function ScoreboardScreen({ device }) {
 
   useEffect(() => {
     if (!game.matchFinished) return;
-    const resultKey = `${game.tournamentMatchNumber}:${game.prematch.tournamentMatchId || game.prematch.matchId || game.prematch.matchLabel}`;
+    let resultKey;
+    try {
+      resultKey = getResultKey(activeTournament?.id, game);
+    } catch (error) {
+      console.error(error);
+      setResultSyncStatus("failed");
+      return;
+    }
     if (savedResultKeyRef.current === resultKey || resultSyncStatus === "syncing") return;
     saveMatchResult(game);
-  }, [game.matchFinished, game.tournamentMatchNumber]);
+  }, [game.matchFinished, game.prematch?.tournamentMatchId, activeTournament?.id]);
 
   function isServingPlayer(team, player) {
     if (game.matchFinished) return false;
@@ -332,9 +364,25 @@ export default function ScoreboardScreen({ device }) {
         if (!canScore) return;          // 🔒
         if (!confirmAction('Undo last point?')) return
         const wasFinished = game.matchFinished;
-        const resultRef = wasFinished
-          ? tournamentSubDoc(activeTournament.id, "matchResults", `match_${game.tournamentMatchNumber}`)
-          : null;
+        let resultRef = null;
+        if (wasFinished) {
+          const resultDocumentId = getResultDocumentId(game);
+          resultRef = tournamentSubDoc(activeTournament.id, "matchResults", resultDocumentId);
+          try {
+            const canonicalSnap = await getDoc(resultRef);
+            if (!canonicalSnap.exists()) {
+              const legacyId = getLegacyResultDocumentId(game);
+              if (legacyId && legacyId !== resultDocumentId) {
+                const legacyRef = tournamentSubDoc(activeTournament.id, "matchResults", legacyId);
+                const legacySnap = await getDoc(legacyRef);
+                const legacyIdentity = legacySnap.data()?.tournamentMatchId || legacySnap.data()?.matchId;
+                if (legacySnap.exists() && legacyIdentity === getTournamentMatchIdentity(game)) resultRef = legacyRef;
+              }
+            }
+          } catch (error) {
+            console.error("Failed to resolve completed match result:", error);
+          }
+        }
 
         dispatch(undo())
 

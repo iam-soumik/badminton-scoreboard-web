@@ -1422,6 +1422,12 @@ button:hover {
   align-items:flex-start;
   padding:25px;
 }
+.history-results-wrapper { flex-direction: column; gap: 18px; }
+.completed-results-history { width: min(1000px, 92vw); background:#111827; border:1px solid #26364f; border-radius:12px; padding:18px; }
+.completed-results-history h2 { margin:0 0 12px; color:#f8fafc; }
+.completed-results-list { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:10px; }
+.completed-result-card { display:grid; gap:5px; background:#0f172a; border-radius:8px; padding:12px; color:#cbd5e1; font-size:13px; }
+.completed-result-card strong { color:#f8fafc; }
 .mini-court{
   width:170px;
   height:60px;

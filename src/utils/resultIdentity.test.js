@@ -160,3 +160,61 @@ test("future match is not selectable when a team id does not exist", () => {
 
   assert.deepEqual(selectable, []);
 });
+
+
+
+import {
+  getLegacyResultDocumentId,
+  getResultDocumentId,
+  getResultKey,
+  getTournamentMatchIdentity,
+} from "./resultIdentity.js";
+
+const identityGame = (id, number = 1) => ({
+  tournamentMatchNumber: number,
+  prematch: { tournamentMatchId: id, matchId: id, matchLabel: "PQF1" },
+});
+
+test("result identity uses immutable match ids instead of display counters", () => {
+  assert.equal(getResultDocumentId(identityGame("pqf1-doc", 1)), "pqf1-doc");
+  assert.equal(getResultDocumentId(identityGame("pqf2-doc", 1)), "pqf2-doc");
+  assert.notEqual(getResultKey("tournament-a", identityGame("pqf1-doc")), getResultKey("tournament-a", identityGame("pqf2-doc")));
+});
+
+test("same match id is isolated between tournaments", () => {
+  assert.notEqual(getResultKey("tournament-a", identityGame("match-1")), getResultKey("tournament-b", identityGame("match-1")));
+});
+
+test("missing or invalid match identity cannot use a shared fallback", () => {
+  assert.throws(() => getTournamentMatchIdentity({ prematch: { matchLabel: "PQF1" } }), /missing or invalid/);
+  assert.throws(() => getResultDocumentId({ prematch: { tournamentMatchId: "bad/id" } }), /missing or invalid/);
+});
+
+test("legacy result ids remain available for compatibility reads", () => {
+  assert.equal(getLegacyResultDocumentId(identityGame("match-id", 8)), "match_8");
+  assert.equal(getLegacyResultDocumentId(identityGame("match-id", 0)), null);
+});
+
+test("eight independent PQF results preserve completion and unlock QF", () => {
+  const pqfs = Array.from({ length: 8 }, (_, index) => match(`pqf-${index + 1}`, `PQF${index + 1}`, "PREQF", `team-${index * 2 + 1}`, `team-${index * 2 + 2}`));
+  const qfs = [match("qf-1", "QF1", "QF", "winner-1", "winner-2")];
+  const results = pqfs.map((item, index) => ({
+    id: item.id,
+    matchId: item.id,
+    tournamentMatchId: item.id,
+    matchLabel: item.label,
+    round: item.round,
+    winnerTeamId: `winner-${index + 1}`,
+  }));
+  assert.equal(new Set(results.map(result => result.matchId)).size, 8);
+  assert.equal(results.filter(result => isMatchCompleted(pqfs.find(item => item.id === result.matchId), results)).length, 8);
+  assert.deepEqual(getSelectableMatches([...pqfs, ...qfs], results, results.map(result => ({ id: result.winnerTeamId, teamName: result.winnerTeamId }))), [qfs[0]]);
+});
+
+test("delayed result callbacks retain their original match identity", () => {
+  const first = identityGame("pqf1-doc", 1);
+  const second = identityGame("pqf2-doc", 2);
+  const pending = [getResultKey("tournament-a", first), getResultKey("tournament-a", second)];
+  assert.deepEqual(pending, ["tournament-a:pqf1-doc", "tournament-a:pqf2-doc"]);
+  assert.notEqual(pending[0], pending[1]);
+});

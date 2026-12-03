@@ -107,3 +107,18 @@ test("result persistence coordinates deletion and re-completion", async () => {
   await persistence.save("match-1", { matchId: "match-1" });
   assert.deepEqual(operations, ["save:match-1", "delete", "save:match-1"]);
 });
+
+test("result persistence keeps delayed match acknowledgements independent", async () => {
+  const resolvers = new Map();
+  const persistence = createResultPersistence({
+    write: payload => new Promise(resolve => resolvers.set(payload.matchId, () => resolve(payload))),
+    remove: async () => true,
+  });
+  const first = persistence.save("match-a", { matchId: "match-a" });
+  const second = persistence.save("match-b", { matchId: "match-b" });
+  resolvers.get("match-b")();
+  await second;
+  resolvers.get("match-a")();
+  await first;
+  assert.equal(persistence.getSavedKey(), "match-b");
+});
