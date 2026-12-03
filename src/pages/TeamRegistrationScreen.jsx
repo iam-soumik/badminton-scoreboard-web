@@ -126,15 +126,11 @@ export default function TeamRegistrationScreen({ navigate }) {
     setTeams(list);
   }
 
-  // The reset is intentional. A tournament switch must synchronously remove
-  // the previous list and unsaved form values before the new query resolves.
-  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(()=>{
     setTeams([]);
     clearForm();
     loadTeams();
   },[tournament?.id]);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (tournament === undefined) return <div>Loading active tournament...</div>;
   const validTournament = Boolean(tournament?.id && Number(tournament.teamCount) > 0);

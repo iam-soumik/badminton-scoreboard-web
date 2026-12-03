@@ -11,7 +11,7 @@ import LeftTeamPanel from '../components/LeftTeamPanel';
 import RightTeamPanel from '../components/RightTeamPanel';
 import SetPopup from '../components/SetPopup';
 import { manualTwoWaySync } from '../utils/syncMatchManually'
-import { doc, updateDoc, serverTimestamp, getDoc, setDoc, deleteDoc } from "firebase/firestore";
+import { doc, updateDoc, serverTimestamp, getDoc, setDoc, deleteDoc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase/firebase";
 
 import confirmAction, { buildMatchResultPayload } from '../utils/utility';
@@ -22,6 +22,7 @@ import MatchHistoryView from '../components/MatchHistoryView';
 import { createLatestStateSync } from '../utils/latestStateSync';
 import { tournamentLiveDoc, tournamentSubDoc, useActiveTournament } from "../utils/tournament";
 import { getLegacyResultDocumentId, getResultDocumentId, getResultKey, getTournamentMatchIdentity } from "../utils/resultIdentity";
+import { isLeaseFresh } from "../utils/deviceAuthority";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function ScoreboardScreen({ device }) {
@@ -42,9 +43,10 @@ export default function ScoreboardScreen({ device }) {
   const matchSyncRef = useRef(null);
   const resultOperationRef = useRef(0);
   const pendingResultDeleteRef = useRef(null);
+  const authorityRef = useRef(null);
 
-  if (!matchSyncRef.current) {
-    matchSyncRef.current = createLatestStateSync({
+  if (!matchSyncRef.current || matchSyncRef.current.tournamentId !== activeTournament?.id) {
+    const sync = createLatestStateSync({
       write: async (state) => {
         const acknowledgement = await pushMatchState(state, getDeviceId(), activeTournament?.id);
         if (!acknowledgement.written) {
@@ -54,6 +56,7 @@ export default function ScoreboardScreen({ device }) {
       },
       onStatus: ({ state }) => setSyncStatus(state),
     });
+    matchSyncRef.current = { tournamentId: activeTournament?.id, sync };
   }
 
   const canScore =
@@ -85,16 +88,17 @@ export default function ScoreboardScreen({ device }) {
   },[game.thirdGameSwapPending]);
 
   function queueMatchState(state) {
-    if (device?.mode !== "primary") return;
-    void matchSyncRef.current.enqueue(state).catch((error) => {
+    if (!["primary", "active"].includes(device?.mode)) return;
+    if (device?.mode === "active" && authorityRef.current && authorityRef.current.deviceId !== getDeviceId() && isLeaseFresh(authorityRef.current)) return;
+    void matchSyncRef.current.sync.enqueue(state).catch((error) => {
       console.error("Match synchronization failed:", error);
     });
   }
 
   function retryMatchSynchronization() {
-    if (device?.mode !== "primary") return;
+    if (!["primary", "active"].includes(device?.mode)) return;
     const latestGame = store.getState().game;
-    void matchSyncRef.current.enqueue(latestGame).catch((error) => {
+    void matchSyncRef.current.sync.enqueue(latestGame).catch((error) => {
       console.error("Match synchronization retry failed:", error);
     });
   }
@@ -102,32 +106,57 @@ export default function ScoreboardScreen({ device }) {
   /* Primary auto-sync. Local Redux state is updated before this queue runs. */
   useEffect(() => {
     if (!hydrated) return;
-    if (device?.mode !== "primary") return;
+    if (!["primary", "active"].includes(device?.mode)) return;
     if (!["live", "paused"].includes(game.matchStatus) && !game.matchFinished) return;
     queueMatchState(game);
   }, [game.revision, device?.mode, game.matchStatus]);
 
-  /* Restore the latest acknowledged state after a browser reload. */
+  /* One realtime listener restores reloads and keeps Active/Standby devices current. */
   useEffect(() => {
     let cancelled = false;
-    async function restoreMatch() {
-      try {
-        const snap = await getDoc(tournamentLiveDoc(activeTournament.id));
-        if (cancelled) return;
-        if (snap.exists() && snap.data().gameState && snap.data().gameState.matchStatus !== "finished") {
-          dispatch(loadFullState(snap.data().gameState));
-        } else {
-          dispatch(reset());
-        }
-      } catch (error) {
-        console.error("Failed to restore match state:", error);
-      } finally {
-        if (!cancelled) setHydrated(true);
-      }
+    if (!activeTournament?.id) {
+      authorityRef.current = null;
+      setHydrated(false);
+      return undefined;
     }
-    restoreMatch();
-    return () => { cancelled = true; };
-  }, [dispatch, activeTournament?.id]);
+    authorityRef.current = null;
+    const unsubscribe = onSnapshot(
+      tournamentLiveDoc(activeTournament.id),
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (cancelled) return;
+        const remoteGame = snap.data()?.gameState;
+        authorityRef.current = snap.data()?.authority || null;
+        if (!remoteGame) {
+          dispatch(reset());
+          setHydrated(true);
+          return;
+        }
+        const local = store.getState().game;
+        const remoteIdentity = remoteGame.prematch?.tournamentMatchId || remoteGame.prematch?.matchId;
+        const localIdentity = local.prematch?.tournamentMatchId || local.prematch?.matchId;
+        const localIsPrimary = device?.mode === "primary";
+        const shouldHydrate = !localIsPrimary || local.matchStatus === "idle" || !localIdentity || remoteIdentity === localIdentity && Number(remoteGame.revision) >= Number(local.revision);
+        if (shouldHydrate && remoteGame.matchStatus !== "finished") dispatch(loadFullState(remoteGame));
+        setSyncStatus(snap.metadata.fromCache ? "cached" : "connected");
+        setHydrated(true);
+        if (!snap.metadata.fromCache && ["primary", "active"].includes(device?.mode)) {
+          const localState = store.getState().game;
+          if (["live", "paused"].includes(localState.matchStatus) || localState.matchFinished) {
+            void matchSyncRef.current.sync.enqueue(localState).catch((error) => console.error("Reconnect synchronization failed:", error));
+          }
+        }
+      },
+      (error) => {
+        console.error("Live match listener failed:", error);
+        if (!cancelled) {
+          setSyncStatus("failed");
+          setHydrated(true);
+        }
+      },
+    );
+    return () => { cancelled = true; unsubscribe(); };
+  }, [dispatch, activeTournament?.id, device?.mode]);
 
   /* ✅ 💓 HEARTBEAT (Only Active + Live Match) */
   useEffect(() => {

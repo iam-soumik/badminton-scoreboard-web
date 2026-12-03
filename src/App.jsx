@@ -73,7 +73,9 @@ useEffect(() => {
       deviceId,
       userId: user.uid,
       role: "admin",
-      mode: "primary", // auto primary for now
+      // New devices join as Standby. Primary authority must be explicitly
+      // handed over by the Admin panel to prevent two writers after refresh.
+      mode: "standby",
       systemName,
       nickName: "",
       createdAt: serverTimestamp(),

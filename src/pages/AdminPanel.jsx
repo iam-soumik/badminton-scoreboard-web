@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { db } from "../firebase/firebase";
-import { collection, doc, onSnapshot, updateDoc } from "firebase/firestore";
+import { collection, doc, onSnapshot, updateDoc, runTransaction, serverTimestamp } from "firebase/firestore";
 
 const HEARTBEAT_TIMEOUT_MS = 120000;
 
@@ -63,19 +63,32 @@ function AdminPanel() {
   };
 
   const setPrimary = async (deviceId) => {
-    // Use the realtime listener's current device list for the existing
-    // primary-device check. The listener keeps this view current without a
-    // separate collection read for each button action.
-    for (const device of devices) {
-      if (device.mode === "primary" && device.id !== deviceId) {
-        await updateDoc(doc(db, "devices", device.id), {
-          mode: "standby"
+    const currentPrimary = devices.find(device => device.mode === "primary" && device.id !== deviceId);
+    if (currentPrimary && isOnline(currentPrimary.lastHeartbeat) && !window.confirm("The current Primary is online. Transfer Primary authority to this device?")) {
+      return;
+    }
+    await runTransaction(db, async transaction => {
+      const refs = devices.map(device => doc(db, "devices", device.id));
+      const snapshots = [];
+      for (const ref of refs) snapshots.push(await transaction.get(ref));
+      const currentPrimary = snapshots
+        .map((snap, index) => ({ snap, device: devices[index] }))
+        .find(item => item.snap.exists() && item.snap.data().mode === "primary");
+      const targetIndex = devices.findIndex(device => device.id === deviceId);
+      const targetSnap = snapshots[targetIndex];
+      if (!targetSnap?.exists()) throw new Error("Target device is no longer registered");
+      if (currentPrimary?.device.id === deviceId) return;
+
+      if (currentPrimary) {
+        transaction.update(doc(db, "devices", currentPrimary.device.id), {
+          mode: "standby",
+          authorityReleasedAt: serverTimestamp(),
         });
       }
-    }
-
-    await updateDoc(doc(db, "devices", deviceId), {
-      mode: "primary"
+      transaction.update(doc(db, "devices", deviceId), {
+        mode: "primary",
+        authorityClaimedAt: serverTimestamp(),
+      });
     });
   };
 
