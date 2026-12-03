@@ -2,14 +2,15 @@ import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase/firebase";
 import { store } from "../redux/store";
 import { loadFullState } from "../redux/gameSlice";
+import { tournamentLiveDoc } from "./tournament";
 
-export async function manualTwoWaySync(deviceMode, deviceId, dispatch) {
+export async function manualTwoWaySync(deviceMode, deviceId, dispatch, tournamentId) {
   // 🔒 Block standby/projector devices
   if (deviceMode !== "primary" && deviceMode !== "active") {
     alert("❌ Sync not allowed from standby/projector device.");
     return;
   }
-  const matchRef = doc(db, "matches", "live");
+  const matchRef = tournamentId ? tournamentLiveDoc(tournamentId) : doc(db, "matches", "live");
 
   // 1️⃣ Get Local State
   const localGame = store.getState().game;

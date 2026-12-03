@@ -1,9 +1,10 @@
 import { db } from "../../firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { setFullState } from "../gameSlice";
+import { tournamentLiveDoc } from "../../utils/tournament";
 
-export async function fetchMatchState(dispatch) {
-  const ref = doc(db, "matches", "live");
+export async function fetchMatchState(dispatch, tournamentId) {
+  const ref = tournamentId ? tournamentLiveDoc(tournamentId) : doc(db, "matches", "live");
 
   const snap = await getDoc(ref);
 

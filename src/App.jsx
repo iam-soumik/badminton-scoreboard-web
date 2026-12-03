@@ -17,6 +17,8 @@ import TeamRegistrationScreen from "./pages/TeamRegistrationScreen";
 import MatchCreatorScreen from "./pages/MatchCreatorScreen";
 import TournamentSetupScreen from "./pages/TournamentSetupScreen";
 import MatchHistoryScreen from "./pages/MatchHistoryScreen";
+import TournamentManagementScreen from "./pages/TournamentManagementScreen";
+import { ActiveTournamentProvider } from "./utils/tournament";
 
 export default function App() {
 
@@ -100,7 +102,7 @@ useEffect(() => {
   }
 
   /* 🧭 Navigation Controller */
-  switch (screen) {
+  const renderScreen = () => { switch (screen) {
 
     case "scoreboard":
       return (
@@ -138,7 +140,7 @@ useEffect(() => {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <TeamRegistrationScreen />
+          <TeamRegistrationScreen navigate={setScreen} />
         </>
       );
 
@@ -158,6 +160,14 @@ useEffect(() => {
         </>
       );
 
+    case "tournaments":
+      return (
+        <>
+          <TopBar showBack onBack={() => setScreen("menu")} />
+          <TournamentManagementScreen />
+        </>
+      );
+
     case "match-history":
       return (
         <>
@@ -173,5 +183,6 @@ useEffect(() => {
           <MainMenu navigate={setScreen} />
         </>
       );
-  }
+  } };
+  return <ActiveTournamentProvider>{renderScreen()}</ActiveTournamentProvider>;
 }

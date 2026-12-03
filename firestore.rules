@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+
+    match /tournaments/{tournamentId} {
+      allow read, write: if signedIn();
+      match /{subcollection}/{documentId} {
+        allow read, write: if signedIn();
+      }
+    }
+
+    match /appConfig/{documentId} {
+      allow read, write: if signedIn();
+    }
+
+    match /devices/{deviceId} {
+      allow read, write: if signedIn();
+    }
+
+    match /{legacyCollection}/{documentId} {
+      allow read, write: if signedIn()
+        && legacyCollection in ['teams', 'tournamentMatches', 'matchResults', 'matches', 'tournamentConfig'];
+    }
+  }
+}

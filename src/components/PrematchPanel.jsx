@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { db } from "../firebase/firebase";
-import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
+
+import { getDoc, onSnapshot } from "firebase/firestore";
 import { useDispatch } from "react-redux";
+import { tournamentCollection, tournamentDoc, tournamentSubDoc, useActiveTournament } from "../utils/tournament";
 import { loadPrematch, reset, setFirstServerTeam, startMatch, swapTeams } from "../redux/gameSlice";
 import {
   getActiveTournamentRound,
@@ -27,6 +28,7 @@ export default function PrematchPanel({ game, canManageMatch = true }) {
   const [selectionError, setSelectionError] = useState("");
   const [tournamentFormat, setTournamentFormat] = useState(15);
   const [matchFormat, setMatchFormat] = useState(15);
+  const activeTournament = useActiveTournament();
 
   const setDataError = (source, error) => {
     setDataErrors(current => ({
@@ -36,7 +38,7 @@ export default function PrematchPanel({ game, canManageMatch = true }) {
   };
 
   useEffect(() => {
-    getDoc(doc(db, "tournamentConfig", "current"))
+    getDoc(tournamentDoc(activeTournament.id))
       .then(snap => {
         if (snap.exists()) setTournamentFormat(snap.data().gameFormat === 21 ? 21 : 15);
       })
@@ -44,7 +46,7 @@ export default function PrematchPanel({ game, canManageMatch = true }) {
         console.error("Failed to load tournament configuration:", error);
       });
 
-    const unsubscribeMatches = onSnapshot(collection(db, "tournamentMatches"), matchSnap => {
+    const unsubscribeMatches = onSnapshot(tournamentCollection(activeTournament.id, "tournamentMatches"), matchSnap => {
       setMatches(matchSnap.docs.map(d => ({
         id: d.id,
         ...d.data()
@@ -57,7 +59,7 @@ export default function PrematchPanel({ game, canManageMatch = true }) {
       setLoadingMatches(false);
     });
 
-    const unsubscribeResults = onSnapshot(collection(db, "matchResults"), resultSnap => {
+    const unsubscribeResults = onSnapshot(tournamentCollection(activeTournament.id, "matchResults"), resultSnap => {
       setResults(resultSnap.docs.map(d => ({
         id: d.id,
         ...d.data()
@@ -70,7 +72,7 @@ export default function PrematchPanel({ game, canManageMatch = true }) {
       setLoadingResults(false);
     });
 
-    const unsubscribeTeams = onSnapshot(collection(db, "teams"), teamSnap => {
+    const unsubscribeTeams = onSnapshot(tournamentCollection(activeTournament.id, "teams"), teamSnap => {
       setTeams(teamSnap.docs.map(d => ({
         id: d.id,
         ...d.data()
@@ -88,7 +90,7 @@ export default function PrematchPanel({ game, canManageMatch = true }) {
       unsubscribeResults();
       unsubscribeTeams();
     };
-  }, []);
+  }, [activeTournament?.id]);
 
   const loadingTournamentData = loadingMatches || loadingResults || loadingTeams;
   const dataError = Object.values(dataErrors).find(Boolean) || "";
@@ -137,7 +139,7 @@ export default function PrematchPanel({ game, canManageMatch = true }) {
     if (!confirmLoad) return;
 
     try {
-      const snap = await getDoc(doc(db, "tournamentMatches", matchId));
+      const snap = await getDoc(tournamentSubDoc(activeTournament.id, "tournamentMatches", matchId));
       if (!snap.exists()) {
         setSelectionError("The selected match is no longer available.");
         return;
@@ -152,8 +154,8 @@ export default function PrematchPanel({ game, canManageMatch = true }) {
       }
       setMatchFormat(selectedFormat);
 
-      const teamASnap = await getDoc(doc(db, "teams", data.teamAId));
-      const teamBSnap = await getDoc(doc(db, "teams", data.teamBId));
+      const teamASnap = await getDoc(tournamentSubDoc(activeTournament.id, "teams", data.teamAId));
+      const teamBSnap = await getDoc(tournamentSubDoc(activeTournament.id, "teams", data.teamBId));
       if (!teamASnap.exists() || !teamBSnap.exists()) {
         setSelectionError("The selected match does not have two valid team records.");
         return;
@@ -289,6 +291,12 @@ export default function PrematchPanel({ game, canManageMatch = true }) {
     </>
   );
 }
+
+
+
+
+
+
 
 
 

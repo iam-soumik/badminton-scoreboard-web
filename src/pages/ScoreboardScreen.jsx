@@ -13,17 +13,21 @@ import SetPopup from '../components/SetPopup';
 import { manualTwoWaySync } from '../utils/syncMatchManually'
 import { doc, updateDoc, serverTimestamp, getDoc, setDoc, deleteDoc } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+
 import confirmAction, { buildMatchResultPayload } from '../utils/utility';
 import ScoreboardLayout from "../components/ScoreboardLayout";
 import { clearLastSetResult } from '../redux/gameSlice';
 
 import MatchHistoryView from '../components/MatchHistoryView';
 import { createLatestStateSync } from '../utils/latestStateSync';
+import { tournamentLiveDoc, tournamentSubDoc, useActiveTournament } from "../utils/tournament";
+import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function ScoreboardScreen({ device }) {
 
   const dispatch = useDispatch();
   const game = useSelector(state => state.game);
+  const activeTournament = useActiveTournament();
 
   const [setPopup, setSetPopup] = useState(null);
   const [hydrated, setHydrated] = useState(false);
@@ -41,7 +45,7 @@ export default function ScoreboardScreen({ device }) {
   if (!matchSyncRef.current) {
     matchSyncRef.current = createLatestStateSync({
       write: async (state) => {
-        const acknowledgement = await pushMatchState(state, getDeviceId());
+        const acknowledgement = await pushMatchState(state, getDeviceId(), activeTournament?.id);
         if (!acknowledgement.written) {
           throw new Error(`Match state was not accepted: ${acknowledgement.reason || "unknown reason"}`);
         }
@@ -107,7 +111,7 @@ export default function ScoreboardScreen({ device }) {
     let cancelled = false;
     async function restoreMatch() {
       try {
-        const snap = await getDoc(doc(db, "matches", "live"));
+        const snap = await getDoc(tournamentLiveDoc(activeTournament.id));
         if (cancelled) return;
         if (snap.exists() && snap.data().gameState && snap.data().gameState.matchStatus !== "finished") {
           dispatch(loadFullState(snap.data().gameState));
@@ -122,7 +126,7 @@ export default function ScoreboardScreen({ device }) {
     }
     restoreMatch();
     return () => { cancelled = true; };
-  }, [dispatch]);
+  }, [dispatch, activeTournament?.id]);
 
   /* ✅ 💓 HEARTBEAT (Only Active + Live Match) */
   useEffect(() => {
@@ -233,7 +237,7 @@ export default function ScoreboardScreen({ device }) {
   async function saveMatchResult(state = game) {
     const resultKey = `${state.tournamentMatchNumber}:${state.prematch.tournamentMatchId || state.prematch.matchId || state.prematch.matchLabel}`;
     const operation = ++resultOperationRef.current;
-    const matchRef = doc(db, "matchResults", `match_${state.tournamentMatchNumber}`);
+    const matchRef = tournamentSubDoc(activeTournament.id, "matchResults", `match_${state.tournamentMatchNumber}`);
 
     setResultSyncStatus("syncing");
     const writePromise = setDoc(matchRef, buildMatchResultPayload(state, serverTimestamp()), { merge: true });
@@ -329,7 +333,7 @@ export default function ScoreboardScreen({ device }) {
         if (!confirmAction('Undo last point?')) return
         const wasFinished = game.matchFinished;
         const resultRef = wasFinished
-          ? doc(db, "matchResults", `match_${game.tournamentMatchNumber}`)
+          ? tournamentSubDoc(activeTournament.id, "matchResults", `match_${game.tournamentMatchNumber}`)
           : null;
 
         dispatch(undo())
@@ -370,12 +374,15 @@ export default function ScoreboardScreen({ device }) {
     setResultSyncStatus("none");
   }
 
+  if (activeTournament === undefined) return <div>Loading active tournament...</div>;
+  if (!activeTournament) return <div className="round-info">Create and activate a tournament before scoring.</div>;
   if (!hydrated) {
     return <div>Restoring match...</div>
   }
 
   return (
     <div className="app-root">
+      <ActiveTournamentBanner compact />
       
         <ScoreboardLayout
           game={game}
@@ -387,7 +394,7 @@ export default function ScoreboardScreen({ device }) {
           pause={() => dispatch(pauseMatch())}
           resume={() => dispatch(resumeMatch())}
           manualSync={() =>
-              manualTwoWaySync(device?.mode, getDeviceId(), dispatch)
+              manualTwoWaySync(device?.mode, getDeviceId(), dispatch, activeTournament?.id)
           }
           syncStatus={syncStatus}
           resultSyncStatus={resultSyncStatus}
@@ -445,6 +452,12 @@ export default function ScoreboardScreen({ device }) {
     </div>
   );
 }
+
+
+
+
+
+
 
 
 

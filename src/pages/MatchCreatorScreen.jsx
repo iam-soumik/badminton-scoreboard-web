@@ -1,15 +1,10 @@
+/* eslint-disable react-hooks/immutability, react-hooks/exhaustive-deps */
 import { useState, useEffect } from "react";
-import { db } from "../firebase/firebase";
+
+import { tournamentCollection, tournamentSubDoc, useActiveTournament } from "../utils/tournament";
 import { getMatchLabels, getRoundWinnerTeams, isMatchCompleted } from '../utils/utility';
-import {
-  collection,
-  addDoc,
-  getDocs,
-  deleteDoc,
-  doc,
-  serverTimestamp,
-  getDoc
-} from "firebase/firestore";
+import { addDoc, getDocs, deleteDoc, serverTimestamp } from "firebase/firestore";
+import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function MatchCreatorScreen() {
 
@@ -30,6 +25,7 @@ export default function MatchCreatorScreen() {
   const [results, setResults] = useState([]);
   const [allTeams,setAllTeams] = useState([]);
   const [progressionWarning,setProgressionWarning] = useState("");
+  const activeTournament = useActiveTournament();
 
   const ROUND_ORDER = ["SUPER32","PREQF","QF","SF","F"];
   const isSelected = matches.filter(m => m.round === round).flatMap(m => [m.teamAId, m.teamBId]);
@@ -46,26 +42,36 @@ export default function MatchCreatorScreen() {
 
   const matchLabels = getMatchLabels(round);
 
-  useEffect(()=>{
-    loadTournament()
-  },[]);
+  useEffect(()=>{ if (activeTournament) { setTournament(activeTournament); setGameFormat(activeTournament.gameFormat === 21 ? 21 : 15); } },[activeTournament]);
 
-  useEffect(()=>{
+  useEffect(()=>{ if (!activeTournament) return;
     loadAllTeams();
-  },[]);
+  },[activeTournament?.id]);
 
   useEffect(()=>{
-    //loadTeams();
+    if (!activeTournament?.id) {
+      setMatches([]);
+      setTeams([]);
+      setAllTeams([]);
+      setResults([]);
+      resetForm();
+      return;
+    }
+    // The id is part of every query so a switch cannot leave old matches visible.
+    setMatches([]);
+    setResults([]);
+    resetForm();
     loadMatches();
-  },[]);
+  },[activeTournament?.id]);
 
-  useEffect(() => {
+  useEffect(() => { if (!activeTournament) return;
     loadResults();
-  }, []);
+  }, [activeTournament?.id]);
 
   useEffect(()=>{
+    if (!activeTournament) return;
     loadTeamsForRound(round)
-  },[round,tournament]);
+  },[round,tournament,activeTournament?.id]);
 
   useEffect(() => {
     setOpenRound(round);
@@ -98,20 +104,13 @@ export default function MatchCreatorScreen() {
   }
 
   async function loadResults() {
-    const snap = await getDocs(collection(db, "matchResults"));
+    const snap = await getDocs(tournamentCollection(activeTournament.id,"matchResults"));
     const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     setResults(list);
   }
 
-  async function loadTournament(){
-    const snap = await getDoc(doc(db,"tournamentConfig","current"));
-    if(!snap.exists()) return;
-    setTournament(snap.data());
-    setGameFormat(snap.data().gameFormat === 21 ? 21 : 15);
-  }
-
   async function loadAllTeams() {
-    const snap = await getDocs(collection(db,"teams"));
+    const snap = await getDocs(tournamentCollection(activeTournament.id,"teams"));
 
     const list = snap.docs.map(d => ({
       id:d.id,
@@ -143,7 +142,7 @@ export default function MatchCreatorScreen() {
     const firstRound = tournament.firstRound;
     // FIRST ROUND → all registered teams
     if(round === firstRound){
-      const snap = await getDocs(collection(db,"teams"));
+      const snap = await getDocs(tournamentCollection(activeTournament.id,"teams"));
       const list = snap.docs.map(d=>({
         id:d.id,
         ...d.data()
@@ -158,9 +157,9 @@ export default function MatchCreatorScreen() {
     const index = ROUND_ORDER.indexOf(round);
     const prevRound = ROUND_ORDER[index-1];
     const [resultSnap, matchSnap, teamSnap] = await Promise.all([
-      getDocs(collection(db,"matchResults")),
-      getDocs(collection(db,"tournamentMatches")),
-      getDocs(collection(db,"teams")),
+      getDocs(tournamentCollection(activeTournament.id,"matchResults")),
+      getDocs(tournamentCollection(activeTournament.id,"tournamentMatches")),
+      getDocs(tournamentCollection(activeTournament.id,"teams")),
     ]);
     const resultList = resultSnap.docs.map(d=>({ id: d.id, ...d.data() }));
     const matchList = matchSnap.docs.map(d=>({ id: d.id, ...d.data() }));
@@ -182,7 +181,7 @@ export default function MatchCreatorScreen() {
   }
 
   async function loadMatches(){
-    const snap = await getDocs(collection(db,"tournamentMatches"));
+    const snap = await getDocs(tournamentCollection(activeTournament.id,"tournamentMatches"));
     const list = snap.docs.map(d=>({ id:d.id,...d.data() }));
     setMatches(list);
   }
@@ -221,7 +220,7 @@ export default function MatchCreatorScreen() {
         return
     }
 
-    await addDoc(collection(db,"tournamentMatches"),{
+    await addDoc(tournamentCollection(activeTournament.id,"tournamentMatches"),{
       label: matchLabel.toUpperCase(),
       round,
       teamAId: teamA,
@@ -241,7 +240,7 @@ export default function MatchCreatorScreen() {
     const match = matches.find(m => m.id === id);
     if(!match) return;
     // check if result exists
-    const snap = await getDocs(collection(db,"matchResults"));
+    const snap = await getDocs(tournamentCollection(activeTournament.id,"matchResults"));
     const resultExists = snap.docs
       .map(d => d.data())
       .some(r => r.matchLabel === match.label);
@@ -250,7 +249,7 @@ export default function MatchCreatorScreen() {
       return;
     }
     if(!confirm("Delete this match?")) return;
-    await deleteDoc(doc(db,"tournamentMatches",id));
+    await deleteDoc(tournamentSubDoc(activeTournament.id,"tournamentMatches",id));
     loadMatches();
   }
 
@@ -276,8 +275,12 @@ export default function MatchCreatorScreen() {
     return Boolean(match && isMatchCompleted(match, results));
   }
 
+  if (activeTournament === undefined) return <div>Loading active tournament...</div>;
+  if (!activeTournament) return <div className="round-info">Create and activate a tournament before creating matches.</div>;
+
   return(
     <div className="match-screen">
+      <ActiveTournamentBanner compact />
       {/* LEFT FORM */}
       <div className="match-form">
         <h2>Create Match</h2>
@@ -415,6 +418,13 @@ export default function MatchCreatorScreen() {
     </div>
   );
 }
+
+
+
+
+
+
+
 
 
 

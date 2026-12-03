@@ -1,17 +1,21 @@
+import { getDoc } from "firebase/firestore";
 import { useEffect, useState } from "react";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../firebase/firebase";
+
+
 import MatchHistoryView from "../components/MatchHistoryView";
+import { tournamentLiveDoc, useActiveTournament } from "../utils/tournament";
 
 export default function MatchHistoryScreen() {
 
   const [game,setGame] = useState(null);
+  const activeTournament = useActiveTournament();
 
   useEffect(()=>{
 
     const loadHistory = async () => {
+      if (!activeTournament?.id) return;
 
-      const snap = await getDoc(doc(db,"matches","live"));
+      const snap = await getDoc(tournamentLiveDoc(activeTournament.id));
 
       if(snap.exists()){
         const data = snap.data();
@@ -25,8 +29,9 @@ export default function MatchHistoryScreen() {
 
     loadHistory();
 
-  },[]);
+  },[activeTournament?.id]);
 
+  if (activeTournament === undefined) return <div>Loading active tournament...</div>;
   if(!game){
     return <div>No match history available</div>
   }
@@ -38,3 +43,6 @@ export default function MatchHistoryScreen() {
     />
   )
 }
+
+
+

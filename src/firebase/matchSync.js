@@ -1,8 +1,9 @@
 import { db } from "./firebase";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { tournamentLiveDoc } from "../utils/tournament";
 
-export async function pushMatchState(game, deviceId) {
-  const ref = doc(db, "matches", "live");
+export async function pushMatchState(game, deviceId, tournamentId = game?.tournamentId) {
+  const ref = tournamentId ? tournamentLiveDoc(tournamentId) : doc(db, "matches", "live");
   const revision = Number(game.revision) || 0;
   const identity = `${game.tournamentMatchNumber}:${game.prematch?.tournamentMatchId || game.prematch?.matchId || game.prematch?.matchLabel || "unselected"}`;
 
@@ -26,6 +27,7 @@ export async function pushMatchState(game, deviceId) {
       revision,
       updatedAt: serverTimestamp(),
       updatedBy: deviceId,
+      tournamentId: tournamentId || null,
     }, { merge: true });
     return { written: true };
   });

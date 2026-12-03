@@ -1,8 +1,10 @@
-import { useState, useEffect } from "react";
-import { db } from "../firebase/firebase";
-import { collection, addDoc, getDocs, serverTimestamp, deleteDoc, doc, updateDoc } from "firebase/firestore";
+import { useState, useEffect, useRef } from "react";
 
-export default function TeamRegistrationScreen() {
+import { addDoc, getDocs, serverTimestamp, deleteDoc, updateDoc } from "firebase/firestore";
+import { tournamentCollection, tournamentSubDoc, useActiveTournament } from "../utils/tournament";
+import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
+
+export default function TeamRegistrationScreen({ navigate }) {
 
   const [teamName, setTeamName] = useState("");
   const [player1, setPlayer1] = useState("");
@@ -12,6 +14,12 @@ export default function TeamRegistrationScreen() {
 
   const [teams, setTeams] = useState([]);
   const [editingId,setEditingId] = useState(null);
+  const tournament = useActiveTournament();
+  const requestTournamentRef = useRef(null);
+
+  function clearForm() {
+    setTeamName(""); setPlayer1(""); setPlayer2(""); setAgeGroup("Open"); setAddress(""); setEditingId(null);
+  }
 
   function editTeam(t){
     setTeamName(t.teamName);
@@ -24,12 +32,11 @@ export default function TeamRegistrationScreen() {
   }
 
   function cancelEdit(){
-    setEditingId(null);
-    setTeamName("");
-    setPlayer1("");
-    setPlayer2("");
+    clearForm();
   }
   async function saveTeam() {
+
+    if (!tournament?.id) return;
 
     if (!player1 || !player2) {
         alert("Player names required");
@@ -67,7 +74,7 @@ export default function TeamRegistrationScreen() {
     }
 
     if(editingId){
-        await updateDoc(doc(db,"teams",editingId),{
+        await updateDoc(tournamentSubDoc(tournament.id,"teams",editingId),{
             teamName: finalTeamName,
             players:[player1,player2],
             ageGroup,
@@ -75,7 +82,7 @@ export default function TeamRegistrationScreen() {
         });
         setEditingId(null);
     }else{
-        await addDoc(collection(db,"teams"),{
+        await addDoc(tournamentCollection(tournament.id,"teams"),{
             teamName: finalTeamName,
             players:[player1,player2],
             ageGroup,
@@ -89,21 +96,27 @@ export default function TeamRegistrationScreen() {
     setPlayer2("");
     setAddress("");
 
-    loadTeams();
+    loadTeams(tournament.id);
   }
 
   async function deleteTeam(id) {
 
+    if (!tournament?.id) return;
+
     if(!window.confirm("Delete this team?")) return;
 
-    await deleteDoc(doc(db,"teams",id));
+    await deleteDoc(tournamentSubDoc(tournament.id,"teams",id));
 
-    loadTeams();
+    loadTeams(tournament.id);
   }
 
-  async function loadTeams() {
+  async function loadTeams(requestedTournamentId = tournament?.id) {
 
-    const snap = await getDocs(collection(db,"teams"));
+    if (!requestedTournamentId) return;
+    const tournamentId = requestedTournamentId;
+    requestTournamentRef.current = tournamentId;
+    const snap = await getDocs(tournamentCollection(tournamentId,"teams"));
+    if (requestTournamentRef.current !== tournamentId) return;
 
     const list = snap.docs.map(d => ({
       id:d.id,
@@ -113,12 +126,23 @@ export default function TeamRegistrationScreen() {
     setTeams(list);
   }
 
+  // The reset is intentional. A tournament switch must synchronously remove
+  // the previous list and unsaved form values before the new query resolves.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(()=>{
+    setTeams([]);
+    clearForm();
     loadTeams();
-  },[]);
+  },[tournament?.id]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  if (tournament === undefined) return <div>Loading active tournament...</div>;
+  const validTournament = Boolean(tournament?.id && Number(tournament.teamCount) > 0);
+  if (!validTournament) return <div className="round-info">Create and activate a valid tournament before registering teams. <button onClick={() => navigate?.("tournaments")}>Tournament Management</button></div>;
 
   return (
     <div className="team-screen">
+        <ActiveTournamentBanner />
         <h1 className="team-title">TEAM REGISTRATION</h1>
         <div className="team-layout">
             {/* LEFT SIDE FORM */}
@@ -169,8 +193,10 @@ export default function TeamRegistrationScreen() {
 
             {/* RIGHT SIDE TEAM LIST */}
             <div className="team-list-panel">
-                <h2>Registered Teams</h2>
+                <h2>Registered Teams — {tournament.name}</h2>
+                <div className="team-count">{teams.length} / {Number(tournament.teamCount) || 0} teams</div>
                 <div className="team-list">
+                    {teams.length === 0 && <div className="round-info">No teams are registered for this tournament yet.</div>}
                     {teams.map(t => (
                         <div key={t.id} className="team-card">
                             <div className="team-name-registration">
@@ -191,3 +217,4 @@ export default function TeamRegistrationScreen() {
     </div>
   )
 }
+

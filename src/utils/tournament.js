@@ -1,0 +1,109 @@
+import { db } from "../firebase/firebase";
+import { useEffect, useState, createContext, useContext, createElement } from "react";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+} from "firebase/firestore";
+
+export const ACTIVE_TOURNAMENT_DOC = ["appConfig", "activeTournament"];
+
+export function tournamentDoc(tournamentId) {
+  return doc(db, "tournaments", tournamentId);
+}
+
+export function tournamentCollection(tournamentId, name) {
+  return collection(db, "tournaments", tournamentId, name);
+}
+
+export function tournamentSubDoc(tournamentId, name, id) {
+  return doc(db, "tournaments", tournamentId, name, id);
+}
+
+export function tournamentLiveDoc(tournamentId) {
+  return tournamentSubDoc(tournamentId, "live", "current");
+}
+
+export async function getActiveTournament() {
+  const snap = await getDoc(doc(db, ...ACTIVE_TOURNAMENT_DOC));
+  if (!snap.exists() || !snap.data().tournamentId) return null;
+  const id = snap.data().tournamentId;
+  const tournament = await getDoc(tournamentDoc(id));
+  return tournament.exists() ? { id: tournament.id, ...tournament.data() } : null;
+}
+
+export function subscribeActiveTournament(onChange, onError) {
+  return onSnapshot(doc(db, ...ACTIVE_TOURNAMENT_DOC), async (snap) => {
+    const id = snap.data()?.tournamentId;
+    if (!id) return onChange(null);
+    try {
+      const tournament = await getDoc(tournamentDoc(id));
+      onChange(tournament.exists() ? { id: tournament.id, ...tournament.data() } : null);
+    } catch (error) { onError?.(error); }
+  }, onError);
+}
+
+export async function listTournaments() {
+  const snap = await getDocs(collection(db, "tournaments"));
+  return snap.docs.map((item) => ({ id: item.id, ...item.data() }));
+}
+
+export async function createTournament(input) {
+  const id = input.id || `tournament_${Date.now()}`;
+  const data = {
+    name: input.name?.trim() || "Untitled Tournament",
+    edition: input.edition?.trim() || "",
+    venue: input.venue?.trim() || "",
+    date: input.date || "",
+    teamCount: Number(input.teamCount) || 8,
+    firstRound: input.firstRound || "QF",
+    gameFormat: Number(input.gameFormat) === 21 ? 21 : 15,
+    status: input.status || "draft",
+    createdAt: input.createdAt || serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  await setDoc(tournamentDoc(id), data);
+  return { id, ...data };
+}
+
+export async function updateTournament(tournamentId, input) {
+  await setDoc(tournamentDoc(tournamentId), { ...input, updatedAt: serverTimestamp() }, { merge: true });
+}
+
+export async function setActiveTournament(tournamentId, { canSwitch = true } = {}) {
+  if (!canSwitch) throw new Error("Tournament switching is not allowed on this device");
+  const activeRef = doc(db, ...ACTIVE_TOURNAMENT_DOC);
+  await runTransaction(db, async (transaction) => {
+    const activeSnap = await transaction.get(activeRef);
+    if (activeSnap.data()?.tournamentId === tournamentId) return;
+    const currentId = activeSnap.data()?.tournamentId;
+    const liveSnap = currentId ? await transaction.get(tournamentLiveDoc(currentId)) : null;
+    const live = liveSnap?.data()?.gameState || activeSnap.data()?.liveMatch;
+    if (live?.matchStatus === "live" || live?.syncPending) {
+      throw new Error("Finish the live match and confirm synchronization before switching tournaments");
+    }
+    transaction.set(activeRef, { tournamentId, updatedAt: serverTimestamp() }, { merge: true });
+  });
+}
+
+export function useTournamentCollection(tournamentId, name) {
+  return tournamentId ? tournamentCollection(tournamentId, name) : null;
+}
+
+export function useActiveTournament() {
+  return useContext(ActiveTournamentContext);
+}
+
+export const ActiveTournamentContext = createContext(null);
+
+export function ActiveTournamentProvider({ children }) {
+  const [tournament, setTournament] = useState(undefined);
+  useEffect(() => subscribeActiveTournament(setTournament, () => setTournament(null)), []);
+  return createElement(ActiveTournamentContext.Provider, { value: tournament }, children);
+}
+

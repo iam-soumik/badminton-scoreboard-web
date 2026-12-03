@@ -1,16 +1,20 @@
 import { useEffect, useState, useRef } from "react";
-import { db } from "../firebase/firebase";
-import { doc, onSnapshot } from "firebase/firestore";
+
+import { onSnapshot } from "firebase/firestore";
 import ScoreboardLayout from "../components/ScoreboardLayout";
+import { tournamentLiveDoc, useActiveTournament } from "../utils/tournament";
+import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function ProjectorView() {
 
   const [game, setGame] = useState(null);
   const [syncStatus, setSyncStatus] = useState("connecting");
   const lastRevisionRef = useRef(null);
+  const activeTournament = useActiveTournament();
 
   useEffect(() => {
-    const matchRef = doc(db, "matches", "live");
+    if (!activeTournament?.id) return undefined;
+    const matchRef = tournamentLiveDoc(activeTournament.id);
 
     const unsubscribe = onSnapshot(
       matchRef,
@@ -44,8 +48,10 @@ export default function ProjectorView() {
 
     return () => unsubscribe();
 
-  }, []);
+  }, [activeTournament?.id]);
 
+  if (activeTournament === undefined) return <div>Loading active tournament...</div>;
+  if (!activeTournament) return <div>Waiting for active tournament...</div>;
   if (!game) {
     return (
       <div style={{ textAlign: "center", padding: "50px" }}>
@@ -61,6 +67,7 @@ export default function ProjectorView() {
 
   return (
     <div className="app-root">
+      <ActiveTournamentBanner compact />
       {syncStatus !== "connected" && (
         <div className="projector-sync-status" role="status">
           {syncStatus === "error"
@@ -81,3 +88,5 @@ export default function ProjectorView() {
     </div>
   );
 }
+
+

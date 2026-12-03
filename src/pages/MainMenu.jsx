@@ -1,4 +1,5 @@
 import { useDeviceStatus } from "../redux/hooks/useDeviceStatus";
+import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function MainMenu({ navigate }) {
 
@@ -8,6 +9,8 @@ export default function MainMenu({ navigate }) {
     <div className="menu-container">
 
       <div className="menu-card">
+
+        <ActiveTournamentBanner compact />
 
         <h1 className="menu-title">
           🏸 NASIBPUR BRAHMINPARA
@@ -21,9 +24,9 @@ export default function MainMenu({ navigate }) {
 
           <button
             className="menu-btn tournament"
-            onClick={()=>navigate("tournament-setup")}
+            onClick={()=>navigate("tournaments")}
           >
-            🏆 Tournament Setup
+            🏆 Tournament Management
           </button>
           <button
             className="menu-btn teams"
