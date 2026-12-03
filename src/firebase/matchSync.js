@@ -1,17 +1,34 @@
 import { db } from "./firebase";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 
 export async function pushMatchState(game, deviceId) {
   const ref = doc(db, "matches", "live");
+  const revision = Number(game.revision) || 0;
+  const identity = `${game.tournamentMatchNumber}:${game.prematch?.tournamentMatchId || game.prematch?.matchId || game.prematch?.matchLabel || "unselected"}`;
 
-  await setDoc(
-    ref,
-    {
+  const written = await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const remoteState = snapshot.data()?.gameState;
+    const remoteIdentity = remoteState
+      ? `${remoteState.tournamentMatchNumber}:${remoteState.prematch?.tournamentMatchId || remoteState.prematch?.matchId || remoteState.prematch?.matchLabel || "unselected"}`
+      : null;
+    const serverRevision = Number(snapshot.data()?.revision) || 0;
+
+    if (remoteIdentity && remoteIdentity !== identity && remoteState.matchStatus !== "finished") {
+      return { written: false, reason: "different-active-match" };
+    }
+    if (remoteIdentity === identity && serverRevision > revision) {
+      return { written: false, reason: "newer-remote-revision" };
+    }
+
+    transaction.set(ref, {
       gameState: game,
-      revision: game.revision || 0,
+      revision,
       updatedAt: serverTimestamp(),
       updatedBy: deviceId,
-    },
-    { merge: true }
-  );
+    }, { merge: true });
+    return { written: true };
+  });
+
+  return { acknowledgedRevision: revision, identity, ...written };
 }

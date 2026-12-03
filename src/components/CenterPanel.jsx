@@ -14,7 +14,12 @@ export default function CenterPanel({
   canStartGame = false,
   canUndo = false,
   readOnly = false,
-  setShowHistory
+  setShowHistory,
+  syncStatus = "synced",
+  resultSyncStatus = "none",
+  onRetrySync,
+  onRetryResult,
+  onRetryResultDelete
 }) {
 
   /* 🧮 Build Set Grid */
@@ -82,6 +87,37 @@ export default function CenterPanel({
       {!readOnly && (
         <div className="utility-div">
 
+            {syncStatus !== "synced" && (
+              <div className="sync-status" role="status">
+                {syncStatus === "syncing" && "Syncing…"}
+                {syncStatus === "failed" && (
+                  <>
+                    Sync failed. Local scoring continues.
+                    <button className="utility-btn" onClick={onRetrySync}>Retry Sync</button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {resultSyncStatus === "delete-failed" && (
+              <div className="sync-status" role="status">
+                Match result removal failed.
+                <button className="utility-btn" onClick={onRetryResultDelete}>Retry Result Removal</button>
+              </div>
+            )}
+
+            {game.matchFinished && resultSyncStatus !== "saved" && (
+              <div className="sync-status" role="status">
+                {resultSyncStatus === "syncing" && "Saving match result…"}
+                {resultSyncStatus === "failed" && (
+                  <>
+                    Match result not saved.
+                    <button className="utility-btn" onClick={onRetryResult}>Retry Result Save</button>
+                  </>
+                )}
+              </div>
+            )}
+
             {canStartGame && game.matchStatus === "live" && !game.started && !game.matchFinished && (
               <button
                 className="utility-btn start-match-btn"
@@ -132,6 +168,7 @@ export default function CenterPanel({
             {game.matchFinished && (
               <button
                 className="utility-btn"
+                disabled={resultSyncStatus !== "saved"}
                 onClick={onStartNewMatch}
               >
                 🆕 New Match
