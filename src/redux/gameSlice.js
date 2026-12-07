@@ -21,22 +21,20 @@ const gameSlice = createSlice({
     },
     loadFullState: (state, action) => {
       engine.setFullState(action.payload);  // 🔥 Sync engine
-      return action.payload;
+      return engine.getState();
     },
     setFullState(state, action) {
       engine.setFullState(action.payload);
       return engine.getState();
     },
-    pauseMatch(state) {
-      if (state.matchStatus === "live") {
-        state.matchStatus = "paused";
-      }
+    pauseMatch() {
+      engine.pauseMatch();
+      return engine.getState();
     },
 
-    resumeMatch(state) {
-      if (state.matchStatus === "paused") {
-        state.matchStatus = "live";
-      }
+    resumeMatch() {
+      engine.resumeMatch();
+      return engine.getState();
     },
 
     loadPrematch(state, action) {

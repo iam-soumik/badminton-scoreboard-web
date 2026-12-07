@@ -8,6 +8,7 @@ export function createLatestStateSync({ write, onStatus = () => {} }) {
   let acknowledgedRevision = 0;
   let acknowledgedIdentity = null;
   let lastError = null;
+  let generation = 0;
 
   function getIdentity(snapshot) {
     return snapshot.identity || `${snapshot.tournamentMatchNumber}:${snapshot.prematch?.tournamentMatchId || snapshot.prematch?.matchId || snapshot.prematch?.matchLabel || "unselected"}`;
@@ -34,21 +35,26 @@ export function createLatestStateSync({ write, onStatus = () => {} }) {
     }
 
     const snapshot = latest;
+    const writeGeneration = generation;
     latest = null;
     lastError = null;
     inFlight = Promise.resolve(write(snapshot)).then((ack) => {
       const revision = Number(ack?.acknowledgedRevision ?? snapshot.revision) || 0;
-      acknowledgedRevision = revision;
-      acknowledgedIdentity = getIdentity(snapshot) || ack?.identity || acknowledgedIdentity;
+      if (writeGeneration === generation) {
+        acknowledgedRevision = revision;
+        acknowledgedIdentity = getIdentity(snapshot) || ack?.identity || acknowledgedIdentity;
+      }
       return ack;
     }).catch((error) => {
-      latest = latest || snapshot;
-      lastError = error;
+      if (writeGeneration === generation) {
+        latest = latest || snapshot;
+        lastError = error;
+      }
       throw error;
     }).finally(() => {
       inFlight = null;
       notify();
-      if (latest && !lastError) void flush();
+      if (latest && !lastError) void flush().catch(() => {});
     });
 
     notify();
@@ -72,8 +78,11 @@ export function createLatestStateSync({ write, onStatus = () => {} }) {
   }
 
   function cancelPending() {
+    generation += 1;
     latest = null;
     lastError = null;
+    acknowledgedRevision = 0;
+    acknowledgedIdentity = null;
     notify();
   }
 

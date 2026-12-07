@@ -6,11 +6,15 @@ import { tournamentLiveDoc, useActiveTournament } from "../utils/tournament";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function ProjectorView() {
+  const activeTournament = useActiveTournament();
+  return <TournamentProjector key={activeTournament?.id || "none"} activeTournament={activeTournament} />;
+}
+
+function TournamentProjector({ activeTournament }) {
 
   const [game, setGame] = useState(null);
   const [syncStatus, setSyncStatus] = useState("connecting");
   const lastRevisionRef = useRef(null);
-  const activeTournament = useActiveTournament();
 
   useEffect(() => {
     if (!activeTournament?.id) return undefined;

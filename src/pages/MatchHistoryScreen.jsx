@@ -1,75 +1,81 @@
 import { getDoc, getDocs } from "firebase/firestore";
 import { useEffect, useState } from "react";
-
-
 import MatchHistoryView from "../components/MatchHistoryView";
-import { tournamentCollection, tournamentLiveDoc, useActiveTournament } from "../utils/tournament";
+import { listTournaments, tournamentCollection, tournamentLiveDoc, useActiveTournament } from "../utils/tournament";
+import { sortMatchResultsNewestFirst } from "../utils/utility";
+import { getResultHistoryGame } from "../utils/rallyHistory";
 
 export default function MatchHistoryScreen() {
-
-  const [game,setGame] = useState(null);
-  const [results, setResults] = useState([]);
   const activeTournament = useActiveTournament();
+  const [tournaments, setTournaments] = useState([]);
+  const [selection, setSelection] = useState(null);
+  const tournamentId = selection || activeTournament?.id;
+  const [loaded, setLoaded] = useState(null);
+  const [selectedMatch, setSelectedMatch] = useState("");
+  const [error, setError] = useState("");
 
-  useEffect(()=>{
-
+  useEffect(() => {
     let cancelled = false;
-    const loadHistory = async () => {
-      const tournamentId = activeTournament?.id;
-      if (!tournamentId) return;
+    listTournaments().then(items => { if (!cancelled) setTournaments(items); })
+      .catch(() => { if (!cancelled) setError("Unable to load tournaments."); });
+    return () => { cancelled = true; };
+  }, []);
 
-      const [snap, resultSnap] = await Promise.all([
-        getDoc(tournamentLiveDoc(tournamentId)),
-        getDocs(tournamentCollection(tournamentId, "matchResults")),
-      ]);
-      if (cancelled) return;
-      const uniqueResults = new Map();
-      resultSnap.docs.forEach(d => {
-        const result = { id: d.id, ...d.data() };
-        uniqueResults.set(result.matchId || result.tournamentMatchId || d.id, result);
-      });
-      setResults([...uniqueResults.values()]);
-
-      if(snap.exists()){
-        const data = snap.data();
-
-        if(data.gameState && !cancelled){
-          setGame(data.gameState);
+  useEffect(() => {
+    if (!tournamentId) return;
+    let cancelled = false;
+    async function loadHistory() {
+      try {
+        const [snap, resultSnap] = await Promise.all([
+          getDoc(tournamentLiveDoc(tournamentId)),
+          getDocs(tournamentCollection(tournamentId, "matchResults")),
+        ]);
+        if (cancelled) return;
+        const unique = new Map();
+        for (const item of resultSnap.docs) {
+          const result = { ...item.data(), id: item.id };
+          const key = result.tournamentMatchId || result.matchId || item.id;
+          const previous = unique.get(key);
+          if (!previous || (!previous.historyComplete && result.historyComplete) || (!previous.historyComplete && !result.historyComplete && item.id === key)) unique.set(key, result);
         }
+        setLoaded({ tournamentId, game: snap.data()?.gameState || null, results: sortMatchResultsNewestFirst([...unique.values()]) });
+      } catch (err) {
+        if (!cancelled) setError(err.message || "Unable to load match history.");
       }
-
     }
-
     loadHistory();
     return () => { cancelled = true; };
+  }, [tournamentId]);
 
-  },[activeTournament?.id]);
-
+  const data = loaded?.tournamentId === tournamentId ? loaded : null;
+  const results = data?.results || [];
+  const result = results.find(item => item.id === selectedMatch);
+  const game = result ? getResultHistoryGame(result) : data?.game;
   if (activeTournament === undefined) return <div>Loading active tournament...</div>;
-  if(!game && results.length === 0){
-    return <div>No match history available</div>
-  }
-
-  return (
-    <div className="history-screen-wrapper history-results-wrapper">
-      {results.length > 0 && (
-        <section className="completed-results-history">
-          <h2>Completed Matches</h2>
-          <div className="completed-results-list">
-            {results.map(result => (
-              <div className="completed-result-card" key={result.id}>
-                <strong>{result.matchLabel || result.matchId || result.id}</strong>
-                <span>{result.teamAName || "Team A"} vs {result.teamBName || "Team B"}</span>
-                <span>Winner: {result.winnerTeamName || result.winner || "—"}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      {game && <MatchHistoryView game={game} isPopup={false} />}
-    </div>
-  )
+  return <div className="history-screen-wrapper history-results-wrapper">
+    <section className="completed-results-history">
+      <h2>Match History</h2>
+      <label>Tournament <select aria-label="Tournament history" value={tournamentId || ""} onChange={e => { setSelection(e.target.value); setSelectedMatch(""); setError(""); }}>
+        {!tournamentId && <option value="">Choose tournament</option>}
+        {tournaments.map(item => <option key={item.id} value={item.id}>{item.name}{item.id === activeTournament?.id ? " (Active)" : ""}</option>)}
+      </select></label>
+      {error && <p role="alert">{error}</p>}
+      {tournamentId && !data && !error && <p>Loading match history…</p>}
+      {data && <>
+        <label>Match <select aria-label="Match history" value={result?.id || ""} onChange={e => setSelectedMatch(e.target.value)}>
+          <option value="">Current / most recent live state</option>
+          {results.map(item => <option key={item.id} value={item.id}>{item.matchLabel || item.id} · {item.teamAName || "Team A"} vs {item.teamBName || "Team B"}</option>)}
+        </select></label>
+        {results.length > 0 && <div className="completed-results-list">
+          {results.map(item => <button type="button" className="completed-result-card" key={item.id} onClick={() => setSelectedMatch(item.id)} aria-pressed={selectedMatch === item.id}>
+            <strong>{item.matchLabel || item.matchId || item.id}</strong>
+            <span>{item.teamAName || "Team A"} vs {item.teamBName || "Team B"}</span>
+            <span>Winner: {item.winnerTeamName || item.winner || "—"}</span>
+            <span>{item.historyComplete ? `${item.rallyCount} rallies` : "Legacy / partial history"}</span>
+          </button>)}
+        </div>}
+      </>}
+    </section>
+    {game ? <MatchHistoryView key={`${tournamentId}:${result?.id || "live"}`} game={game} isPopup={false} /> : data && <p>No match history available.</p>}
+  </div>;
 }
-
-
-

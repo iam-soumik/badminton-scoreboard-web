@@ -1,62 +1,16 @@
-export default function MiniCourt({ snapshot, serverSide, serverName, receiverName }) {
+import { getCourtDiagramCells } from "../utils/rallyHistory";
 
-  const { courtSides, players } = snapshot;
-
-  const leftTeam = courtSides.left;
-  const rightTeam = courtSides.right;
-
-  const leftPlayers = players[leftTeam];
-  const rightPlayers = players[rightTeam];
-
-  const getPlayer = (teamPlayers, side) =>
-    teamPlayers.find(p => p.court === side)?.name || "";
-
-  const renderCell = (playerName, side) => {
-
-    let className = "court-cell";
-    const isServer =
-    playerName?.trim().toLowerCase() === serverName?.trim().toLowerCase() &&
-    side === serverSide;
-
-  const isReceiver =
-    playerName?.trim().toLowerCase() === receiverName?.trim().toLowerCase() &&
-    side === serverSide;
-
-    if (isServer) className += " server-cell";
-    if (isReceiver) className += " receiver-cell";
-
-    return (
-      <div className={className}>
-        {playerName}
-      </div>
-    );
-  };
-
-  return (
-
-    <div className="mini-court">
-
-      {/* LEFT TEAM */}
-
-      <div className="court-team">
-
-        {renderCell(getPlayer(leftPlayers,"LEFT"),"LEFT")}
-        {renderCell(getPlayer(leftPlayers,"RIGHT"),"RIGHT")}
-
-      </div>
-
-      <div className="court-divider"/>
-
-      {/* RIGHT TEAM (mirrored) */}
-
-      <div className="court-team">
-
-        {renderCell(getPlayer(rightPlayers,"RIGHT"),"RIGHT")}
-        {renderCell(getPlayer(rightPlayers,"LEFT"),"LEFT")}
-
-      </div>
-
-    </div>
-
-  );
+export default function MiniCourt({ snapshot, serverSide, serverTeam, receiverTeam }) {
+  const columns = getCourtDiagramCells(snapshot, serverTeam, receiverTeam, serverSide);
+  const renderTeam = cells => <div className="court-team">
+    {cells.map(cell => <div key={cell.court} className={`court-cell${cell.server ? " server-cell" : ""}${cell.receiver ? " receiver-cell" : ""}`}
+      title={`${cell.name} — ${cell.court} court${cell.server ? ", next server" : cell.receiver ? ", next receiver" : ""}`}>
+      {cell.name}
+    </div>)}
+  </div>;
+  return <div className="mini-court" aria-label="Court state">
+    {renderTeam(columns[0])}
+    <div className="court-divider" />
+    {renderTeam(columns[1])}
+  </div>;
 }

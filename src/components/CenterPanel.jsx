@@ -179,7 +179,7 @@ export default function CenterPanel({
               </button>
             )}
 
-            {game.history && game.history.length > 0 && (
+            {(game.gameInitialStates?.length > 0 || game.rallyHistory?.length > 0 || game.history?.length > 0 || game.started) && (
               <button
                 className="utility-btn history-btn"
                 onClick={() => setShowHistory(true)}

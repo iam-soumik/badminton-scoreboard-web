@@ -1,3 +1,5 @@
+import { buildRallyHistoryPayload } from "./rallyHistory.js";
+
 export default function confirmAction(message) {
   return window.confirm(message)
 }
@@ -310,6 +312,7 @@ export function buildMatchResultPayload(game, createdAt) {
     winner: winnerTeamName,
     gamesWon: game.gamesWon,
     setResults: game.setResults,
+    ...buildRallyHistoryPayload(game),
     durationSeconds: duration,
     completedAt: createdAt,
     createdAt,
