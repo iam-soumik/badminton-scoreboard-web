@@ -1,66 +1,57 @@
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase/firebase";
-import { store } from "../redux/store";
 import { loadFullState } from "../redux/gameSlice";
 import { tournamentLiveDoc } from "./tournament";
+import { confirmPrimaryPull, initializeTournamentAuthority } from "./primaryAuthority";
+import { validatePullServerData } from "./pullStateValidation";
 
-export async function manualTwoWaySync(deviceMode, deviceId, dispatch, tournamentId) {
-  // 🔒 Block standby/projector devices
-  if (deviceMode !== "primary" && deviceMode !== "active") {
-    alert("❌ Sync not allowed from standby/projector device.");
-    return;
+export async function pullLatestMatchState({ deviceId, tournamentId, dispatch, onHydrate }) {
+  if (!deviceId || !tournamentId) throw new Error("A device and active tournament are required before Pull");
+  const deviceRef = doc(db, "devices", deviceId);
+  const matchRef = tournamentLiveDoc(tournamentId);
+  const [deviceSnap, matchSnap] = await Promise.all([getDoc(deviceRef), getDoc(matchRef)]);
+  if (deviceSnap.metadata.fromCache || matchSnap.metadata.fromCache) {
+    throw new Error("Pull requires a fresh server response. Retry while connected.");
   }
-  const matchRef = tournamentId ? tournamentLiveDoc(tournamentId) : doc(db, "matches", "live");
+  if (!deviceSnap.exists()) throw new Error("This device is not registered");
+  const device = deviceSnap.data();
+  if (device.mode !== "primary") throw new Error("Only the assigned Primary device can Pull the match state");
 
-  // 1️⃣ Get Local State
-  const localGame = store.getState().game;
-  const localRevision = localGame.revision || 0;
-
-  // 2️⃣ Get Server State
-  const snap = await getDoc(matchRef);
-
-  if (!snap.exists()) {
-    // No match exists → upload local
-    await setDoc(matchRef, {
-      gameState: localGame,
-      revision: localRevision,
-      updatedAt: serverTimestamp(),
-      updatedBy: deviceId,
-    });
-
-    alert("✅ Server was empty. Uploaded local match.");
-    return;
+  let authority = matchSnap.data()?.authority;
+  if (!authority) {
+    await initializeTournamentAuthority({ deviceId, tournamentId });
+    const refreshedDevice = await getDoc(deviceRef);
+    if (refreshedDevice.metadata.fromCache) throw new Error("Pull requires a fresh server response. Retry while connected.");
+    Object.assign(device, refreshedDevice.data());
+    const refreshed = await getDoc(matchRef);
+    if (refreshed.metadata.fromCache) throw new Error("Pull requires a fresh server response. Retry while connected.");
+    authority = refreshed.data()?.authority;
   }
-
-  const serverData = snap.data();
-  const serverGame = serverData.gameState;
-  const serverRevision = serverData.revision || 0;
-
-  // 3️⃣ Compare revisions
-  if (localRevision > serverRevision) {
-    // 📤 Local ahead → Upload
-    const ok = window.confirm(
-        "Your device is ahead. Upload and overwrite server?"
-    );
-    if (!ok) return;
-    await setDoc(matchRef, {
-      gameState: localGame,
-      revision: localRevision,
-      updatedAt: serverTimestamp(),
-      updatedBy: deviceId,
-    });
-
-    alert("📤 Local was ahead. Uploaded to server.");
+  if (!authority || authority.deviceId !== deviceId || Number(authority.epoch) !== Number(device.authorityEpoch)) {
+    throw new Error("Primary authority changed. Refresh the device status and ask Admin to assign Primary again.");
   }
 
-  else if (serverRevision > localRevision) {
-    // 📥 Server ahead → Download
+  const { serverGame, revision, hasLiveMatch } = validatePullServerData({
+    serverData: matchSnap.exists() ? matchSnap.data() : null,
+    tournamentId,
+  });
+  if (serverGame) {
+    onHydrate?.(serverGame);
     dispatch(loadFullState(serverGame));
-
-    alert("📥 Server was ahead. Downloaded to this device.");
   }
+  return { hasLiveMatch, revision, authorityEpoch: Number(authority.epoch), game: serverGame || null };
+}
 
-  else {
-    alert("✅ Already synced. No action needed.");
+export async function confirmLatestMatchState({ deviceId, tournamentId, authorityEpoch }) {
+  return confirmPrimaryPull({ deviceId, tournamentId, authorityEpoch });
+}
+
+/** Compatibility entry point now performs a server Pull only. */
+export async function manualTwoWaySync(deviceMode, deviceId, dispatch, tournamentId) {
+  if (deviceMode !== "primary") {
+    alert("Sync not allowed. Only the assigned Primary can Pull.");
+    return;
   }
+  await pullLatestMatchState({ deviceId, tournamentId, dispatch });
+  alert("Latest match state pulled from the server.");
 }

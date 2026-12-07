@@ -1,29 +1,37 @@
-export const AUTHORITY_LEASE_MS = 120000;
-
-export function timestampMillis(value) {
-  if (!value) return null;
-  if (typeof value.toMillis === "function") return value.toMillis();
-  if (typeof value.toDate === "function") return value.toDate().getTime();
-  if (typeof value.seconds === "number") return value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1000000);
-  if (value instanceof Date) return value.getTime();
-  return typeof value === "number" ? value : null;
+export function canWriteLiveState({ device, authority, tournamentId }) {
+  if (!device?.id || device.mode !== "primary") {
+    return { allowed: false, reason: "device-not-primary" };
+  }
+  if (device.requiresManualPull) {
+    return { allowed: false, reason: "manual-pull-required" };
+  }
+  if (device.primaryAssignmentEpoch != null && Number(device.manualPullConfirmedEpoch) !== Number(device.primaryAssignmentEpoch)) {
+    return { allowed: false, reason: "manual-pull-confirmation-required" };
+  }
+  if (tournamentId && device.authorityTournamentId && device.authorityTournamentId !== tournamentId) {
+    return { allowed: false, reason: "wrong-tournament-authority" };
+  }
+  if (!authority?.deviceId || authority.deviceId !== device.id) {
+    return { allowed: false, reason: "authority-owner-mismatch" };
+  }
+  if (Number(device.authorityEpoch) !== Number(authority.epoch)) {
+    return { allowed: false, reason: "obsolete-authority-epoch" };
+  }
+  return { allowed: true };
 }
 
-export function isLeaseFresh(authority, now = Date.now()) {
-  return Boolean(authority?.deviceId && Number(authority.leaseUntil) > now);
+export function canWritePermanentResult({ device, authority, tournamentId }) {
+  return canWriteLiveState({ device, authority, tournamentId });
 }
 
-export function canWriteLiveState({ device, authority, authorityDevice, now = Date.now() }) {
-  if (!device?.id || !["primary", "active"].includes(device.mode)) {
-    return { allowed: false, reason: "device-not-authorized" };
-  }
-  if (!authority?.deviceId || authority.deviceId === device.id) {
-    return { allowed: true, shouldClaim: authority?.deviceId !== device.id };
-  }
-  if (isLeaseFresh(authority, now) && ["primary", "active"].includes(authorityDevice?.mode)) {
-    return { allowed: false, reason: "authoritative-writer-active" };
-  }
-  return { allowed: true, shouldClaim: true };
+export function isPrimaryPullConfirmed(device, tournamentId) {
+  if (!device || device.mode !== "primary") return true;
+  if (tournamentId && device.authorityTournamentId && device.authorityTournamentId !== tournamentId) return false;
+  if (device.primaryAssignmentEpoch == null) return !device.requiresManualPull;
+  const epoch = Number(device.primaryAssignmentEpoch);
+  return !device.requiresManualPull &&
+    Number(device.lastPulledAuthorityEpoch) === epoch &&
+    Number(device.manualPullConfirmedEpoch) === epoch;
 }
 
 export function nextAuthorityEpoch(authority) {

@@ -1,7 +1,7 @@
 import { db } from "./firebase";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { tournamentLiveDoc } from "../utils/tournament";
-import { canWriteLiveState, nextAuthorityEpoch, AUTHORITY_LEASE_MS } from "../utils/deviceAuthority";
+import { canWriteLiveState } from "../utils/deviceAuthority";
 
 export async function pushMatchState(game, deviceId, tournamentId = game?.tournamentId) {
   const ref = tournamentId ? tournamentLiveDoc(tournamentId) : doc(db, "matches", "live");
@@ -15,14 +15,8 @@ export async function pushMatchState(game, deviceId, tournamentId = game?.tourna
     const snapshot = await transaction.get(ref);
     const remoteState = snapshot.data()?.gameState;
     const authority = snapshot.data()?.authority;
-    const authorityDeviceSnapshot = authority?.deviceId && authority.deviceId !== deviceId
-      ? await transaction.get(doc(db, "devices", authority.deviceId))
-      : deviceSnapshot;
     const device = { id: deviceId, ...deviceSnapshot.data() };
-    const authorityDevice = authorityDeviceSnapshot?.exists()
-      ? { id: authorityDeviceSnapshot.id, ...authorityDeviceSnapshot.data() }
-      : null;
-    const permission = canWriteLiveState({ device, authority, authorityDevice });
+    const permission = canWriteLiveState({ device, authority, tournamentId });
     if (!permission.allowed) return { written: false, reason: permission.reason };
     const remoteIdentity = remoteState
       ? `${remoteState.tournamentMatchNumber}:${remoteState.prematch?.tournamentMatchId || remoteState.prematch?.matchId || remoteState.prematch?.matchLabel || "unselected"}`
@@ -42,13 +36,7 @@ export async function pushMatchState(game, deviceId, tournamentId = game?.tourna
       updatedAt: serverTimestamp(),
       updatedBy: deviceId,
       tournamentId: tournamentId || null,
-      authority: {
-        deviceId,
-        mode: device.mode,
-        epoch: permission.shouldClaim ? nextAuthorityEpoch(authority) : Number(authority?.epoch) || 1,
-        leaseUntil: Date.now() + AUTHORITY_LEASE_MS,
-        updatedAt: serverTimestamp(),
-      },
+      authority,
     }, { merge: true });
     return { written: true };
   });

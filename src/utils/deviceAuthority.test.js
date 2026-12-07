@@ -1,29 +1,82 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canWriteLiveState, isLeaseFresh, nextAuthorityEpoch } from "./deviceAuthority.js";
+import { canWriteLiveState, canWritePermanentResult, isPrimaryPullConfirmed, nextAuthorityEpoch } from "./deviceAuthority.js";
 
-test("primary can write when it owns the authority lease", () => {
-  assert.deepEqual(canWriteLiveState({ device: { id: "p", mode: "primary" }, authority: { deviceId: "p", leaseUntil: Date.now() + 1000 } }).allowed, true);
+test("primary can write when it owns the assigned authority epoch", () => {
+  assert.deepEqual(canWriteLiveState({ device: { id: "p", mode: "primary", authorityEpoch: 3 }, authority: { deviceId: "p", epoch: 3 } }).allowed, true);
 });
 
 test("standby devices cannot write live state", () => {
-  assert.equal(canWriteLiveState({ device: { id: "s", mode: "standby" }, authority: null }).allowed, false);
+  assert.equal(canWriteLiveState({ device: { id: "s", mode: "standby", authorityEpoch: 1 }, authority: { deviceId: "s", epoch: 1 } }).reason, "device-not-primary");
 });
 
-test("active device cannot overwrite a fresh primary authority", () => {
+test("active devices cannot automatically take over", () => {
   assert.equal(canWriteLiveState({
-    device: { id: "a", mode: "active" },
-    authority: { deviceId: "p", leaseUntil: Date.now() + 10000 },
-    authorityDevice: { id: "p", mode: "primary" },
-  }).reason, "authoritative-writer-active");
+    device: { id: "a", mode: "active", authorityEpoch: 5 },
+    authority: { deviceId: "p", epoch: 5 },
+  }).reason, "device-not-primary");
 });
 
-test("active device can claim authority after the previous lease expires", () => {
+test("manual handover requires the newly assigned epoch and completed pull", () => {
   assert.equal(canWriteLiveState({
-    device: { id: "a", mode: "active" },
-    authority: { deviceId: "p", leaseUntil: Date.now() - 1, epoch: 4 },
-    authorityDevice: { id: "p", mode: "standby" },
-  }).shouldClaim, true);
+    device: { id: "a", mode: "primary", authorityEpoch: 5, requiresManualPull: true },
+    authority: { deviceId: "a", epoch: 5 },
+  }).reason, "manual-pull-required");
   assert.equal(nextAuthorityEpoch({ epoch: 4 }), 5);
-  assert.equal(isLeaseFresh({ deviceId: "p", leaseUntil: Date.now() - 1 }), false);
+  assert.equal(canWriteLiveState({
+    device: { id: "a", mode: "primary", authorityEpoch: 5, requiresManualPull: false },
+    authority: { deviceId: "a", epoch: 4 },
+  }).reason, "obsolete-authority-epoch");
+});
+
+test("former Primary cannot save or delete a permanent result", () => {
+  const permission = canWritePermanentResult({
+    device: {
+      id: "former-primary",
+      mode: "standby",
+      authorityEpoch: 8,
+      manualPullConfirmedEpoch: 8,
+    },
+    authority: { deviceId: "new-primary", epoch: 9 },
+  });
+  assert.equal(permission.allowed, false);
+  assert.equal(permission.reason, "device-not-primary");
+});
+
+test("permanent result writes require the current epoch and Pull confirmation", () => {
+  assert.equal(canWritePermanentResult({
+    device: { id: "p", mode: "primary", authorityEpoch: 4, primaryAssignmentEpoch: 4, requiresManualPull: false, manualPullConfirmedEpoch: null },
+    authority: { deviceId: "p", epoch: 4 },
+  }).reason, "manual-pull-confirmation-required");
+  assert.equal(canWritePermanentResult({
+    device: { id: "p", mode: "primary", authorityEpoch: 3, primaryAssignmentEpoch: 3, requiresManualPull: false, manualPullConfirmedEpoch: 3 },
+    authority: { deviceId: "p", epoch: 4 },
+  }).reason, "obsolete-authority-epoch");
+});
+
+test("browser refresh cannot treat an unconfirmed Pull as complete", () => {
+  const assigned = {
+    mode: "primary",
+    primaryAssignmentEpoch: 7,
+    requiresManualPull: false,
+    lastPulledAuthorityEpoch: 7,
+    manualPullConfirmedEpoch: null,
+  };
+  assert.equal(isPrimaryPullConfirmed(assigned), false);
+  assert.equal(isPrimaryPullConfirmed({ ...assigned, manualPullConfirmedEpoch: 7 }), true);
+});
+
+test("a Primary assigned to another tournament must Pull again", () => {
+  assert.equal(isPrimaryPullConfirmed({
+    mode: "primary",
+    authorityTournamentId: "old-tournament",
+    primaryAssignmentEpoch: 2,
+    lastPulledAuthorityEpoch: 2,
+    manualPullConfirmedEpoch: 2,
+  }, "new-tournament"), false);
+  assert.equal(canWriteLiveState({
+    device: { id: "p", mode: "primary", authorityEpoch: 2, authorityTournamentId: "old-tournament", primaryAssignmentEpoch: 2, manualPullConfirmedEpoch: 2 },
+    authority: { deviceId: "p", epoch: 2 },
+    tournamentId: "new-tournament",
+  }).reason, "wrong-tournament-authority");
 });

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { db } from "../firebase/firebase";
 import { collection, doc, onSnapshot, updateDoc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { tournamentLiveDoc, useActiveTournament } from "../utils/tournament";
+import { nextAuthorityEpoch } from "../utils/deviceAuthority";
 
 const HEARTBEAT_TIMEOUT_MS = 120000;
 
@@ -22,6 +24,7 @@ function AdminPanel() {
   const [editingId, setEditingId] = useState(null);
   const [tempNick, setTempNick] = useState("");
   const [syncStatus, setSyncStatus] = useState("connecting");
+  const activeTournament = useActiveTournament();
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -64,8 +67,12 @@ function AdminPanel() {
 
   const setPrimary = async (deviceId) => {
     const currentPrimary = devices.find(device => device.mode === "primary" && device.id !== deviceId);
-    if (currentPrimary && isOnline(currentPrimary.lastHeartbeat) && !window.confirm("The current Primary is online. Transfer Primary authority to this device?")) {
-      return;
+    if (currentPrimary) {
+      const emergency = !isOnline(currentPrimary.lastHeartbeat);
+      const message = emergency
+        ? "The current Primary appears offline. Unsynchronized points may be lost. Confirm emergency Primary handover?"
+        : "The current Primary is online. Transfer Primary authority to this device?";
+      if (!window.confirm(message)) return;
     }
     await runTransaction(db, async transaction => {
       const refs = devices.map(device => doc(db, "devices", device.id));
@@ -77,18 +84,41 @@ function AdminPanel() {
       const targetIndex = devices.findIndex(device => device.id === deviceId);
       const targetSnap = snapshots[targetIndex];
       if (!targetSnap?.exists()) throw new Error("Target device is no longer registered");
-      if (currentPrimary?.device.id === deviceId) return;
+      const liveRef = activeTournament?.id ? tournamentLiveDoc(activeTournament.id) : null;
+      const liveSnap = liveRef ? await transaction.get(liveRef) : null;
+      const currentAuthority = liveSnap?.data()?.authority;
+      if (currentPrimary?.device.id === deviceId && currentAuthority?.deviceId === deviceId) return;
+      const nextEpoch = currentAuthority?.deviceId === deviceId
+        ? Number(currentAuthority.epoch) || Number(targetSnap.data().authorityEpoch) || 1
+        : nextAuthorityEpoch(currentAuthority || { epoch: Math.max(0, ...devices.map(device => Number(device.authorityEpoch) || 0)) });
 
       if (currentPrimary) {
         transaction.update(doc(db, "devices", currentPrimary.device.id), {
           mode: "standby",
           authorityReleasedAt: serverTimestamp(),
+          authorityRevokedAt: serverTimestamp(),
         });
       }
       transaction.update(doc(db, "devices", deviceId), {
         mode: "primary",
         authorityClaimedAt: serverTimestamp(),
+        authorityEpoch: nextEpoch,
+        primaryAssignmentEpoch: nextEpoch,
+          authorityTournamentId: activeTournament?.id || null,
+        requiresManualPull: true,
+          manualPullConfirmedEpoch: null,
       });
+      if (liveRef) {
+        transaction.set(liveRef, {
+          tournamentId: activeTournament.id,
+          authority: {
+            deviceId,
+            epoch: nextEpoch,
+            tournamentId: activeTournament.id,
+            assignedAt: serverTimestamp(),
+          },
+        }, { merge: true });
+      }
     });
   };
 

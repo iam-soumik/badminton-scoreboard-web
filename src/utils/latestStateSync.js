@@ -59,7 +59,7 @@ export function createLatestStateSync({ write, onStatus = () => {} }) {
     if (!snapshot) return Promise.resolve();
     const revision = Number(snapshot.revision) || 0;
     const identity = getIdentity(snapshot);
-    if (identity && acknowledgedIdentity === identity && revision < acknowledgedRevision && !lastError) {
+    if (identity && acknowledgedIdentity === identity && revision <= acknowledgedRevision && !lastError) {
       return inFlight || Promise.resolve();
     }
     if (!latest || revision >= (Number(latest.revision) || 0)) latest = snapshot;

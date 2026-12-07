@@ -1571,6 +1571,8 @@ button:hover {
 .active-tournament-status { color: #86efac; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
 .active-tournament-dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #22c55e; }
 .active-tournament-details { color: #cbd5e1; }
+.primary-pull-panel { display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; margin:0 12px 12px; padding:12px 16px; border:1px solid #f59e0b; border-radius:10px; background:#451a03; color:#fef3c7; }
+.primary-pull-panel.warning { border-color:#ef4444; background:#450a0a; color:#fee2e2; }
 .team-count { color: #93c5fd; font-size: 13px; margin: 6px 0; }
 .team-screen > .active-tournament-banner { grid-column: 1 / -1; }
 .match-screen > .active-tournament-banner { grid-column: 1 / -1; }

@@ -109,6 +109,7 @@ export default function CenterPanel({
             {game.matchFinished && resultSyncStatus !== "saved" && (
               <div className="sync-status" role="status">
                 {resultSyncStatus === "syncing" && "Saving match result…"}
+                {resultSyncStatus === "pending" && "Match result save is waiting for Pull confirmation."}
                 {resultSyncStatus === "failed" && (
                   <>
                     Match result not saved.
@@ -150,6 +151,7 @@ export default function CenterPanel({
             {game.matchStatus === "live" && game.started && (
             <button
                 className="utility-btn"
+                disabled={!canScore}
                 onClick={pause}
             >
                 ⏸ Pause
@@ -159,6 +161,7 @@ export default function CenterPanel({
             {game.matchStatus === "paused" && (
             <button
                 className="utility-btn"
+                disabled={!canScore}
                 onClick={resume}
             >
                 ▶ Resume
@@ -168,7 +171,7 @@ export default function CenterPanel({
             {game.matchFinished && (
               <button
                 className="utility-btn"
-                disabled={resultSyncStatus !== "saved"}
+                disabled={resultSyncStatus !== "saved" || !canScore}
                 onClick={onStartNewMatch}
               >
                 🆕 New Match

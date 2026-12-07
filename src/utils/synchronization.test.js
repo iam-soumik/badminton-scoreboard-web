@@ -78,6 +78,19 @@ test("a newer match identity is not blocked by an older revision", async () => {
   assert.deepEqual(writes.map(value => value.prematch.matchLabel), ["QF1", "SF1"]);
 });
 
+test("an identical acknowledged snapshot does not trigger another write", async () => {
+  let writes = 0;
+  const sync = createLatestStateSync({
+    write: async value => {
+      writes += 1;
+      return { acknowledgedRevision: value.revision };
+    },
+  });
+  await sync.enqueue(state(4));
+  await sync.enqueue(state(4));
+  assert.equal(writes, 1);
+});
+
 test("result persistence acknowledges, deduplicates, and retries failed saves", async () => {
   let attempts = 0;
   const persistence = createResultPersistence({
