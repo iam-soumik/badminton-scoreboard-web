@@ -24,6 +24,16 @@ export function canWritePermanentResult({ device, authority, tournamentId }) {
   return canWriteLiveState({ device, authority, tournamentId });
 }
 
+export function isCurrentPrimary({ device, deviceId, authority, tournamentId }) {
+  return Boolean(
+    device?.mode === "primary" &&
+    device?.id === deviceId &&
+    authority?.deviceId === deviceId &&
+    Number(authority?.epoch) === Number(device?.authorityEpoch) &&
+    (!tournamentId || !authority?.tournamentId || authority.tournamentId === tournamentId)
+  );
+}
+
 export function isPrimaryPullConfirmed(device, tournamentId) {
   if (!device || device.mode !== "primary") return true;
   if (tournamentId && device.authorityTournamentId && device.authorityTournamentId !== tournamentId) return false;

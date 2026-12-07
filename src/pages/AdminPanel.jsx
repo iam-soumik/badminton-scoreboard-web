@@ -3,6 +3,7 @@ import { db } from "../firebase/firebase";
 import { collection, doc, onSnapshot, updateDoc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { tournamentLiveDoc, useActiveTournament } from "../utils/tournament";
 import { nextAuthorityEpoch } from "../utils/deviceAuthority";
+import { getPrimaryHandoverWarning } from "../utils/primaryHandover";
 
 const HEARTBEAT_TIMEOUT_MS = 120000;
 
@@ -66,37 +67,39 @@ function AdminPanel() {
   };
 
   const setPrimary = async (deviceId) => {
-    const currentPrimary = devices.find(device => device.mode === "primary" && device.id !== deviceId);
-    if (currentPrimary) {
-      const emergency = !isOnline(currentPrimary.lastHeartbeat);
-      const message = emergency
-        ? "The current Primary appears offline. Unsynchronized points may be lost. Confirm emergency Primary handover?"
-        : "The current Primary is online. Transfer Primary authority to this device?";
+    const currentPrimaries = devices.filter(device => device.mode === "primary" && device.id !== deviceId);
+    if (currentPrimaries.length) {
+      const message = getPrimaryHandoverWarning({
+        hasCurrentPrimary: true,
+        currentPrimaryOnline: currentPrimaries.every(device => isOnline(device.lastHeartbeat)),
+      });
       if (!window.confirm(message)) return;
     }
     await runTransaction(db, async transaction => {
       const refs = devices.map(device => doc(db, "devices", device.id));
       const snapshots = [];
       for (const ref of refs) snapshots.push(await transaction.get(ref));
-      const currentPrimary = snapshots
+      const currentPrimaries = snapshots
         .map((snap, index) => ({ snap, device: devices[index] }))
-        .find(item => item.snap.exists() && item.snap.data().mode === "primary");
+        .filter(item => item.snap.exists() && item.snap.data().mode === "primary" && item.device.id !== deviceId);
       const targetIndex = devices.findIndex(device => device.id === deviceId);
       const targetSnap = snapshots[targetIndex];
       if (!targetSnap?.exists()) throw new Error("Target device is no longer registered");
       const liveRef = activeTournament?.id ? tournamentLiveDoc(activeTournament.id) : null;
       const liveSnap = liveRef ? await transaction.get(liveRef) : null;
       const currentAuthority = liveSnap?.data()?.authority;
-      if (currentPrimary?.device.id === deviceId && currentAuthority?.deviceId === deviceId) return;
+      const targetIsPrimary = targetSnap.data().mode === "primary";
+      if (targetIsPrimary && currentPrimaries.length === 0 && currentAuthority?.deviceId === deviceId) return;
       const nextEpoch = currentAuthority?.deviceId === deviceId
         ? Number(currentAuthority.epoch) || Number(targetSnap.data().authorityEpoch) || 1
         : nextAuthorityEpoch(currentAuthority || { epoch: Math.max(0, ...devices.map(device => Number(device.authorityEpoch) || 0)) });
 
-      if (currentPrimary) {
+      for (const currentPrimary of currentPrimaries) {
         transaction.update(doc(db, "devices", currentPrimary.device.id), {
           mode: "standby",
           authorityReleasedAt: serverTimestamp(),
           authorityRevokedAt: serverTimestamp(),
+          manualPullConfirmedEpoch: null,
         });
       }
       transaction.update(doc(db, "devices", deviceId), {
@@ -104,9 +107,9 @@ function AdminPanel() {
         authorityClaimedAt: serverTimestamp(),
         authorityEpoch: nextEpoch,
         primaryAssignmentEpoch: nextEpoch,
-          authorityTournamentId: activeTournament?.id || null,
+        authorityTournamentId: activeTournament?.id || null,
         requiresManualPull: true,
-          manualPullConfirmedEpoch: null,
+        manualPullConfirmedEpoch: null,
       });
       if (liveRef) {
         transaction.set(liveRef, {

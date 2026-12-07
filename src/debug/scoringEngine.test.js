@@ -60,7 +60,28 @@ test("scoring is blocked until the match is live", () => {
   assert.deepEqual(engine.getState().score, { teamA: 0, teamB: 0 });
   assert.equal(engine.getState().matchStatus, "idle");
 });
-
+test("New Match resets the completed scoreboard to Prematch Setup state", () => {
+  const engine = createScoringEngine();
+  engine.loadPrematchData({
+    matchId: "qf1",
+    tournamentMatchId: "qf1",
+    matchLabel: "QF1",
+    round: "QF",
+    teamAId: "a",
+    teamBId: "b",
+    teamA: { name: "A", players: ["A1", "A2"] },
+    teamB: { name: "B", players: ["B1", "B2"] },
+    gameFormat: 15,
+  });
+  const completedRevision = engine.getState().revision;
+  engine.startNewMatch();
+  const resetState = engine.getState();
+  assert.equal(resetState.matchStatus, "idle");
+  assert.equal(resetState.matchFinished, false);
+  assert.equal(resetState.prematch.matchId, null);
+  assert.equal(resetState.prematch.tournamentMatchId, null);
+  assert.ok(resetState.revision > completedRevision);
+});
 for (const format of [15, 21]) {
   const target = format;
   const normalLoserScore = format - 2;
@@ -132,6 +153,28 @@ test("21-point format can be explicitly selected before starting", () => {
   assert.deepEqual(engine.getState().setResults, [{ teamA: 21, teamB: 0 }]);
 });
 
+test("New Match resets the completed scoreboard to Prematch Setup state", () => {
+  const engine = createScoringEngine();
+  engine.loadPrematchData({
+    matchId: "qf1",
+    tournamentMatchId: "qf1",
+    matchLabel: "QF1",
+    round: "QF",
+    teamAId: "a",
+    teamBId: "b",
+    teamA: { name: "A", players: ["A1", "A2"] },
+    teamB: { name: "B", players: ["B1", "B2"] },
+    gameFormat: 15,
+  });
+  const completedRevision = engine.getState().revision;
+  engine.startNewMatch();
+  const resetState = engine.getState();
+  assert.equal(resetState.matchStatus, "idle");
+  assert.equal(resetState.matchFinished, false);
+  assert.equal(resetState.prematch.matchId, null);
+  assert.equal(resetState.prematch.tournamentMatchId, null);
+  assert.ok(resetState.revision > completedRevision);
+});
 for (const format of [15, 21]) {
   test(`${format}-point format preserves service rotation`, () => {
     const engine = startEngine(format);
@@ -173,6 +216,28 @@ for (const format of [15, 21]) {
   });
 }
 
+test("New Match resets the completed scoreboard to Prematch Setup state", () => {
+  const engine = createScoringEngine();
+  engine.loadPrematchData({
+    matchId: "qf1",
+    tournamentMatchId: "qf1",
+    matchLabel: "QF1",
+    round: "QF",
+    teamAId: "a",
+    teamBId: "b",
+    teamA: { name: "A", players: ["A1", "A2"] },
+    teamB: { name: "B", players: ["B1", "B2"] },
+    gameFormat: 15,
+  });
+  const completedRevision = engine.getState().revision;
+  engine.startNewMatch();
+  const resetState = engine.getState();
+  assert.equal(resetState.matchStatus, "idle");
+  assert.equal(resetState.matchFinished, false);
+  assert.equal(resetState.prematch.matchId, null);
+  assert.equal(resetState.prematch.tournamentMatchId, null);
+  assert.ok(resetState.revision > completedRevision);
+});
 for (const format of [15, 21]) {
   const threshold = format === 15 ? 8 : 11;
 
@@ -231,6 +296,28 @@ for (const format of [15, 21]) {
   });
 }
 
+test("New Match resets the completed scoreboard to Prematch Setup state", () => {
+  const engine = createScoringEngine();
+  engine.loadPrematchData({
+    matchId: "qf1",
+    tournamentMatchId: "qf1",
+    matchLabel: "QF1",
+    round: "QF",
+    teamAId: "a",
+    teamBId: "b",
+    teamA: { name: "A", players: ["A1", "A2"] },
+    teamB: { name: "B", players: ["B1", "B2"] },
+    gameFormat: 15,
+  });
+  const completedRevision = engine.getState().revision;
+  engine.startNewMatch();
+  const resetState = engine.getState();
+  assert.equal(resetState.matchStatus, "idle");
+  assert.equal(resetState.matchFinished, false);
+  assert.equal(resetState.prematch.matchId, null);
+  assert.equal(resetState.prematch.tournamentMatchId, null);
+  assert.ok(resetState.revision > completedRevision);
+});
 for (const format of [15, 21]) {
   test(`${format}-point format completes a match after two set wins`, () => {
     const engine = startEngine(format);
@@ -283,6 +370,28 @@ for (const format of [15, 21]) {
   });
 }
 
+test("New Match resets the completed scoreboard to Prematch Setup state", () => {
+  const engine = createScoringEngine();
+  engine.loadPrematchData({
+    matchId: "qf1",
+    tournamentMatchId: "qf1",
+    matchLabel: "QF1",
+    round: "QF",
+    teamAId: "a",
+    teamBId: "b",
+    teamA: { name: "A", players: ["A1", "A2"] },
+    teamB: { name: "B", players: ["B1", "B2"] },
+    gameFormat: 15,
+  });
+  const completedRevision = engine.getState().revision;
+  engine.startNewMatch();
+  const resetState = engine.getState();
+  assert.equal(resetState.matchStatus, "idle");
+  assert.equal(resetState.matchFinished, false);
+  assert.equal(resetState.prematch.matchId, null);
+  assert.equal(resetState.prematch.tournamentMatchId, null);
+  assert.ok(resetState.revision > completedRevision);
+});
 for (const format of [15, 21]) {
   test(`${format}-point format undoes a normal rally`, () => {
     const engine = startEngine(format);
@@ -371,6 +480,28 @@ test("Game 1 start initializes the selected team and right-court server", () => 
   assert.equal(state.matchTiming.startTime > 0, true);
 });
 
+test("New Match resets the completed scoreboard to Prematch Setup state", () => {
+  const engine = createScoringEngine();
+  engine.loadPrematchData({
+    matchId: "qf1",
+    tournamentMatchId: "qf1",
+    matchLabel: "QF1",
+    round: "QF",
+    teamAId: "a",
+    teamBId: "b",
+    teamA: { name: "A", players: ["A1", "A2"] },
+    teamB: { name: "B", players: ["B1", "B2"] },
+    gameFormat: 15,
+  });
+  const completedRevision = engine.getState().revision;
+  engine.startNewMatch();
+  const resetState = engine.getState();
+  assert.equal(resetState.matchStatus, "idle");
+  assert.equal(resetState.matchFinished, false);
+  assert.equal(resetState.prematch.matchId, null);
+  assert.equal(resetState.prematch.tournamentMatchId, null);
+  assert.ok(resetState.revision > completedRevision);
+});
 for (const format of [15, 21]) {
   test(`${format}-point format allows positioning before Game 2 and blocks scoring`, () => {
     const engine = startEngine(format);
@@ -484,4 +615,27 @@ test("waiting game state and configured positions survive full-state restoration
   restored.startMatch();
   assert.equal(restored.getState().started, true);
   assert.equal(restored.getState().matchTiming.startTime, matchStartTime);
+});
+
+test("New Match resets the completed scoreboard to Prematch Setup state", () => {
+  const engine = createScoringEngine();
+  engine.loadPrematchData({
+    matchId: "qf1",
+    tournamentMatchId: "qf1",
+    matchLabel: "QF1",
+    round: "QF",
+    teamAId: "a",
+    teamBId: "b",
+    teamA: { name: "A", players: ["A1", "A2"] },
+    teamB: { name: "B", players: ["B1", "B2"] },
+    gameFormat: 15,
+  });
+  const completedRevision = engine.getState().revision;
+  engine.startNewMatch();
+  const resetState = engine.getState();
+  assert.equal(resetState.matchStatus, "idle");
+  assert.equal(resetState.matchFinished, false);
+  assert.equal(resetState.prematch.matchId, null);
+  assert.equal(resetState.prematch.tournamentMatchId, null);
+  assert.ok(resetState.revision > completedRevision);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canWriteLiveState, canWritePermanentResult, isPrimaryPullConfirmed, nextAuthorityEpoch } from "./deviceAuthority.js";
+import { canWriteLiveState, canWritePermanentResult, isCurrentPrimary, isPrimaryPullConfirmed, nextAuthorityEpoch } from "./deviceAuthority.js";
 
 test("primary can write when it owns the assigned authority epoch", () => {
   assert.deepEqual(canWriteLiveState({ device: { id: "p", mode: "primary", authorityEpoch: 3 }, authority: { deviceId: "p", epoch: 3 } }).allowed, true);
@@ -79,4 +79,42 @@ test("a Primary assigned to another tournament must Pull again", () => {
     authority: { deviceId: "p", epoch: 2 },
     tournamentId: "new-tournament",
   }).reason, "wrong-tournament-authority");
+});
+
+test("only the live authority owner and epoch is Primary-ready", () => {
+  const former = { id: "device-a", mode: "standby", authorityEpoch: 4 };
+  const current = { id: "device-b", mode: "primary", authorityEpoch: 5 };
+  assert.equal(isCurrentPrimary({
+    device: former,
+    deviceId: "device-a",
+    authority: { deviceId: "device-b", epoch: 5, tournamentId: "t1" },
+    tournamentId: "t1",
+  }), false);
+  assert.equal(isCurrentPrimary({
+    device: current,
+    deviceId: "device-b",
+    authority: { deviceId: "device-b", epoch: 5, tournamentId: "t1" },
+    tournamentId: "t1",
+  }), true);
+  assert.equal(isCurrentPrimary({
+    device: { ...current, authorityEpoch: 4 },
+    deviceId: "device-b",
+    authority: { deviceId: "device-b", epoch: 5, tournamentId: "t1" },
+    tournamentId: "t1",
+  }), false);
+});
+
+test("a former Primary loses Pull confirmation when demoted", () => {
+  assert.equal(isPrimaryPullConfirmed({
+    mode: "standby",
+    primaryAssignmentEpoch: 5,
+    requiresManualPull: false,
+    lastPulledAuthorityEpoch: 5,
+    manualPullConfirmedEpoch: 5,
+  }, "t1"), true);
+  assert.equal(canWriteLiveState({
+    device: { id: "device-a", mode: "standby", authorityEpoch: 5 },
+    authority: { deviceId: "device-b", epoch: 6 },
+    tournamentId: "t1",
+  }).allowed, false);
 });

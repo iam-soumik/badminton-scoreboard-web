@@ -71,5 +71,11 @@ export function createLatestStateSync({ write, onStatus = () => {} }) {
     return flush();
   }
 
-  return { enqueue, retry, flush, getStatus: status };
+  function cancelPending() {
+    latest = null;
+    lastError = null;
+    notify();
+  }
+
+  return { enqueue, retry, flush, cancelPending, getStatus: status };
 }

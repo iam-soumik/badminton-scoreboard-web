@@ -78,6 +78,19 @@ test("a newer match identity is not blocked by an older revision", async () => {
   assert.deepEqual(writes.map(value => value.prematch.matchLabel), ["QF1", "SF1"]);
 });
 
+test("a new match identity can start with a reset revision", async () => {
+  const writes = [];
+  const sync = createLatestStateSync({
+    write: async value => {
+      writes.push(value);
+      return { acknowledgedRevision: value.revision };
+    },
+  });
+  await sync.enqueue({ revision: 18, tournamentMatchNumber: 4, prematch: { tournamentMatchId: "qf1" } });
+  await sync.enqueue({ revision: 1, tournamentMatchNumber: 5, prematch: { tournamentMatchId: "qf2" } });
+  assert.deepEqual(writes.map(value => value.prematch.tournamentMatchId), ["qf1", "qf2"]);
+});
+
 test("an identical acknowledged snapshot does not trigger another write", async () => {
   let writes = 0;
   const sync = createLatestStateSync({
@@ -88,6 +101,24 @@ test("an identical acknowledged snapshot does not trigger another write", async 
   });
   await sync.enqueue(state(4));
   await sync.enqueue(state(4));
+  assert.equal(writes, 1);
+});
+
+test("canceling pending state prevents an obsolete handover retry", async () => {
+  const first = deferred();
+  let writes = 0;
+  const sync = createLatestStateSync({
+    write: value => {
+      writes += 1;
+      return writes === 1 ? first.promise : Promise.resolve({ acknowledgedRevision: value.revision });
+    },
+  });
+  const pending = sync.enqueue(state(1));
+  sync.enqueue(state(2));
+  sync.cancelPending();
+  first.resolve({ acknowledgedRevision: 1 });
+  await pending;
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(writes, 1);
 });
 
