@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   setDoc,
 } from "firebase/firestore";
+import { getTournamentSwitchBlockReason } from "./tournamentSwitchValidation";
 
 export const ACTIVE_TOURNAMENT_DOC = ["appConfig", "activeTournament"];
 
@@ -38,14 +39,21 @@ export async function getActiveTournament() {
 }
 
 export function subscribeActiveTournament(onChange, onError) {
-  return onSnapshot(doc(db, ...ACTIVE_TOURNAMENT_DOC), async (snap) => {
+  let sequence = 0;
+  const unsubscribe = onSnapshot(doc(db, ...ACTIVE_TOURNAMENT_DOC), async (snap) => {
+    const currentSequence = ++sequence;
     const id = snap.data()?.tournamentId;
     if (!id) return onChange(null);
     try {
       const tournament = await getDoc(tournamentDoc(id));
+      if (currentSequence !== sequence) return;
       onChange(tournament.exists() ? { id: tournament.id, ...tournament.data() } : null);
     } catch (error) { onError?.(error); }
   }, onError);
+  return () => {
+    sequence += 1;
+    unsubscribe();
+  };
 }
 
 export async function listTournaments() {
@@ -77,16 +85,20 @@ export async function updateTournament(tournamentId, input) {
 
 export async function setActiveTournament(tournamentId, { canSwitch = true } = {}) {
   if (!canSwitch) throw new Error("Tournament switching is not allowed on this device");
+  if (!tournamentId) throw new Error("A target tournament is required");
   const activeRef = doc(db, ...ACTIVE_TOURNAMENT_DOC);
   await runTransaction(db, async (transaction) => {
     const activeSnap = await transaction.get(activeRef);
+    const targetSnap = await transaction.get(tournamentDoc(tournamentId));
+    if (!targetSnap.exists()) throw new Error("The selected tournament no longer exists");
     if (activeSnap.data()?.tournamentId === tournamentId) return;
     const currentId = activeSnap.data()?.tournamentId;
     const liveSnap = currentId ? await transaction.get(tournamentLiveDoc(currentId)) : null;
-    const live = liveSnap?.data()?.gameState || activeSnap.data()?.liveMatch;
-    if (live?.matchStatus === "live" || live?.syncPending) {
-      throw new Error("Finish the live match and confirm synchronization before switching tournaments");
-    }
+    const reason = getTournamentSwitchBlockReason({
+      liveData: liveSnap?.data(),
+      activeData: activeSnap.data(),
+    });
+    if (reason) throw new Error(reason);
     transaction.set(activeRef, { tournamentId, updatedAt: serverTimestamp() }, { merge: true });
   });
 }
@@ -103,7 +115,14 @@ export const ActiveTournamentContext = createContext(null);
 
 export function ActiveTournamentProvider({ children }) {
   const [tournament, setTournament] = useState(undefined);
-  useEffect(() => subscribeActiveTournament(setTournament, () => setTournament(null)), []);
+  useEffect(() => {
+    const unsubscribe = subscribeActiveTournament((nextTournament) => {
+      setTournament(nextTournament);
+    }, () => setTournament(null));
+    return () => {
+      unsubscribe();
+    };
+  }, []);
   return createElement(ActiveTournamentContext.Provider, { value: tournament }, children);
 }
 

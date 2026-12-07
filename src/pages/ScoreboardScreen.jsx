@@ -57,6 +57,7 @@ export default function ScoreboardScreen({ device }) {
   const authorityRef = useRef(null);
   const obsoleteRemoteIdentityRef = useRef(null);
   const suppressAutoSyncRevisionRef = useRef(null);
+  const previousTournamentIdRef = useRef(activeTournament?.id);
   const previousSyncStatusRef = useRef(syncStatus);
   const syncStatusRef = useRef(syncStatus);
   syncStatusRef.current = syncStatus;
@@ -95,6 +96,27 @@ export default function ScoreboardScreen({ device }) {
   }
 
   const canScore = device?.mode === "primary" && primaryReady;
+
+  // A tournament switch is a hard synchronization boundary. Do not let the
+  // previous tournament's Redux match, result acknowledgement, or queued
+  // write bleed into the newly active tournament.
+  useEffect(() => {
+    const nextTournamentId = activeTournament?.id;
+    const previousTournamentId = previousTournamentIdRef.current;
+    if (previousTournamentId === nextTournamentId) return;
+    previousTournamentIdRef.current = nextTournamentId;
+    matchSyncRef.current?.sync.cancelPending?.();
+    obsoleteRemoteIdentityRef.current = null;
+    savedResultKeyRef.current = null;
+    resultWritePromiseRef.current = null;
+    setResultSyncStatus("none");
+    setLiveAuthority(null);
+    setPullDetails(null);
+    setPullError("");
+    setPullStatus("confirmed");
+    setHydrated(false);
+    dispatch(reset());
+  }, [activeTournament?.id, dispatch]);
 
   useEffect(() => {
     if (device?.mode !== "primary" || !authorityMatchesDevice) {

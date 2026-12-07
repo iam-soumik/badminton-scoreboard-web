@@ -3,7 +3,7 @@ import { createTournament, getActiveTournament, listTournaments, setActiveTourna
 
 const initial = { name: "", edition: "", venue: "", date: "", teamCount: 8, gameFormat: 15 };
 
-export default function TournamentManagementScreen() {
+export default function TournamentManagementScreen({ device }) {
   const [tournaments, setTournaments] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [form, setForm] = useState(initial);
@@ -37,9 +37,19 @@ export default function TournamentManagementScreen() {
   }
 
   async function makeActive(id) {
+    if (device?.role !== "admin") {
+      setMessage("Tournament switching requires an authorized Admin device.");
+      return;
+    }
     setBusy(true); setMessage("");
-    try { await setActiveTournament(id); await refresh(); setMessage("Active tournament updated"); }
-    catch (error) { setMessage(error.message || "Unable to switch tournament"); }
+    try {
+      await setActiveTournament(id, { canSwitch: true });
+      setActiveId(id);
+      await refresh();
+      setMessage("Active tournament updated");
+    } catch (error) {
+      setMessage(error.message || "Unable to switch tournament");
+    }
     finally { setBusy(false); }
   }
 
@@ -66,7 +76,7 @@ export default function TournamentManagementScreen() {
       {tournaments.map((t) => <div className="team-card" key={t.id}>
         <div className="team-name-registration">{t.name} {activeId === t.id && <strong>(ACTIVE)</strong>}</div>
         <div className="tournament-meta">{t.edition || ""} {t.venue ? `• ${t.venue}` : ""} {t.date ? `• ${t.date}` : ""}</div>
-        <div className="team-actions"><button className="edit-btn" onClick={() => edit(t)}>Edit</button>{activeId !== t.id && <button onClick={() => makeActive(t.id)} disabled={busy}>Make Active</button>}</div>
+        <div className="team-actions"><button className="edit-btn" onClick={() => edit(t)}>Edit</button>{activeId !== t.id && <button onClick={() => makeActive(t.id)} disabled={busy || device?.role !== "admin"}>Make Active</button>}</div>
       </div>)}
     </div>
   </div>;

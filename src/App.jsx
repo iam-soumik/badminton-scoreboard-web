@@ -166,7 +166,7 @@ useEffect(() => {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <TournamentManagementScreen />
+          <TournamentManagementScreen device={device} />
         </>
       );
 
