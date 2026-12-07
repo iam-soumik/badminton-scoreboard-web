@@ -5,6 +5,7 @@ export default function CenterPanel({
   canScore,
   undo,
   announceScore,
+  canAnnounce = false,
   manualSync,
   pause,
   resume,
@@ -135,7 +136,7 @@ export default function CenterPanel({
               Undo
             </button>
 
-            <button className="utility-btn" disabled={!canScore} onClick={announceScore} >
+            <button className="utility-btn" disabled={!canAnnounce} onClick={announceScore} >
               Score
             </button>
 

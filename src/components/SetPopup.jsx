@@ -4,6 +4,7 @@ export default function SetPopup({
   canScore,
   canUndo = canScore,
   deviceMode,
+  canAnnounce = false,
   onUndo,
   onAnnounce,
   onClose
@@ -45,7 +46,7 @@ export default function SetPopup({
 
           {game.matchFinished &&
             deviceMode === "primary" && (
-              <button onClick={onAnnounce}>
+              <button disabled={!canAnnounce} onClick={onAnnounce}>
                 Announce
               </button>
           )}

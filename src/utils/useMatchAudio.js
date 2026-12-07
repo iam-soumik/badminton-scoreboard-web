@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useState, useRef } from "react";
+import { getDocFromServer } from "firebase/firestore";
+import { tournamentLiveDoc } from "./tournament";
+import { audioScope, assignmentMatches, createAudioController } from "./audioManagement";
+import { createSpeechOutput } from "./speak";
+import { getDeviceId } from "./device";
+
+export function isServerVerified(snap) {
+  return Boolean(snap && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites);
+}
+
+// The existing scoreboard/projector listener feeds this hook. No listener,
+// timer polling or Firestore write is introduced for audio playback.
+export function useMatchAudio({ tournamentId, device, blocked = false, expectedScope }) {
+  const [snapshot, setSnapshot] = useState(null);
+  const [initialized, setInitialized] = useState(false);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [error, setError] = useState("");
+  const [output] = useState(() => createSpeechOutput({ onError: setError }));
+  const [controller] = useState(() => createAudioController(output));
+  const latest = useRef(null);
+  const activeRequest = useRef(0);
+
+  const receive = useCallback((snap, id) => {
+    const pendingOnly = Boolean(snap?.metadata.hasPendingWrites && !snap.metadata.fromCache);
+    if (pendingOnly) controller.pausePending();
+    else if (!isServerVerified(snap)) controller.suspend();
+    setSnapshot({ tournamentId: id, data: snap?.data(), verified: isServerVerified(snap), pendingOnly });
+  }, [controller]);
+  const invalidate = useCallback(() => {
+    activeRequest.current++;
+    controller.suspend();
+    setSnapshot(null);
+  }, [controller]);
+
+  useEffect(() => {
+    const cancelRequest = () => { activeRequest.current++; };
+    const disconnected = () => { controller.suspend(); setOnline(false); setSnapshot(null); cancelRequest(); };
+    const connected = () => { setOnline(true); };
+    window.addEventListener("offline", disconnected);
+    window.addEventListener("online", connected);
+    return () => {
+      window.removeEventListener("offline", disconnected);
+      window.removeEventListener("online", connected);
+      controller.suspend();
+      cancelRequest();
+    };
+  }, [controller]);
+
+  const currentDevice = device ? { ...device, id: getDeviceId() } : null;
+  const data = snapshot?.tournamentId === tournamentId ? snapshot.data : null;
+  const verified = Boolean(snapshot?.tournamentId === tournamentId && snapshot.verified && device?._serverVerified);
+  const pendingOnly = Boolean(snapshot?.tournamentId === tournamentId && snapshot.pendingOnly && device?._serverVerified);
+  const scopeBlocked = blocked || (expectedScope !== undefined && audioScope(data?.gameState) !== expectedScope);
+  const selected = verified && online && !scopeBlocked && assignmentMatches({ assignment: data?.audioAssignment, game: data?.gameState, authority: data?.authority, device: currentDevice, tournamentId });
+
+  useEffect(() => {
+    const input = { data, verified, pendingOnly, online, initialized, device: device ? { ...device, id: getDeviceId() } : null, tournamentId, blocked: scopeBlocked, expectedScope };
+    latest.current = input;
+    controller.observe(input);
+  }, [controller, data, verified, pendingOnly, online, initialized, device, tournamentId, scopeBlocked, expectedScope]);
+
+  async function manual(text, initialize = false) {
+    if (!selected || !navigator.onLine) return;
+    if (initialize) {
+      if (!window.speechSynthesis || !globalThis.SpeechSynthesisUtterance) {
+        setError("Speech synthesis is unavailable in this browser.");
+        return;
+      }
+      // User gesture unlocks speech on browsers that require it; no speech
+      // is produced until fresh server authorization has been verified.
+      window.speechSynthesis?.resume();
+    }
+    const request = ++activeRequest.current;
+    let timer;
+    try {
+      const snap = await Promise.race([
+        getDocFromServer(tournamentLiveDoc(tournamentId)),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Audio verification timed out")), 5000); }),
+      ]);
+      const input = latest.current;
+      if (request !== activeRequest.current || !navigator.onLine || !input || input.tournamentId !== tournamentId) return;
+      const fresh = { ...input, data: snap.data(), pendingOnly: false, verified: isServerVerified(snap) && input.device?._serverVerified, initialized: initialize || input.initialized,
+        blocked: input.blocked || (input.expectedScope !== undefined && audioScope(snap.data()?.gameState) !== input.expectedScope) };
+      if (controller.observe({ ...fresh, baselineOnly: true })) {
+        if (initialize) setInitialized(true);
+        setError("");
+        controller.manual(typeof text === "function" ? text(snap.data()?.gameState) : text);
+      } else setError("Audio is no longer authorized on this device.");
+    } catch {
+      if (request === activeRequest.current) {
+        controller.suspend();
+        setError("Audio verification failed. Reconnect and try again.");
+      }
+    } finally { clearTimeout(timer); }
+  }
+  return { receive, invalidate, selected, initialized, error, initialize: () => manual("Audio playback ready.", true), announce: text => manual(text) };
+}

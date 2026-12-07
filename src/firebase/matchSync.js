@@ -4,6 +4,7 @@ import { tournamentLiveDoc } from "../utils/tournament";
 import { canWriteLiveState } from "../utils/deviceAuthority";
 import { assertHistoryDocumentSize } from "../utils/historyDocumentSize";
 import { hasConflictingRallyRevision } from "../utils/rallyHistory";
+import { audioScope, shouldRevokeAudio, revokeAudio } from "../utils/audioManagement";
 
 export async function pushMatchState(game, deviceId, tournamentId = game?.tournamentId, expectedEpoch) {
   assertHistoryDocumentSize(game);
@@ -27,16 +28,21 @@ export async function pushMatchState(game, deviceId, tournamentId = game?.tourna
       : null;
     const serverRevision = Number(snapshot.data()?.revision) || 0;
 
-    if (remoteIdentity && remoteIdentity !== identity && remoteState.matchStatus !== "finished") {
+    if (remoteIdentity && remoteIdentity !== identity && !["finished", "idle"].includes(remoteState.matchStatus)) {
       return { written: false, reason: "different-active-match" };
     }
     if (remoteIdentity === identity && serverRevision > revision) {
       return { written: false, reason: "newer-remote-revision" };
     }
+    if (remoteState?.matchStatus === "idle" &&
+        (serverRevision > revision || (serverRevision === revision && audioScope(remoteState) !== audioScope(game)))) {
+      return { written: false, reason: "newer-remote-preparation" };
+    }
     if (remoteIdentity === identity && hasConflictingRallyRevision(remoteState, game, serverRevision)) {
       return { written: false, reason: "conflicting-rally-history" };
     }
 
+    const audioAssignment = snapshot.data()?.audioAssignment;
     transaction.set(ref, {
       gameState: game,
       revision,
@@ -44,6 +50,9 @@ export async function pushMatchState(game, deviceId, tournamentId = game?.tourna
       updatedBy: deviceId,
       tournamentId: tournamentId || null,
       authority,
+      ...(shouldRevokeAudio(audioAssignment, remoteState, game) ? {
+        audioAssignment: { ...revokeAudio(audioAssignment, tournamentId, game, deviceId), updatedAt: serverTimestamp() },
+      } : {}),
     }, { merge: true });
     return { written: true };
   });

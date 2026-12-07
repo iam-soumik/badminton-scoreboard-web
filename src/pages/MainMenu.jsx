@@ -1,9 +1,6 @@
-import { useDeviceStatus } from "../redux/hooks/useDeviceStatus";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
-export default function MainMenu({ navigate }) {
-
-  const device = useDeviceStatus();
+export default function MainMenu({ navigate, device }) {
 
   return (
     <div className="menu-container">

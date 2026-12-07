@@ -86,6 +86,7 @@ export function createScoringEngine() {
       history: [],
       rallyHistory: [],
       gameInitialStates: [],
+      preparationSessionId: null,
       matchStatus: "idle",   // idle | live | paused | finished
       tournamentMatchNumber: 1,
       revision: 0,
@@ -363,6 +364,9 @@ export function createScoringEngine() {
   function loadPrematchData(payload) {
 
     const { matchId, tournamentMatchId, matchLabel, round, teamAId, teamBId, teamA, teamB } = payload;
+    // Identity for this specific setup, not merely a reusable bracket slot.
+    // It travels with live-state hydration and never changes on rally/Undo.
+    state.preparationSessionId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     if (payload.gameFormat === 15 || payload.gameFormat === 21) state.gameFormat = payload.gameFormat
 
     state.prematch.matchId = matchId;

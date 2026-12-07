@@ -13,6 +13,7 @@ export default function ScoreboardLayout({
   score,
   undo,
   announceScore,
+  canAnnounce = false,
   pause,
   resume,
   manualSync,
@@ -88,6 +89,7 @@ export default function ScoreboardLayout({
           canUndo={undoEnabled}
           undo={undo}
           announceScore={announceScore}
+          canAnnounce={canAnnounce}
           manualSync={manualSync}
           pause={pause}
           resume={resume}
@@ -143,6 +145,7 @@ export default function ScoreboardLayout({
           deviceMode={device?.mode}
           onUndo={undo}
           onAnnounce={announceMatchResult}
+          canAnnounce={canAnnounce}
           onClose={onSetPopupClose}
         />
       )}
@@ -150,6 +153,3 @@ export default function ScoreboardLayout({
     </main>
   );
 }
-
-
-

@@ -1,7 +1,9 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { addPoint, confirmThirdSetSwap, loadFullState, pauseMatch, reset, resumeMatch, startMatch, startNewMatch, swapPlayers, undo } from '../redux/gameSlice';
 import { useEffect, useState, useRef } from 'react';
-import { speak } from '../utils/speak';
+import { useMatchAudio } from '../utils/useMatchAudio';
+import { audioScope } from '../utils/audioManagement';
+import AudioPlaybackStatus from '../components/AudioPlaybackStatus';
 import { store } from '../redux/store';
 import { getDeviceId } from "../utils/device";
 import { pushMatchState } from "../firebase/matchSync";
@@ -50,13 +52,13 @@ export default function ScoreboardScreen({ device }) {
   const [pullDetails, setPullDetails] = useState(null);
   const [staleLocalWarning, setStaleLocalWarning] = useState("");
   const [liveAuthority, setLiveAuthority] = useState(null);
-  const prevServerRef = useRef(game.server);
   const savedResultKeyRef = useRef(null);
   const resultWritePromiseRef = useRef(null);
   const matchSyncRef = useRef(null);
   const resultOperationRef = useRef(0);
   const pendingResultDeleteRef = useRef(null);
   const authorityRef = useRef(null);
+  const remotePreparationRef = useRef(null);
   const obsoleteRemoteIdentityRef = useRef(null);
   const suppressAutoSyncRevisionRef = useRef(null);
   const previousTournamentIdRef = useRef(activeTournament?.id);
@@ -74,6 +76,9 @@ export default function ScoreboardScreen({ device }) {
   const primaryAssignmentPending = authorityMatchesDevice && !isPrimaryPullConfirmed(device, activeTournament?.id);
   const primaryReady = authorityMatchesDevice && (!primaryAssignmentPending &&
     (device.primaryAssignmentEpoch == null || pullStatus === "confirmed"));
+  const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, blocked: device?.mode === "primary" && !primaryReady,
+    expectedScope: device?.mode === "primary" ? audioScope(game) : undefined });
+  const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
   const primaryPullStage = getPrimaryPullStage({ primaryAssignmentPending, pullDetails });
   const authorityConflict = device?.mode === "primary" && Boolean(activeTournament?.id) && !authorityMatchesDevice;
   const canStartNewMatch = Boolean(
@@ -112,6 +117,7 @@ export default function ScoreboardScreen({ device }) {
     previousTournamentIdRef.current = nextTournamentId;
     matchSyncRef.current?.sync.cancelPending?.();
     obsoleteRemoteIdentityRef.current = null;
+    remotePreparationRef.current = null;
     savedResultKeyRef.current = null;
     resultOperationRef.current += 1;
     pendingResultDeleteRef.current = null;
@@ -198,16 +204,6 @@ export default function ScoreboardScreen({ device }) {
     }
   }
 
-  function speakIfPrimary(text) {
-    if (device?.mode === "primary") {
-      speak(text);
-    }
-  }
-
-  useEffect(() => {
-    prevServerRef.current = game.server;
-  }, [game.server]);
-
   useEffect(() => { // When UNDO from popup, popup will close
     if (!game.lastSetResult) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- close the existing popup immediately on Undo
@@ -247,7 +243,13 @@ export default function ScoreboardScreen({ device }) {
       return;
     }
     if (device?.mode !== "primary" || !primaryReady) return;
-    if (!["live", "paused"].includes(game.matchStatus) && !game.matchFinished) return;
+    if (game.matchStatus === "idle") {
+      // Publish a selected preparation once so Admin audio assignment can bind
+      // to the actual intended match. Position/format edits remain local until start.
+      const scope = audioScope(game);
+      if (!scope || remotePreparationRef.current === scope) return;
+      remotePreparationRef.current = scope;
+    } else if (!["live", "paused"].includes(game.matchStatus) && !game.matchFinished) return;
     queueMatchState(game);
   }, [game.revision, device?.mode, game.matchStatus]);
 
@@ -272,15 +274,28 @@ export default function ScoreboardScreen({ device }) {
       return undefined;
     }
     authorityRef.current = null;
+    let lastRemoteGameKey = null;
+    let lastRemoteFromCache = null;
     const unsubscribe = subscribeToLiveMatch({
       subscribe: onSnapshot,
       ref: tournamentLiveDoc(activeTournament.id),
       onData: (snap) => {
         if (cancelled) return;
+        receiveAudio(snap, activeTournament.id);
         const remoteGame = snap.data()?.gameState;
+        const remoteKey = JSON.stringify(remoteGame || null);
+        const duplicateGame = remoteKey === lastRemoteGameKey;
+        lastRemoteGameKey = remoteKey;
+        const connectionChanged = lastRemoteFromCache !== snap.metadata.fromCache;
+        lastRemoteFromCache = snap.metadata.fromCache;
         const nextAuthority = snap.data()?.authority || null;
         authorityRef.current = nextAuthority;
         setLiveAuthority(nextAuthority);
+        if (duplicateGame) {
+          if (connectionChanged) setSyncStatus(snap.metadata.fromCache ? "cached" : "connected");
+          return;
+        }
+        remotePreparationRef.current = audioScope(remoteGame);
         if (!remoteGame) {
           dispatch(reset());
           setHydrated(true);
@@ -316,7 +331,7 @@ export default function ScoreboardScreen({ device }) {
           setHydrated(true);
           return;
         }
-        const shouldHydrate = !localIsPrimary || (!primaryAssignmentPending && (local.matchStatus === "idle" || !localIdentity || remoteIdentity === localIdentity && Number(remoteGame.revision) >= Number(local.revision)));
+        const shouldHydrate = !localIsPrimary || (!primaryAssignmentPending && (local.matchStatus === "idle" && (!localIdentity || Number(remoteGame.revision) >= Number(local.revision)) || !localIdentity && local.matchStatus !== "idle" || remoteIdentity === localIdentity && Number(remoteGame.revision) >= Number(local.revision)));
         if (shouldHydrate && (remoteGame.matchStatus !== "finished" || (device?.mode && device.mode !== "primary"))) {
           suppressAutoSyncRevisionRef.current = Number(remoteGame.revision);
           dispatch(loadFullState(remoteGame));
@@ -325,6 +340,7 @@ export default function ScoreboardScreen({ device }) {
         setHydrated(true);
       },
       onError: (error) => {
+        invalidateAudio();
         console.error("Live match listener failed:", error);
         if (!cancelled) {
           setSyncStatus("failed");
@@ -332,8 +348,8 @@ export default function ScoreboardScreen({ device }) {
         }
       },
     });
-    return () => { cancelled = true; unsubscribe(); };
-  }, [dispatch, activeTournament?.id, device?.mode, primaryAssignmentPending, authorityMatchesDevice]);
+    return () => { cancelled = true; invalidateAudio(); unsubscribe(); };
+  }, [dispatch, activeTournament?.id, device?.mode, primaryAssignmentPending, authorityMatchesDevice, receiveAudio, invalidateAudio]);
 
   /* ✅ 💓 HEARTBEAT (Only Active + Live Match) */
   useEffect(() => {
@@ -376,73 +392,12 @@ export default function ScoreboardScreen({ device }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- preserve the existing game-result popup lifecycle
     setSetPopup(game.lastSetResult)
 
-    const r = game.lastSetResult
-    const winnerScore = r.winner === 'teamA' ? r.teamA : r.teamB
-    const loserScore = r.winner === 'teamA' ? r.teamB : r.teamA
-
-    speakIfPrimary(
-      `Game over -  ${winnerScore} ${loserScore}`
-      //`Set won by ${getTeamDisplayName(r.winner)}  ${winnerScore} ${loserScore}`
-    )
-
   }, [game.lastSetResult])
 
   function score(courtSide) {
-    if (pendingResultDeleteRef.current) return;
-    if (!canScore) return;
-    if (game.matchFinished) return;
-    if (!game.started) return;
-    if (game.matchStatus !== "live") return;   // 🔥 block scoring
-
-    const prevServer = prevServerRef.current;
-
-    // ✅ Always local-first scoring
+    if (pendingResultDeleteRef.current || !canScore || game.matchFinished || !game.started || game.matchStatus !== "live") return;
     dispatch(addPoint(courtSide));
-
-    setTimeout(() => {
-
-        const updated = store.getState().game;
-
-        // 🛑 If set just ended → don't double announce
-        /* 🛑 Skip normal announcement if set finished */
-        if (updated.lastSetResult || updated.matchFinished) {
-            prevServerRef.current = updated.server;
-            return;
-        }
-
-        const newServer = updated.server;
-
-        const sA = updated.score.teamA;
-        const sB = updated.score.teamB;
-
-        // 🎯 Server team score first
-        const scoreText =
-        newServer.team === "teamA"
-            ? `${sA} ${sB}`
-            : `${sB} ${sA}`;
-
-        // 🔄 Detect service change
-        const serviceChanged =
-        prevServer.team !== newServer.team ||
-        prevServer.playerIndex !== newServer.playerIndex;
-
-        if (serviceChanged && prevServer.team !== newServer.team) {
-
-        speakIfPrimary(
-            `Service over. ${updated.teamInfo[newServer.team]} to serve. ${scoreText}`
-        );
-
-        } else {
-
-        speakIfPrimary(scoreText);
-
-        }
-
-        prevServerRef.current = newServer;
-
-    }, 80);
   }
-
   function saveMatchResult(state = game) {
     if (resultWritePromiseRef.current || pendingResultDeleteRef.current) return resultWritePromiseRef.current;
     const promise = persistMatchResult(state).finally(() => {
@@ -587,42 +542,23 @@ export default function ScoreboardScreen({ device }) {
   }
 
   function announceCurrentScore() {
-    if (!canScore) return;
-    if (game.matchFinished) return;
-
-    const serverTeam = game.server.team;
-    const opponent = serverTeam === "teamA" ? "teamB" : "teamA";
-
-    const serverScore = game.score[serverTeam];
-    const opponentScore = game.score[opponent];
-
-    const serverName = getTeamDisplayName(serverTeam);
-    const opponentName = getTeamDisplayName(opponent);
-
-    speakIfPrimary(
-      `Current score. ${serverName} ${serverScore}. ${opponentName} ${opponentScore}.`
-    );
+    if (!audio.selected || !audio.initialized) return;
+    void audio.announce(state => {
+      const team = state.server.team, other = team === "teamA" ? "teamB" : "teamA";
+      const names = key => state.players[key].map(player => player.name).join(" and ");
+      return `Current score. ${names(team)} ${state.score[team]}. ${names(other)} ${state.score[other]}.`;
+    });
   }
 
   function announceMatchResult() {
-    if (device?.mode !== "primary") return;   // 🔒 ONLY PRIMARY
-
-    const winner = game.gamesWon.teamA === 2 ? 'teamA' : 'teamB'
-    const winnerName = getTeamDisplayName(winner);
-
-    const winnerScore = game.gamesWon[winner]
-    const loserScore = game.gamesWon[winner === 'teamA' ? 'teamB' : 'teamA']
-
-    speakIfPrimary(
-      `${winnerName} wins the match by ${winnerScore} to ${loserScore}`
-    )
+    if (!audio.selected || !audio.initialized) return;
+    void audio.announce(state => {
+      if (!state.matchFinished) return "";
+      const winner = state.gamesWon.teamA === 2 ? "teamA" : "teamB";
+      const names = state.players[winner].map(player => player.name).join(" and ");
+      return `${names} wins the match ${state.gamesWon[winner]} to ${state.gamesWon[winner === "teamA" ? "teamB" : "teamA"]}.`;
+    });
   }
-
-  function getTeamDisplayName(teamKey) {
-    const players = game.players[teamKey];
-    return players.map(p => p.name).join(" and ");
-  }
-
   async function undoLast() {
         if (pendingResultDeleteRef.current) return;
         if (game.matchStatus !== "live" && game.matchStatus !== "finished") return;
@@ -716,7 +652,9 @@ export default function ScoreboardScreen({ device }) {
     const completedIdentity = game.prematch?.tournamentMatchId || game.prematch?.matchId || null;
     obsoleteRemoteIdentityRef.current = completedIdentity;
     // reset local scoring engine
+    invalidateAudio();
     dispatch(startNewMatch());
+    queueMatchState(store.getState().game);
     savedResultKeyRef.current = null;
     setResultSyncStatus("none");
   }
@@ -736,6 +674,7 @@ export default function ScoreboardScreen({ device }) {
   return (
     <div className="app-root">
       <ActiveTournamentBanner compact />
+      <AudioPlaybackStatus audio={audio} />
       {primaryPullStage === "pull" && (
         <div className="primary-pull-panel" role="alert">
           <strong>Primary device assigned. Pull the latest match state before continuing.</strong>
@@ -776,6 +715,7 @@ export default function ScoreboardScreen({ device }) {
           score={score}
           undo={undoLast}
           announceScore={announceCurrentScore}
+          canAnnounce={audio.selected && audio.initialized}
            pause={handlePause}
            resume={handleResume}
           manualSync={() =>
@@ -838,12 +778,3 @@ export default function ScoreboardScreen({ device }) {
     </div>
   );
 }
-
-
-
-
-
-
-
-
-

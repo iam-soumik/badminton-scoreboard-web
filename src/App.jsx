@@ -27,7 +27,7 @@ export default function App() {
   const [screen, setScreen] = useState(() => {
     return localStorage.getItem("currentScreen") || "menu";
   });
-  const device = useDeviceStatus();
+  const device = useDeviceStatus(user?.uid);
 
   /* ✅ Add auth listener */
   useEffect(() => {
@@ -118,7 +118,7 @@ useEffect(() => {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <AdminPanel />
+          <AdminPanel device={device} />
         </>
       );
 
@@ -126,7 +126,7 @@ useEffect(() => {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <ProjectorView />
+          <ProjectorView device={device} />
         </>
       );
 
@@ -182,7 +182,7 @@ useEffect(() => {
       return (
         <>
           <TopBar />
-          <MainMenu navigate={setScreen} />
+          <MainMenu navigate={setScreen} device={device} />
         </>
       );
   } };

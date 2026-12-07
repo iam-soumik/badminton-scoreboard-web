@@ -11,6 +11,7 @@ import {
   setDoc,
 } from "firebase/firestore";
 import { getTournamentSwitchBlockReason } from "./tournamentSwitchValidation";
+import { revokeAudio } from "./audioManagement";
 
 export const ACTIVE_TOURNAMENT_DOC = ["appConfig", "activeTournament"];
 
@@ -99,6 +100,11 @@ export async function setActiveTournament(tournamentId, { canSwitch = true } = {
       activeData: activeSnap.data(),
     });
     if (reason) throw new Error(reason);
+    if (liveSnap?.data()?.audioAssignment?.deviceId) {
+      transaction.set(tournamentLiveDoc(currentId), {
+        audioAssignment: { ...revokeAudio(liveSnap.data().audioAssignment, currentId, liveSnap.data().gameState), updatedAt: serverTimestamp() },
+      }, { merge: true });
+    }
     transaction.set(activeRef, { tournamentId, updatedAt: serverTimestamp() }, { merge: true });
   });
 }
