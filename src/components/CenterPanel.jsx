@@ -10,6 +10,7 @@ export default function CenterPanel({
   resume,
   deviceMode,
   onStartNewMatch,
+  canStartNewMatch = false,
   onStartGame,
   canStartGame = false,
   canUndo = false,
@@ -171,7 +172,7 @@ export default function CenterPanel({
             {game.matchFinished && (
               <button
                 className="utility-btn"
-                disabled={resultSyncStatus !== "saved" || !canScore}
+                disabled={!canStartNewMatch}
                 onClick={onStartNewMatch}
               >
                 🆕 New Match

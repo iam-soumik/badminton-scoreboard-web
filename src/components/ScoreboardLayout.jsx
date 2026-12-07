@@ -22,6 +22,7 @@ export default function ScoreboardLayout({
   onSwap,   
   onSetPopupClose,
   onStartNewMatch,
+  canStartNewMatch = false,
   onStartGame,
   syncStatus = "synced",
   resultSyncStatus = "none",
@@ -95,6 +96,7 @@ export default function ScoreboardLayout({
           canStartGame={canControl}
           onStartGame={onStartGame}
           onStartNewMatch={onStartNewMatch}
+          canStartNewMatch={canStartNewMatch}
           syncStatus={syncStatus}
           resultSyncStatus={resultSyncStatus}
           onRetrySync={onRetrySync}

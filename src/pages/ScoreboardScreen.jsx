@@ -73,6 +73,12 @@ export default function ScoreboardScreen({ device }) {
     (device.primaryAssignmentEpoch == null || pullStatus === "confirmed"));
   const primaryPullStage = getPrimaryPullStage({ primaryAssignmentPending, pullDetails });
   const authorityConflict = device?.mode === "primary" && Boolean(activeTournament?.id) && !authorityMatchesDevice;
+  const canStartNewMatch = Boolean(
+    device?.mode === "primary" &&
+    authorityMatchesDevice &&
+    isPrimaryPullConfirmed(device, activeTournament?.id) &&
+    resultSyncStatus === "saved"
+  );
 
   if (!matchSyncRef.current || matchSyncRef.current.tournamentId !== activeTournament?.id) {
     const sync = createLatestStateSync({
@@ -617,11 +623,11 @@ export default function ScoreboardScreen({ device }) {
   }
 
   async function handleStartNewMatch() {
-    if (!canScore) {
+    if (!authorityMatchesDevice || !isPrimaryPullConfirmed(device, activeTournament?.id)) {
       alert("Pull and confirm the latest match state before starting a new match.");
       return;
     }
-    if (resultSyncStatus !== "saved") {
+    if (!canStartNewMatch) {
       alert("The previous match result is not confirmed yet. Retry saving it before starting the next match.");
       return;
     }
@@ -707,6 +713,7 @@ export default function ScoreboardScreen({ device }) {
            onStartGame={handleStartGame}
           onSetPopupClose={handleSetPopupClose}
           onStartNewMatch={handleStartNewMatch}
+          canStartNewMatch={canStartNewMatch}
           showHistory={showHistory}
           setShowHistory={setShowHistory}
         />
