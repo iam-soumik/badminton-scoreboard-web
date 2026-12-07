@@ -2,7 +2,7 @@ import { getDoc, getDocs } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import MatchHistoryView from "../components/MatchHistoryView";
 import { listTournaments, tournamentCollection, tournamentLiveDoc, useActiveTournament } from "../utils/tournament";
-import { sortMatchResultsNewestFirst } from "../utils/utility";
+import { getMatchDisplayLabel, getTournamentMatchRound, sortMatchResultsNewestFirst } from "../utils/utility";
 import { getResultHistoryGame } from "../utils/rallyHistory";
 
 export default function MatchHistoryScreen() {
@@ -49,6 +49,8 @@ export default function MatchHistoryScreen() {
 
   const data = loaded?.tournamentId === tournamentId ? loaded : null;
   const results = data?.results || [];
+  const conflictingFinals = results.filter(item => getTournamentMatchRound(item) === "F").length > 1;
+  const labelFor = item => `${getMatchDisplayLabel(item) || item.id}${conflictingFinals && getTournamentMatchRound(item) === "F" ? ` (${item.matchLabel || item.id} / ${item.matchId || item.id})` : ""}`;
   const result = results.find(item => item.id === selectedMatch);
   const game = result ? getResultHistoryGame(result) : data?.game;
   if (activeTournament === undefined) return <div>Loading active tournament...</div>;
@@ -62,13 +64,14 @@ export default function MatchHistoryScreen() {
       {error && <p role="alert">{error}</p>}
       {tournamentId && !data && !error && <p>Loading match history…</p>}
       {data && <>
+        {conflictingFinals && <p role="alert">Multiple historical Final results exist. Original identities are shown for review.</p>}
         <label>Match <select aria-label="Match history" value={result?.id || ""} onChange={e => setSelectedMatch(e.target.value)}>
           <option value="">Current / most recent live state</option>
-          {results.map(item => <option key={item.id} value={item.id}>{item.matchLabel || item.id} · {item.teamAName || "Team A"} vs {item.teamBName || "Team B"}</option>)}
+          {results.map(item => <option key={item.id} value={item.id}>{labelFor(item)} · {item.teamAName || "Team A"} vs {item.teamBName || "Team B"}</option>)}
         </select></label>
         {results.length > 0 && <div className="completed-results-list">
           {results.map(item => <button type="button" className="completed-result-card" key={item.id} onClick={() => setSelectedMatch(item.id)} aria-pressed={selectedMatch === item.id}>
-            <strong>{item.matchLabel || item.matchId || item.id}</strong>
+            <strong>{labelFor(item)}</strong>
             <span>{item.teamAName || "Team A"} vs {item.teamBName || "Team B"}</span>
             <span>Winner: {item.winnerTeamName || item.winner || "—"}</span>
             <span>{item.historyComplete ? `${item.rallyCount} rallies` : "Legacy / partial history"}</span>

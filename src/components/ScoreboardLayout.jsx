@@ -3,7 +3,7 @@ import RightTeamPanel from "./RightTeamPanel";
 import CenterPanel from "./CenterPanel";
 import SetPopup from "./SetPopup";
 import { useEffect, useState } from "react";
-import { formatDuration } from "../utils/utility";
+import { formatDuration, getMatchDisplayLabel } from "../utils/utility";
 
 
 export default function ScoreboardLayout({
@@ -119,6 +119,7 @@ export default function ScoreboardLayout({
 
       <section className="scoreboard-info-strip" aria-label="Match information">
         <div className="info-strip-section game-server-section">
+          {getMatchDisplayLabel(game.prematch) && <strong>{getMatchDisplayLabel(game.prematch)}</strong>}
           <strong>Game {game.gameNumber}</strong>
           <span>Server: {serverName}</span>
         </div>

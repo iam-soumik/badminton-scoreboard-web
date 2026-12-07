@@ -15,6 +15,7 @@ const ROUND_ALIASES = {
   "PRE QUARTER FINALS": "PREQF",
   "PRE-QUARTER FINAL": "PREQF",
   "PRE-QUARTER FINALS": "PREQF",
+  "PRELIMINARY QUARTER FINAL": "PREQF",
   QF: "QF",
   QUARTERFINAL: "QF",
   "QUARTER FINAL": "QF",
@@ -39,15 +40,16 @@ const ROUND_PRIORITY = {
 };
 
 export function getMatchLabels(round) {
+  round = normalizeRound(round);
+  if (round === "F") return ["Final"];
   const map = {
     SUPER32: 16,
     PREQF: 8,
     QF: 4,
-    SF: 2,
-    F: 1
+    SF: 2
   };
   const count = map[round] || 1;
-  return Array.from({ length: count }, (_, i) => `${round}${i + 1}`);
+  return Array.from({ length: count }, (_, i) => `${round === "PREQF" ? "PQF" : round}${i + 1}`);
 }
 
 export function normalizeText(value) {
@@ -97,7 +99,54 @@ export function parseTournamentMatchLabel(label) {
 }
 
 export function getTournamentMatchRound(match) {
-  return normalizeRound(match?.round || parseTournamentMatchLabel(match?.label).round);
+  const round = normalizeRound(match?.round);
+  if (ROUND_PRIORITY[round]) return round;
+  const parsed = parseTournamentMatchLabel(match?.label || match?.matchLabel || match?.round).round;
+  return parsed || round;
+}
+
+export function getMatchDisplayLabel(match) {
+  const label = match?.label || match?.matchLabel || "";
+  const round = getTournamentMatchRound(match);
+  if (round === "F") return "Final";
+  const parsed = parseTournamentMatchLabel(label);
+  if (round === "PREQF" && Number.isSafeInteger(parsed.sequence) && parsed.sequence !== Number.MAX_SAFE_INTEGER) return `PQF${parsed.sequence}`;
+  return label;
+}
+
+export function getFinalConflict(matches = [], results = []) {
+  const finals = matches.filter(match => getTournamentMatchRound(match) === "F");
+  if (finals.length > 1) return `Conflicting Final matches: ${finals.map(m => `${m.label || "Final"} (${m.id})`).join(", ")}. Resolve the conflict before playing or creating a Final.`;
+  const historical = results.filter(r => getTournamentMatchRound(r) === "F");
+  if (finals.length === 1 && historical.some(r => !resultMatchesTournamentMatch(r, finals[0]))) return "Conflicting historical Final result does not match the existing Final identity. Resolve the conflict before playing or creating a Final.";
+  return "";
+}
+
+// Resolve by actual semifinal slot, never by the order in which results arrive.
+export function getFinalParticipants(matches = [], results = [], teams = []) {
+  const semifinals = matches.filter(m => getTournamentMatchRound(m) === "SF");
+  const slots = [1, 2].map(number => {
+    const candidates = semifinals.filter(m => getTournamentMatchSequence(m) === number);
+    if (candidates.length !== 1) return null;
+    const match = candidates[0];
+    const matching = results.filter(r => resultMatchesTournamentMatch(r, match));
+    const bye = match.bye || match.autoAdvanced || match.autoAdvance;
+    const winnerId = match.winnerTeamId || (bye && [match.teamAId, match.teamBId].filter(Boolean).length === 1 ? match.teamAId || match.teamBId : null);
+    const resolved = matching.length ? matching.map(result => resolveLegacyWinnerTeam(result, teams).team) : [resolveLegacyWinnerTeam(bye && winnerId ? { winnerTeamId: winnerId } : null, teams).team];
+    const team = resolved[0];
+    if (!team || resolved.some(candidate => candidate?.id !== team.id)) return null;
+    if (match.teamAId && match.teamBId && ![match.teamAId, match.teamBId].includes(team.id)) return null;
+    return !teams.length || teams.some(t => t.id === team.id) ? team : null;
+  });
+  return { teamA: slots[0], teamB: slots[1], ready: Boolean(semifinals.length === 2 && slots[0] && slots[1] && slots[0].id !== slots[1].id) };
+}
+
+export function resolveFinalMatch(match, matches, results, teams, firstRound) {
+  if (getTournamentMatchRound(match) !== "F") return match;
+  if (getFinalConflict(matches, results)) return null;
+  if (normalizeRound(firstRound) === "F" || (!firstRound && !matches.some(m => getTournamentMatchRound(m) === "SF"))) return match;
+  const { teamA, teamB, ready } = getFinalParticipants(matches, results, teams);
+  return ready ? { ...match, teamAId: teamA.id, teamBId: teamB.id } : null;
 }
 
 export function getTournamentMatchSequence(match) {
@@ -184,7 +233,7 @@ export function getActiveTournamentRound(matches, results = []) {
   return active ? getTournamentMatchRound(active) : null;
 }
 
-export function getSelectableMatches(matches, results = [], teams = null) {
+export function getSelectableMatches(matches, results = [], teams = null, firstRound, resultsConfirmed = true) {
   const activeRound = getActiveTournamentRound(matches, results);
 
   if (!activeRound) {
@@ -192,10 +241,9 @@ export function getSelectableMatches(matches, results = [], teams = null) {
   }
 
   return sortTournamentMatches(matches).filter(match =>
-    getTournamentMatchRound(match) === activeRound &&
-    isMatchReady(match, teams) &&
-    !isMatchCompleted(match, results)
-  );
+    getTournamentMatchRound(match) === activeRound && !isMatchCompleted(match, results)
+  ).map(match => resolveFinalMatch(match, matches, results, teams || [], firstRound))
+    .filter(match => isMatchReady(match, teams) && (getTournamentMatchRound(match) !== "F" || resultsConfirmed));
 }
 
 export function getTeamDisplayName(team) {
@@ -271,6 +319,11 @@ export function getRoundWinnerTeams(round, results = [], matches = [], teams = [
 }
 
 export function getProgressionAssignments(sourceRound, targetRound, results = [], matches = [], teams = []) {
+  if (normalizeRound(targetRound) === "F") {
+    if (getFinalConflict(matches)) return [];
+    const { teamA, teamB } = getFinalParticipants(matches, results, teams);
+    return matches.filter(m => getTournamentMatchRound(m) === "F").map(targetMatch => ({ targetMatch, teamA, teamB }));
+  }
   const winners = getRoundWinnerTeams(sourceRound, results, matches, teams)
     .filter(entry => entry.team);
   const targetMatches = sortTournamentMatches(matches).filter(

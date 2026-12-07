@@ -1,0 +1,53 @@
+import { getFinalConflict, getMatchLabels, getFinalParticipants, getTournamentMatchRound, getTournamentMatchSequence, isMatchCompleted, normalizeRound } from "./utility.js";
+
+// Every supported match-management mutation serializes on the tournament-local
+// guard. Read it BEFORE the server scan so a concurrent mutation forces retry.
+// The guard is not the match ID; legacy and newly generated random IDs survive.
+export async function mutateTournamentMatch({ transaction, refs, readMatches, readResults, readTeams, activeTournamentId, input, operation, matchId, timestamp }) {
+  const active = await transaction.get(refs.active);
+  if (active.data()?.tournamentId !== activeTournamentId) throw new Error("The active tournament changed. Reload Match Creator.");
+  const guard = await transaction.get(refs.guard);
+  const tournament = await transaction.get(refs.tournament);
+  if (!tournament.exists()) throw new Error("Tournament no longer exists.");
+  const [matches, results] = await Promise.all([readMatches(), readResults()]);
+  const existing = matches.find(m => m.id === matchId);
+  if (operation === "create" && existing) throw new Error("Match identity already exists.");
+  if (!["create", "update", "delete"].includes(operation)) throw new Error("Invalid match operation.");
+  if (operation !== "create") {
+    if (!existing) throw new Error("Match no longer exists.");
+    const result = await transaction.get(refs.result);
+    const live = await transaction.get(refs.live);
+    const game = live.data()?.gameState;
+    const selectedId = game?.prematch?.tournamentMatchId || game?.prematch?.matchId;
+    if (result.exists() || isMatchCompleted(existing, results)) throw new Error("Cannot change a match with a recorded result or automatic advancement.");
+    if (selectedId === matchId) throw new Error("Cannot change a match currently loaded on the scoreboard.");
+  }
+  if (operation === "delete") {
+    transaction.delete(refs.match);
+  } else {
+    const round = normalizeRound(input.round);
+    if (existing && getTournamentMatchRound(existing) !== round) throw new Error("The round of an existing match cannot be changed.");
+    const label = round === "F" ? "Final" : input.label;
+    if (!getMatchLabels(round).includes(label) && !existing) throw new Error("Select a valid match number.");
+    const others = matches.filter(m => m.id !== matchId);
+    if (round === "F") {
+      const conflict = getFinalConflict(matches);
+      if (conflict) throw new Error(conflict);
+      if (others.some(m => getTournamentMatchRound(m) === "F")) throw new Error("A Final already exists in this tournament.");
+      if (results.some(r => getTournamentMatchRound(r) === "F")) throw new Error("A permanent Final result already exists in this tournament.");
+      if (normalizeRound(tournament.data().firstRound) !== "F") {
+        const slots = getFinalParticipants(matches, results, await readTeams());
+        if (!slots.ready) throw new Error("Both Semi Final winners must be confirmed before creating or editing the Final.");
+        input = { ...input, teamAId: slots.teamA.id, teamBId: slots.teamB.id };
+      }
+    } else if (others.some(m => getTournamentMatchRound(m) === round && getTournamentMatchSequence(m) === getTournamentMatchSequence({ label }))) {
+      throw new Error("Match label already exists for this round.");
+    }
+    if (!input.teamAId || !input.teamBId || input.teamAId === input.teamBId) throw new Error("Select two different teams.");
+    if (others.some(m => getTournamentMatchRound(m) === round && [m.teamAId, m.teamBId].some(id => id === input.teamAId || id === input.teamBId))) throw new Error("Team already used in this round.");
+    const data = { round, label: existing?.label || label, teamAId: input.teamAId, teamBId: input.teamBId, gameFormat: input.gameFormat === 21 ? 21 : 15 };
+    if (existing) transaction.update(refs.match, data);
+    else transaction.set(refs.match, { ...data, createdAt: timestamp });
+  }
+  transaction.set(refs.guard, { revision: (Number(guard.data()?.revision) || 0) + 1 });
+}

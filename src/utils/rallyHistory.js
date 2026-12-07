@@ -206,7 +206,7 @@ export function hasConflictingRallyRevision(remoteGame, localGame, serverRevisio
 
 export function getResultHistoryGame(result) {
   return {
-    prematch: { matchLabel: result.matchLabel || result.matchId || result.id, tournamentMatchId: result.tournamentMatchId || result.matchId || null },
+    prematch: { matchLabel: result.matchLabel || result.matchId || result.id, round: result.round, tournamentMatchId: result.tournamentMatchId || result.matchId || null },
     teamInfo: { teamA: result.teamAName || "Team A", teamB: result.teamBName || "Team B" },
     setResults: result.setResults || [],
     matchFinished: true,

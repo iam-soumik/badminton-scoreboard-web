@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 
 import { getDocs } from "firebase/firestore";
-import { getTournamentMatchRound, resultMatchesTournamentMatch, sortMatchResultsNewestFirst } from "../utils/utility";
+import { getMatchDisplayLabel, getTournamentMatchRound, resultMatchesTournamentMatch, sortMatchResultsNewestFirst } from "../utils/utility";
 import { getActiveTournament, listTournaments, tournamentCollection, useActiveTournament } from "../utils/tournament";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function ResultsScreen() {
 
-  const [results, setResults] = useState([]);
+  const [loadedResults, setLoadedResults] = useState(null);
   const activeTournament = useActiveTournament();
   const [availableTournaments, setAvailableTournaments] = useState([]);
   const [selectedTournamentId, setSelectedTournamentId] = useState(null);
+  const results = loadedResults?.tournamentId === selectedTournamentId ? loadedResults.items : [];
   const selectedTournament = availableTournaments.find((t) => t.id === selectedTournamentId) || null;
 
   useEffect(() => {
@@ -22,6 +23,7 @@ export default function ResultsScreen() {
 
   useEffect(() => {
 
+    let cancelled = false;
     async function loadResults() {
         if (!selectedTournamentId) return;
 
@@ -60,13 +62,15 @@ export default function ResultsScreen() {
         }
         const uniqueResults = new Map();
         list.forEach(result => uniqueResults.set(result.matchId || result.tournamentMatchId || result.id, result));
-        setResults(sortMatchResultsNewestFirst([...uniqueResults.values()]));
+        if (!cancelled) setLoadedResults({ tournamentId: selectedTournamentId, items: sortMatchResultsNewestFirst([...uniqueResults.values()]) });
     }
 
     loadResults();
+    return () => { cancelled = true; };
 
   }, [selectedTournamentId]);
 
+    const conflictingFinals = results.filter(r => getTournamentMatchRound(r.match || r) === "F");
     const groupedResults = {};
 
     results.forEach(r => {
@@ -98,6 +102,7 @@ export default function ResultsScreen() {
         {availableTournaments.length > 0 && <select value={selectedTournamentId || ""} onChange={(e) => setSelectedTournamentId(e.target.value)} aria-label="Tournament history">
           {availableTournaments.map((t) => <option key={t.id} value={t.id}>{t.name}{t.id === activeTournament?.id ? " (Active)" : ""}</option>)}
         </select>}
+        {conflictingFinals.length > 1 && <div className="round-info" role="alert">Multiple historical Final results exist. Their original identities are shown for review.</div>}
         {Object.entries(groupedResults).map(([round, matches]) => (
             <div key={round} className="round-section">
                 <h2 className="round-title">{round}</h2>
@@ -120,7 +125,7 @@ export default function ResultsScreen() {
                                 .join(" ");
   return (
                                 <tr key={r.id}>
-                                    <td>{r.matchLabel.split(" ")[0]}</td>
+                                    <td>{getMatchDisplayLabel(r.match || r)}{conflictingFinals.length > 1 && getTournamentMatchRound(r.match || r) === "F" ? ` (${r.matchLabel || r.id} / ${r.matchId || r.id})` : ""}</td>
                                     <td>{r.teamA?.toUpperCase()}</td>
                                     <td>{r.teamB?.toUpperCase()}</td>
                                     <td>{setScores}</td>

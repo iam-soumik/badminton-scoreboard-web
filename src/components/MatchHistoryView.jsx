@@ -2,6 +2,8 @@ import { useState } from "react";
 import MiniCourt from "./MiniCourt";
 import { getHistoryRows, getHistoryRowDisplay } from "../utils/rallyHistory";
 
+import { getMatchDisplayLabel } from "../utils/utility";
+
 const playerLabel = player => player ? `${player.name} (${player.court === "RIGHT" ? "R" : "L"})` : "Unavailable";
 
 export default function MatchHistoryView({ game, onClose, isPopup }) {
@@ -13,7 +15,7 @@ export default function MatchHistoryView({ game, onClose, isPopup }) {
   // Completed legacy games without any recoverable entry must also be reported.
   const startedGames = (game.setResults?.length || 0) + (game.started && !game.matchFinished ? 1 : 0);
   const missingInitial = Array.from({ length: startedGames }, (_, i) => i + 1).filter(number => !rows.some(row => row.initial && row.gameNumber === number));
-  const matchLabel = game.prematch?.matchLabel || "Match";
+  const matchLabel = getMatchDisplayLabel(game.prematch) || "Match";
   return (
     <div className={isPopup ? "history-popup-wrapper" : "history-screen-wrapper"}>
       <div className="history-container">
