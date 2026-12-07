@@ -48,9 +48,12 @@ export function useMatchAudio({ tournamentId, device, blocked = false, expectedS
   }, [controller]);
 
   const currentDevice = device ? { ...device, id: getDeviceId() } : null;
-  const data = snapshot?.tournamentId === tournamentId ? snapshot.data : null;
-  const verified = Boolean(snapshot?.tournamentId === tournamentId && snapshot.verified && device?._serverVerified);
-  const pendingOnly = Boolean(snapshot?.tournamentId === tournamentId && snapshot.pendingOnly && device?._serverVerified);
+  // Before the active tournament loads, both IDs can be undefined. An equal
+  // pair of missing IDs must not be treated as a valid audio snapshot.
+  const currentSnapshot = tournamentId && snapshot?.tournamentId === tournamentId ? snapshot : null;
+  const data = currentSnapshot?.data ?? null;
+  const verified = Boolean(currentSnapshot?.verified && device?._serverVerified);
+  const pendingOnly = Boolean(currentSnapshot?.pendingOnly && device?._serverVerified);
   const scopeBlocked = blocked || (expectedScope !== undefined && audioScope(data?.gameState) !== expectedScope);
   const selected = verified && online && !scopeBlocked && assignmentMatches({ assignment: data?.audioAssignment, game: data?.gameState, authority: data?.authority, device: currentDevice, tournamentId });
 
