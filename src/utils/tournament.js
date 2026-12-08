@@ -12,6 +12,7 @@ import {
 } from "firebase/firestore";
 import { getTournamentSwitchBlockReason } from "./tournamentSwitchValidation";
 import { revokeAudio } from "./audioManagement";
+import { watchActiveTournament } from "./activeTournamentSubscription";
 
 export const ACTIVE_TOURNAMENT_DOC = ["appConfig", "activeTournament"];
 
@@ -40,21 +41,11 @@ export async function getActiveTournament() {
 }
 
 export function subscribeActiveTournament(onChange, onError) {
-  let sequence = 0;
-  const unsubscribe = onSnapshot(doc(db, ...ACTIVE_TOURNAMENT_DOC), async (snap) => {
-    const currentSequence = ++sequence;
-    const id = snap.data()?.tournamentId;
-    if (!id) return onChange(null);
-    try {
-      const tournament = await getDoc(tournamentDoc(id));
-      if (currentSequence !== sequence) return;
-      onChange(tournament.exists() ? { id: tournament.id, ...tournament.data() } : null);
-    } catch (error) { onError?.(error); }
-  }, onError);
-  return () => {
-    sequence += 1;
-    unsubscribe();
-  };
+  return watchActiveTournament({
+    watchPointer: (next, error) => onSnapshot(doc(db, ...ACTIVE_TOURNAMENT_DOC), { includeMetadataChanges: true }, next, error),
+    watchConfig: (id, next, error) => onSnapshot(tournamentDoc(id), { includeMetadataChanges: true }, next, error),
+    onChange, onError,
+  });
 }
 
 export async function listTournaments() {
@@ -81,7 +72,8 @@ export async function createTournament(input) {
 }
 
 export async function updateTournament(tournamentId, input) {
-  await setDoc(tournamentDoc(tournamentId), { ...input, updatedAt: serverTimestamp() }, { merge: true });
+  const { _serverVerified: _verified, id: _id, ...configuration } = input;
+  await setDoc(tournamentDoc(tournamentId), { ...configuration, updatedAt: serverTimestamp() }, { merge: true });
 }
 
 export async function setActiveTournament(tournamentId, { canSwitch = true } = {}) {

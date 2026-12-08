@@ -1,20 +1,19 @@
 import { useEffect, useState } from "react";
-import { createTournament, getActiveTournament, listTournaments, setActiveTournament, updateTournament } from "../utils/tournament";
+import { createTournament, useActiveTournament, listTournaments, setActiveTournament, updateTournament } from "../utils/tournament";
 
 const initial = { name: "", edition: "", venue: "", date: "", teamCount: 8, gameFormat: 15 };
 
 export default function TournamentManagementScreen({ device }) {
   const [tournaments, setTournaments] = useState([]);
-  const [activeId, setActiveId] = useState(null);
+  const activeId = useActiveTournament()?.id || null;
   const [form, setForm] = useState(initial);
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   const refresh = async () => {
-    const [items, active] = await Promise.all([listTournaments(), getActiveTournament()]);
+    const items = await listTournaments();
     setTournaments(items.sort((a, b) => String(a.name).localeCompare(String(b.name))));
-    setActiveId(active?.id || null);
   };
   useEffect(() => { refresh().catch((error) => setMessage(error.message)); }, []);
 
@@ -44,8 +43,6 @@ export default function TournamentManagementScreen({ device }) {
     setBusy(true); setMessage("");
     try {
       await setActiveTournament(id, { canSwitch: true });
-      setActiveId(id);
-      await refresh();
       setMessage("Active tournament updated");
     } catch (error) {
       setMessage(error.message || "Unable to switch tournament");

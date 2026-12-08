@@ -14,6 +14,8 @@ export default function CenterPanel({
   canStartNewMatch = false,
   onStartGame,
   canStartGame = false,
+  canPrepareMatch = false,
+  tournamentData,
   canUndo = false,
   readOnly = false,
   setShowHistory,
@@ -52,8 +54,8 @@ export default function CenterPanel({
     <div className="center-panel">
 
       {/* 🔧 PREMATCH SECTION */}
-      { game.matchStatus === "idle" && (
-        <PrematchPanel game={game} canManageMatch={canStartGame} />
+      { !readOnly && deviceMode === "primary" && tournamentData && game.matchStatus === "idle" && (
+        <PrematchPanel game={game} canManageMatch={canPrepareMatch} tournamentData={tournamentData} />
       )}
 
       {/* 🏆 SET GRID */}

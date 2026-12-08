@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { getDocs } from "firebase/firestore";
 import { getMatchDisplayLabel, getTournamentMatchRound, resultMatchesTournamentMatch, sortMatchResultsNewestFirst } from "../utils/utility";
-import { getActiveTournament, listTournaments, tournamentCollection, useActiveTournament } from "../utils/tournament";
+import { listTournaments, tournamentCollection, useActiveTournament } from "../utils/tournament";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function ResultsScreen() {
@@ -10,15 +10,15 @@ export default function ResultsScreen() {
   const [loadedResults, setLoadedResults] = useState(null);
   const activeTournament = useActiveTournament();
   const [availableTournaments, setAvailableTournaments] = useState([]);
-  const [selectedTournamentId, setSelectedTournamentId] = useState(null);
-  const results = loadedResults?.tournamentId === selectedTournamentId ? loadedResults.items : [];
+  const [selection, setSelectedTournamentId] = useState(null);
+  const selectedTournamentId = selection || activeTournament?.id || (activeTournament === null ? availableTournaments[0]?.id : null) || null;
+  const results = loadedResults && loadedResults.tournamentId === selectedTournamentId ? loadedResults.items : [];
   const selectedTournament = availableTournaments.find((t) => t.id === selectedTournamentId) || null;
 
   useEffect(() => {
-    Promise.all([listTournaments(), getActiveTournament()]).then(([items, current]) => {
-      setAvailableTournaments(items);
-      setSelectedTournamentId(current?.id || items[0]?.id || null);
-    }).catch(() => setAvailableTournaments([]));
+    let cancelled = false;
+    listTournaments().then(items => { if (!cancelled) setAvailableTournaments(items); }).catch(() => { if (!cancelled) setAvailableTournaments([]); });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -65,7 +65,7 @@ export default function ResultsScreen() {
         if (!cancelled) setLoadedResults({ tournamentId: selectedTournamentId, items: sortMatchResultsNewestFirst([...uniqueResults.values()]) });
     }
 
-    loadResults();
+    loadResults().catch(error => { if (!cancelled) console.error("Unable to load results:", error); });
     return () => { cancelled = true; };
 
   }, [selectedTournamentId]);

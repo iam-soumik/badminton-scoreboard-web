@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { getDocsFromServer } from "firebase/firestore";
-import { tournamentCollection, useActiveTournament } from "../utils/tournament";
+import { useState } from "react";
+import { useActiveTournament } from "../utils/tournament";
+import { useTournamentData } from "../utils/useTournamentData";
+import { tournamentDataReady } from "../utils/tournamentDataCache";
 import { getMatchLabels, getRoundWinnerTeams, isMatchCompleted, getMatchDisplayLabel, getTournamentMatchRound, getTournamentMatchSequence, getFinalConflict, getFinalParticipants, normalizeRound, sortTournamentMatches } from "../utils/utility";
 import { saveTournamentMatch } from "../firebase/tournamentMatchManagement";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
@@ -21,14 +22,14 @@ function TournamentMatchCreator({ tournament }) {
   const firstRound = normalizeRound(tournament.firstRound);
   const availableRounds = ROUND_ORDER.slice(Math.max(0, ROUND_ORDER.indexOf(firstRound)));
   const [form, setForm] = useState(() => emptyForm(availableRounds[0]));
-  const [data, setData] = useState(null);
+  const { cache, data } = useTournamentData(tournament.id);
+  const ready = Boolean(tournament._serverVerified && tournamentDataReady(data));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [version, setVersion] = useState(0);
   const [openRound, setOpenRound] = useState(form.round);
   const { round, editingId } = form;
   const final = round === "F";
-  const { matches = [], results = [], teams = [] } = data || {};
+  const matches = data.matches.records, results = data.results.records, teams = data.teams.records;
   const conflict = getFinalConflict(matches, results);
   const finalExists = matches.some(m => getTournamentMatchRound(m) === "F" && m.id !== editingId) || results.some(r => getTournamentMatchRound(r) === "F");
   const slots = getFinalParticipants(matches, results, teams);
@@ -43,27 +44,19 @@ function TournamentMatchCreator({ tournament }) {
   const usedLabels = matches.filter(m => getTournamentMatchRound(m) === round && m.id !== editingId);
   const teamUsed = id => usedLabels.some(m => m.teamAId === id || m.teamBId === id);
   const duplicate = final ? finalExists : usedLabels.some(m => getTournamentMatchSequence(m) === getTournamentMatchSequence({ label }));
-  const canSave = data && !busy && !duplicate && !(final && conflict) && label && teamAId && teamBId && teamAId !== teamBId && (!automaticFinal || slots.ready);
+  const canSave = availableRounds.includes(round) && ready && !busy && !duplicate && !(final && conflict) && label && teamAId && teamBId && teamAId !== teamBId && (!automaticFinal || slots.ready);
   const update = patch => setForm(current => ({ ...current, ...patch }));
-  const changeRound = next => { setForm(emptyForm(next)); setOpenRound(next); setError(""); setVersion(v => v + 1); };
-
-  useEffect(() => {
-    let cancelled = false;
-    const read = async name => (await getDocsFromServer(tournamentCollection(tournament.id, name))).docs.map(item => ({ ...item.data(), id: item.id }));
-    Promise.all([read("tournamentMatches"), read("matchResults"), read("teams")]).then(([matches, results, teams]) => {
-      if (!cancelled) setData({ matches, results, teams });
-    }).catch(err => { if (!cancelled) setError(err.message || "Unable to load tournament matches."); });
-    return () => { cancelled = true; };
-  }, [tournament.id, version]);
+  const changeRound = next => { setForm(emptyForm(next)); setOpenRound(next); setError(""); };
 
   async function mutate(operation, matchId) {
-    if (busy) return;
+    if (busy || !ready || !tournamentDataReady(cache.read(tournament.id)) || (operation !== "delete" && !canSave)) return;
     setBusy(true); setError("");
     try {
-      await saveTournamentMatch(tournament.id, { operation, matchId, input: { round, label, teamAId, teamBId, gameFormat: form.gameFormat || tournament.gameFormat } });
+      const changed = await saveTournamentMatch(tournament.id, { operation, matchId, input: { round, label, teamAId, teamBId, gameFormat: form.gameFormat || tournament.gameFormat } });
+      cache.expect(tournament.id, "matches", changed.id, changed.expected);
       setForm(emptyForm(round));
     } catch (err) { setError(err.message || "Unable to save match."); }
-    finally { setBusy(false); setVersion(v => v + 1); }
+    finally { setBusy(false); }
   }
 
   function startEdit(match) {
@@ -85,7 +78,8 @@ function TournamentMatchCreator({ tournament }) {
       <h2>{editingId ? "Edit Match" : "Create Match"}</h2>
       {error && <div className="round-info" role="alert">{error}</div>}
       {conflict && <div className="round-info" role="alert">{conflict}</div>}
-      {!data && <div className="round-info">{error ? "Match data unavailable." : "Loading matches..."}</div>}
+      {!ready && <div className="round-info">{Object.values(data).find(item => item.error)?.error || "Waiting for verified tournament data..."}</div>}
+      <button className="utility-btn" onClick={() => cache.refresh(tournament.id)}>Refresh Tournament Data</button>
       <select aria-label="Round" value={round} disabled={busy || Boolean(editingId)} onChange={e => changeRound(e.target.value)}>
         {availableRounds.map(r => <option key={r} value={r}>{roundName(r)}</option>)}
       </select>
@@ -118,8 +112,8 @@ function TournamentMatchCreator({ tournament }) {
                 <div className="match-label">{getMatchDisplayLabel(m)}{r === "F" && conflict ? ` (${m.label} / ${m.id})` : ""}</div>
                 <div className="match-teams">{name(resolvedFinal ? slots.teamA?.id : m.teamAId)} <span>vs</span> {name(resolvedFinal ? slots.teamB?.id : m.teamBId)}</div>
                 <div className="team-actions">
-                  <button className="edit-btn" disabled={busy || completed || (r === "F" && Boolean(conflict))} onClick={() => startEdit(m)}>Edit</button>
-                  <button className="delete-btn" disabled={busy || completed} onClick={() => { if (window.confirm("Delete this match?")) mutate("delete", m.id); }}>Delete</button>
+                  <button className="edit-btn" disabled={!ready || busy || completed || (r === "F" && Boolean(conflict))} onClick={() => startEdit(m)}>Edit</button>
+                  <button className="delete-btn" disabled={!ready || busy || completed} onClick={() => { if (window.confirm("Delete this match?")) mutate("delete", m.id); }}>Delete</button>
                 </div>
               </div>;
             })}

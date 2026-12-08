@@ -14,6 +14,9 @@ import { transformSync } from "esbuild";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as utilities from "./utility.js";
+import * as cacheUtilities from "./tournamentDataCache.js";
+const mockData = Object.fromEntries(cacheUtilities.ALL_TOURNAMENT_DATA.map(kind => [kind, { records: [], status: "not-loaded" }]));
+const mockTournamentData = { useTournamentData: () => ({ cache: {}, data: mockData }) };
 
 const sf1 = { id: "sf1", round: "SF", label: "SF1", teamAId: "a", teamBId: "b" };
 const sf2 = { id: "sf2", round: "SF", label: "SF2", teamAId: "c", teamBId: "d" };
@@ -65,6 +68,8 @@ test("6C actual Match Creator render hides match-number input for Final and rend
     const mockRequire = name => {
       if (name === "../utils/tournament") return { useActiveTournament: () => ({ id: "A", firstRound }), tournamentCollection: () => {} };
       if (name === "../utils/utility") return utilities;
+      if (name === "../utils/useTournamentData") return mockTournamentData;
+      if (name === "../utils/tournamentDataCache") return cacheUtilities;
       if (name === "../firebase/tournamentMatchManagement" || name === "firebase/firestore") return {};
       if (name === "../components/ActiveTournamentBanner") return { default: () => null, __esModule: true };
       return require(name);
@@ -136,6 +141,8 @@ test("6C Match Creator actual round-change handler restores numbered options", (
     if (name === "react") return mockHooks;
     if (name === "../utils/tournament") return { useActiveTournament: () => ({ id: "A", firstRound: "QF" }) };
     if (name === "../utils/utility") return utilities;
+    if (name === "../utils/useTournamentData") return mockTournamentData;
+    if (name === "../utils/tournamentDataCache") return cacheUtilities;
     if (name === "../firebase/tournamentMatchManagement" || name === "firebase/firestore") return {};
     if (name === "../components/ActiveTournamentBanner") return { default: () => null, __esModule: true };
     return require(name);

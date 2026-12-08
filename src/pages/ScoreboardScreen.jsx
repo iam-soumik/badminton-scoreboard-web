@@ -32,6 +32,8 @@ import { isExistingResultAcknowledged } from "../utils/resultAcknowledgement";
 import { getPrimaryPullStage } from "../utils/pullStage";
 import { subscribeToLiveMatch } from "../utils/liveMatchListener";
 import { isObsoleteRemoteMatch } from "../utils/primaryHandover";
+import { useTournamentData } from "../utils/useTournamentData";
+import { ALL_TOURNAMENT_DATA, compactResult } from "../utils/tournamentDataCache";
 import { hasConflictingRallyRevision } from "../utils/rallyHistory";
 
 export default function ScoreboardScreen({ device }) {
@@ -52,6 +54,7 @@ export default function ScoreboardScreen({ device }) {
   const [pullDetails, setPullDetails] = useState(null);
   const [staleLocalWarning, setStaleLocalWarning] = useState("");
   const [liveAuthority, setLiveAuthority] = useState(null);
+  const [verifiedLiveTournament, setVerifiedLiveTournament] = useState(null);
   const savedResultKeyRef = useRef(null);
   const resultWritePromiseRef = useRef(null);
   const matchSyncRef = useRef(null);
@@ -79,6 +82,8 @@ export default function ScoreboardScreen({ device }) {
   const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, blocked: device?.mode === "primary" && !primaryReady,
     expectedScope: device?.mode === "primary" ? audioScope(game) : undefined });
   const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
+  // Keep one lightweight bracket lease across the entire Primary scoring session.
+  const tournamentData = useTournamentData(activeTournament?.id, ALL_TOURNAMENT_DATA, primaryReady);
   const primaryPullStage = getPrimaryPullStage({ primaryAssignmentPending, pullDetails });
   const authorityConflict = device?.mode === "primary" && Boolean(activeTournament?.id) && !authorityMatchesDevice;
   const canStartNewMatch = Boolean(
@@ -127,6 +132,7 @@ export default function ScoreboardScreen({ device }) {
     resultWritePromiseRef.current = null;
     setResultSyncStatus("none");
     setLiveAuthority(null);
+    setVerifiedLiveTournament(null);
     setPullDetails(null);
     setPullError("");
     setPullStatus("confirmed");
@@ -282,6 +288,7 @@ export default function ScoreboardScreen({ device }) {
       onData: (snap) => {
         if (cancelled) return;
         receiveAudio(snap, activeTournament.id);
+        setVerifiedLiveTournament(!snap.metadata.fromCache && !snap.metadata.hasPendingWrites ? activeTournament.id : null);
         const remoteGame = snap.data()?.gameState;
         const remoteKey = JSON.stringify(remoteGame || null);
         const duplicateGame = remoteKey === lastRemoteGameKey;
@@ -341,6 +348,7 @@ export default function ScoreboardScreen({ device }) {
       },
       onError: (error) => {
         invalidateAudio();
+        setVerifiedLiveTournament(null);
         console.error("Live match listener failed:", error);
         if (!cancelled) {
           setSyncStatus("failed");
@@ -454,6 +462,7 @@ export default function ScoreboardScreen({ device }) {
       // their previous acknowledgement unless we actually have new history.
       expectedHistory: payload.rallyHistory.length || payload.gameInitialStates?.length ? payload : undefined,
     })) {
+      tournamentData.cache.expect(tournamentId, "results", matchRef.id, compactResult({ ...existingResultSnap.data(), id: matchRef.id }));
       savedResultKeyRef.current = resultKey;
       setResultSyncStatus("saved");
       return;
@@ -481,6 +490,7 @@ export default function ScoreboardScreen({ device }) {
     try {
       await writePromise;
       if (resultOperationRef.current === operation) {
+        tournamentData.cache.expect(tournamentId, "results", matchRef.id, compactResult({ ...payload, id: matchRef.id, resultDocumentId }));
         savedResultKeyRef.current = resultKey;
         setResultSyncStatus("saved");
       }
@@ -503,6 +513,7 @@ export default function ScoreboardScreen({ device }) {
         expectedEpoch: Number(liveAuthority?.epoch),
       });
       if (resultOperationRef.current === operation) {
+        tournamentData.cache.expect(activeTournament?.id, "results", resultRef.id, null);
         pendingResultDeleteRef.current = null;
         setResultDeletePending(false);
         setResultSyncStatus("deleted");
@@ -712,6 +723,8 @@ export default function ScoreboardScreen({ device }) {
           game={game}
           device={device}
           canScore={canScore}
+          canPrepareMatch={canScore && device?._serverVerified && verifiedLiveTournament === activeTournament.id}
+          tournamentData={tournamentData}
           score={score}
           undo={undoLast}
           announceScore={announceCurrentScore}

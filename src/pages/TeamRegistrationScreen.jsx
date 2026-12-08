@@ -1,10 +1,19 @@
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 
-import { addDoc, getDocs, serverTimestamp, deleteDoc, updateDoc } from "firebase/firestore";
+import { addDoc, serverTimestamp, deleteDoc, updateDoc } from "firebase/firestore";
 import { tournamentCollection, tournamentSubDoc, useActiveTournament } from "../utils/tournament";
+import { useTournamentData } from "../utils/useTournamentData";
+import { TEAM_DATA, tournamentDataReady } from "../utils/tournamentDataCache";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
 export default function TeamRegistrationScreen({ navigate }) {
+  const tournament = useActiveTournament();
+  if (tournament === undefined) return <div>Loading active tournament...</div>;
+  if (!tournament?.id || !(Number(tournament.teamCount) > 0)) return <div className="round-info">Create and activate a valid tournament before registering teams. <button onClick={() => navigate?.("tournaments")}>Tournament Management</button></div>;
+  return <TournamentTeams key={tournament.id} tournament={tournament} />;
+}
+
+function TournamentTeams({ tournament }) {
 
   const [teamName, setTeamName] = useState("");
   const [player1, setPlayer1] = useState("");
@@ -12,10 +21,13 @@ export default function TeamRegistrationScreen({ navigate }) {
   const [ageGroup, setAgeGroup] = useState("Open");
   const [address, setAddress] = useState("");
 
-  const [teams, setTeams] = useState([]);
+  const { cache, data } = useTournamentData(tournament.id, TEAM_DATA);
+  const teams = data.teams.records;
+  const ready = tournament._serverVerified && tournamentDataReady(data, TEAM_DATA);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const [editingId,setEditingId] = useState(null);
-  const tournament = useActiveTournament();
-  const requestTournamentRef = useRef(null);
+
 
   function clearForm() {
     setTeamName(""); setPlayer1(""); setPlayer2(""); setAgeGroup("Open"); setAddress(""); setEditingId(null);
@@ -36,7 +48,7 @@ export default function TeamRegistrationScreen({ navigate }) {
   }
   async function saveTeam() {
 
-    if (!tournament?.id) return;
+    if (!ready || busy || !tournamentDataReady(cache.read(tournament.id), TEAM_DATA)) return;
 
     if (!player1 || !player2) {
         alert("Player names required");
@@ -47,7 +59,7 @@ export default function TeamRegistrationScreen({ navigate }) {
     const p2 = player2.trim().toUpperCase();
 
     // check duplicate
-    const duplicate = teams.find(t => {
+    const duplicate = cache.read(tournament.id).teams.records.find(t => {
 
         // ignore the same team when editing
         if (editingId && t.id === editingId) return false;
@@ -73,73 +85,41 @@ export default function TeamRegistrationScreen({ navigate }) {
         finalTeamName = `Team ${player1.trim()} & ${player2.trim()}`;
     }
 
-    if(editingId){
-        await updateDoc(tournamentSubDoc(tournament.id,"teams",editingId),{
-            teamName: finalTeamName,
-            players:[player1,player2],
-            ageGroup,
-            address
-        });
-        setEditingId(null);
-    }else{
-        await addDoc(tournamentCollection(tournament.id,"teams"),{
-            teamName: finalTeamName,
-            players:[player1,player2],
-            ageGroup,
-            address,
-            createdAt: serverTimestamp()
-        });
-    }
-
-    setTeamName("");
-    setPlayer1("");
-    setPlayer2("");
-    setAddress("");
-
-    loadTeams(tournament.id);
+    const payload = { teamName: finalTeamName, players: [player1, player2], ageGroup, address };
+    setBusy(true); setError("");
+    try {
+      const id = editingId;
+      if (id) {
+        await updateDoc(tournamentSubDoc(tournament.id, "teams", id), payload);
+        cache.expect(tournament.id, "teams", id, payload);
+      } else {
+        const ref = await addDoc(tournamentCollection(tournament.id, "teams"), { ...payload, createdAt: serverTimestamp() });
+        cache.expect(tournament.id, "teams", ref.id, payload);
+      }
+      clearForm();
+    } catch (err) { setError(err.message || "Unable to save team."); }
+    finally { setBusy(false); }
   }
 
   async function deleteTeam(id) {
-
-    if (!tournament?.id) return;
-
-    if(!window.confirm("Delete this team?")) return;
-
-    await deleteDoc(tournamentSubDoc(tournament.id,"teams",id));
-
-    loadTeams(tournament.id);
+    if (!ready || busy || !tournamentDataReady(cache.read(tournament.id), TEAM_DATA)) return;
+    if (!window.confirm("Delete this team?")) return;
+    setBusy(true); setError("");
+    try {
+      await deleteDoc(tournamentSubDoc(tournament.id, "teams", id));
+      cache.expect(tournament.id, "teams", id, null);
+      if (editingId === id) clearForm();
+    } catch (err) { setError(err.message || "Unable to delete team."); }
+    finally { setBusy(false); }
   }
-
-  async function loadTeams(requestedTournamentId = tournament?.id) {
-
-    if (!requestedTournamentId) return;
-    const tournamentId = requestedTournamentId;
-    requestTournamentRef.current = tournamentId;
-    const snap = await getDocs(tournamentCollection(tournamentId,"teams"));
-    if (requestTournamentRef.current !== tournamentId) return;
-
-    const list = snap.docs.map(d => ({
-      id:d.id,
-      ...d.data()
-    }));
-
-    setTeams(list);
-  }
-
-  useEffect(()=>{
-    setTeams([]);
-    clearForm();
-    loadTeams();
-  },[tournament?.id]);
-
-  if (tournament === undefined) return <div>Loading active tournament...</div>;
-  const validTournament = Boolean(tournament?.id && Number(tournament.teamCount) > 0);
-  if (!validTournament) return <div className="round-info">Create and activate a valid tournament before registering teams. <button onClick={() => navigate?.("tournaments")}>Tournament Management</button></div>;
 
   return (
     <div className="team-screen">
         <ActiveTournamentBanner />
         <h1 className="team-title">TEAM REGISTRATION</h1>
+        {!ready && <div className="round-info" role="status">{data.teams.error || "Waiting for verified team data..."}</div>}
+        {error && <div role="alert">{error}</div>}
+        <button className="utility-btn" onClick={() => cache.refresh(tournament.id, TEAM_DATA)}>Refresh Teams</button>
         <div className="team-layout">
             {/* LEFT SIDE FORM */}
             <div className="team-form-panel">
@@ -175,7 +155,7 @@ export default function TeamRegistrationScreen({ navigate }) {
                         onChange={(e)=>setAddress(e.target.value)}
                     />
                     <div className="form-buttons">
-                        <button className="save-btn" onClick={saveTeam}>
+                        <button className="save-btn" disabled={!ready || busy} onClick={saveTeam}>
                             {editingId ? "Update Team" : "Save Team"}
                         </button>
                         {editingId && (
@@ -202,8 +182,8 @@ export default function TeamRegistrationScreen({ navigate }) {
                                 {t.players?.join(" / ").toUpperCase()}
                             </div>
                             <div className="team-actions">
-                                <button className="edit-btn" onClick={()=>editTeam(t)} > Edit </button>
-                                <button className="delete-btn" onClick={()=>deleteTeam(t.id)} > Delete </button>
+                                <button className="edit-btn" disabled={!ready || busy} onClick={()=>editTeam(t)} > Edit </button>
+                                <button className="delete-btn" disabled={!ready || busy} onClick={()=>deleteTeam(t.id)} > Delete </button>
                             </div>
                         </div>
                     ))}

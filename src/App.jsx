@@ -19,6 +19,7 @@ import TournamentSetupScreen from "./pages/TournamentSetupScreen";
 import MatchHistoryScreen from "./pages/MatchHistoryScreen";
 import TournamentManagementScreen from "./pages/TournamentManagementScreen";
 import { ActiveTournamentProvider } from "./utils/tournament";
+import { TournamentDataProvider } from "./utils/useTournamentData";
 
 export default function App() {
 
@@ -186,5 +187,5 @@ useEffect(() => {
         </>
       );
   } };
-  return <ActiveTournamentProvider>{renderScreen()}</ActiveTournamentProvider>;
+  return <ActiveTournamentProvider key={user.uid}><TournamentDataProvider>{renderScreen()}</TournamentDataProvider></ActiveTournamentProvider>;
 }

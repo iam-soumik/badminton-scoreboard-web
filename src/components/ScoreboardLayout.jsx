@@ -25,6 +25,8 @@ export default function ScoreboardLayout({
   onStartNewMatch,
   canStartNewMatch = false,
   onStartGame,
+  canPrepareMatch = false,
+  tournamentData,
   syncStatus = "synced",
   resultSyncStatus = "none",
   onRetrySync,
@@ -96,6 +98,8 @@ export default function ScoreboardLayout({
           deviceMode={device?.mode}
           readOnly={readOnly}
           canStartGame={canControl}
+          canPrepareMatch={canPrepareMatch}
+          tournamentData={tournamentData}
           onStartGame={onStartGame}
           onStartNewMatch={onStartNewMatch}
           canStartNewMatch={canStartNewMatch}

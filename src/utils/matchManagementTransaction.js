@@ -22,6 +22,7 @@ export async function mutateTournamentMatch({ transaction, refs, readMatches, re
     if (result.exists() || isMatchCompleted(existing, results)) throw new Error("Cannot change a match with a recorded result or automatic advancement.");
     if (selectedId === matchId) throw new Error("Cannot change a match currently loaded on the scoreboard.");
   }
+  let expected = null;
   if (operation === "delete") {
     transaction.delete(refs.match);
   } else {
@@ -46,8 +47,10 @@ export async function mutateTournamentMatch({ transaction, refs, readMatches, re
     if (!input.teamAId || !input.teamBId || input.teamAId === input.teamBId) throw new Error("Select two different teams.");
     if (others.some(m => getTournamentMatchRound(m) === round && [m.teamAId, m.teamBId].some(id => id === input.teamAId || id === input.teamBId))) throw new Error("Team already used in this round.");
     const data = { round, label: existing?.label || label, teamAId: input.teamAId, teamBId: input.teamBId, gameFormat: input.gameFormat === 21 ? 21 : 15 };
+    expected = data;
     if (existing) transaction.update(refs.match, data);
     else transaction.set(refs.match, { ...data, createdAt: timestamp });
   }
   transaction.set(refs.guard, { revision: (Number(guard.data()?.revision) || 0) + 1 });
+  return { id: matchId, expected };
 }

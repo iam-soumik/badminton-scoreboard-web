@@ -1,221 +1,54 @@
-import { useEffect, useRef, useState } from "react";
-
-import { getDoc, onSnapshot } from "firebase/firestore";
-import { useDispatch } from "react-redux";
-import { tournamentCollection, tournamentDoc, tournamentSubDoc, useActiveTournament } from "../utils/tournament";
-import { loadPrematch, reset, setFirstServerTeam, startMatch, swapTeams } from "../redux/gameSlice";
-import {
-  getActiveTournamentRound,
-  getFinalConflict,
-  getMatchDisplayLabel,
-  getSelectableMatches,
-  getTournamentMatchRound,
-  isMatchCompleted,
-  isMatchReady,
-} from "../utils/utility";
+import { useState } from "react";
+import { useDispatch, useStore } from "react-redux";
+import { useActiveTournament } from "../utils/tournament";
+import { loadPrematch, setFirstServerTeam, startMatch, swapTeams } from "../redux/gameSlice";
+import { getActiveTournamentRound, getFinalConflict, getMatchDisplayLabel, getSelectableMatches, getTournamentMatchRound, isMatchCompleted, isMatchReady } from "../utils/utility";
+import { tournamentDataReady } from "../utils/tournamentDataCache";
+import { getConfirmedPrematchOptions, getPrematchPayload, isPreparedMatchEligible } from "../utils/prematchData";
 
 export default function PrematchPanel(props) {
   const tournament = useActiveTournament();
   return tournament?.id ? <TournamentPrematchPanel key={tournament.id} activeTournament={tournament} {...props} /> : null;
 }
 
-function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament }) {
+function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament, tournamentData }) {
   const dispatch = useDispatch();
-  const [matches, setMatches] = useState([]);
-  const [results, setResults] = useState([]);
-  const [resultsConfirmed, setResultsConfirmed] = useState(false);
-  const [teams, setTeams] = useState([]);
-  const [loadingMatches, setLoadingMatches] = useState(true);
-  const [loadingResults, setLoadingResults] = useState(true);
-  const [loadingTeams, setLoadingTeams] = useState(true);
-  const [dataErrors, setDataErrors] = useState({
-    matches: null,
-    results: null,
-    teams: null,
-  });
+  const store = useStore();
   const [selectionError, setSelectionError] = useState("");
-  const [tournamentFormat, setTournamentFormat] = useState(15);
-  const [matchFormat, setMatchFormat] = useState(15);
-  const selectionRequest = useRef(0);
-  const latestSelection = useRef([]);
-
-  const setDataError = (source, error) => {
-    setDataErrors(current => ({
-      ...current,
-      [source]: error ? `Unable to load ${source}. Please try again.` : null,
-    }));
-  };
-
-  useEffect(() => {
-    getDoc(tournamentDoc(activeTournament.id))
-      .then(snap => {
-        if (snap.exists()) setTournamentFormat(snap.data().gameFormat === 21 ? 21 : 15);
-      })
-      .catch(error => {
-        console.error("Failed to load tournament configuration:", error);
-      });
-
-    const unsubscribeMatches = onSnapshot(tournamentCollection(activeTournament.id, "tournamentMatches"), matchSnap => {
-      setMatches(matchSnap.docs.map(d => ({
-        id: d.id,
-        ...d.data()
-      })));
-      setDataError("matches", null);
-      setLoadingMatches(false);
-    }, error => {
-      console.error("Failed to load tournament matches:", error);
-      setDataError("matches", error);
-      setLoadingMatches(false);
-    });
-
-    const unsubscribeResults = onSnapshot(tournamentCollection(activeTournament.id, "matchResults"), { includeMetadataChanges: true }, resultSnap => {
-      setResults(resultSnap.docs.filter(d => !d.metadata.hasPendingWrites).map(d => ({
-        id: d.id,
-        ...d.data()
-      })));
-      setResultsConfirmed(!resultSnap.metadata.fromCache && !resultSnap.metadata.hasPendingWrites);
-      setDataError("results", null);
-      setLoadingResults(false);
-    }, error => {
-      console.error("Failed to load match results:", error);
-      setDataError("results", error);
-      setLoadingResults(false);
-    });
-
-    const unsubscribeTeams = onSnapshot(tournamentCollection(activeTournament.id, "teams"), teamSnap => {
-      setTeams(teamSnap.docs.map(d => ({
-        id: d.id,
-        ...d.data()
-      })));
-      setDataError("teams", null);
-      setLoadingTeams(false);
-    }, error => {
-      console.error("Failed to load teams:", error);
-      setDataError("teams", error);
-      setLoadingTeams(false);
-    });
-
-    return () => {
-      selectionRequest.current += 1;
-      unsubscribeMatches();
-      unsubscribeResults();
-      unsubscribeTeams();
-    };
-  }, [activeTournament?.id]);
-
-  const loadingTournamentData = loadingMatches || loadingResults || loadingTeams;
-  const dataError = Object.values(dataErrors).find(Boolean) || "";
-  const tournamentDataReady = !loadingTournamentData && !dataError;
-  const selectableMatches = tournamentDataReady
-    ? getSelectableMatches(matches, results, teams, activeTournament.firstRound, resultsConfirmed)
-    : [];
-  const activeRound = tournamentDataReady
-    ? getActiveTournamentRound(matches, results)
-    : null;
-  const activeRoundMatches = activeRound
-    ? matches.filter(match => getTournamentMatchRound(match) === activeRound)
-    : [];
-  const activeRoundHasMissingTeams = tournamentDataReady && activeRoundMatches.some(match =>
-    !isMatchCompleted(match, results) && !isMatchReady(match, teams)
-  );
+  const { cache, data } = tournamentData;
+  const matches = data.matches.records, results = data.results.records, teams = data.teams.records;
+  const loadingTournamentData = Object.values(data).some(item => ["not-loaded", "loading", "refreshing"].includes(item.status));
+  const failed = Object.values(data).find(item => item.status === "failed");
+  const ready = tournamentDataReady(data) && activeTournament._serverVerified;
+  const selectableMatches = getConfirmedPrematchOptions(data, activeTournament);
+  // Stale options are visible for reference only; they cannot be selected.
+  const displayMatches = ready ? selectableMatches : getSelectableMatches(matches, results, teams, activeTournament.firstRound, false);
+  const activeRound = ready ? getActiveTournamentRound(matches, results) : null;
+  const activeRoundHasMissingTeams = ready && matches.some(match => getTournamentMatchRound(match) === activeRound && !isMatchCompleted(match, results) && !isMatchReady(match, teams));
   const finalConflict = getFinalConflict(matches, results);
-  const selectedMatchIsSelectable = selectableMatches.some(match => {
-    if (match.id !== game.prematch.matchId) return false;
-    if (getTournamentMatchRound(match) !== "F") return true;
-    // Side swaps are permitted; changed semifinal winners are not.
-    return [match.teamAId, match.teamBId].sort().join("|") === [game.prematch.teamAId, game.prematch.teamBId].sort().join("|");
-  });
-  const tournamentCompleted = tournamentDataReady && matches.length > 0 && !activeRound && !finalConflict;
-  const activeRoundBlocked = tournamentDataReady && Boolean(activeRound) && selectableMatches.length === 0;
+  const selectedMatchIsSelectable = isPreparedMatchEligible(data, activeTournament, game);
+  const tournamentCompleted = ready && !activeRound && !finalConflict && matches.some(match => getTournamentMatchRound(match) === "F" && isMatchCompleted(match, results));
+  const activeRoundBlocked = ready && Boolean(activeRound) && selectableMatches.length === 0;
+  const tournamentFormat = activeTournament.gameFormat === 21 ? 21 : 15;
 
-  useEffect(() => {
-    latestSelection.current = canManageMatch ? selectableMatches : [];
-  });
+  function handleSelect(matchId) {
+    if (globalThis.navigator?.onLine === false || !matchId || !canManageMatch || !ready || store.getState().game.matchStatus !== "idle") return;
+    const payload = getPrematchPayload(cache.read(activeTournament.id), activeTournament, matchId);
+    if (!payload) { setSelectionError("Match data changed. Select an eligible match again."); return; }
+    if (!window.confirm("Load this match? Current setup will be replaced.")) return;
+    if (payload.gameFormat !== tournamentFormat && !window.confirm(`This match uses ${payload.gameFormat}-point format while the tournament uses ${tournamentFormat}-point format. Continue with ${payload.gameFormat}-point format for this match?`)) return;
+    dispatch(loadPrematch(payload));
+    setSelectionError("");
+  }
 
-  useEffect(() => {
-    if (!canManageMatch || game.matchStatus !== "idle") return;
-    if (!game.prematch.matchId) return;
-    if (!tournamentDataReady) return;
-    if (selectedMatchIsSelectable) return;
-
-    dispatch(reset());
-  }, [
-    dispatch,
-    game.matchStatus,
-    game.prematch.matchId,
-    tournamentDataReady,
-    selectedMatchIsSelectable,
-    canManageMatch,
-  ]);
-
-  const handleSelect = async (matchId) => {
-    if (!matchId || !canManageMatch) return;
-    const request = ++selectionRequest.current;
-    const match = selectableMatches.find(m => m.id === matchId);
-    if (!match) return;
-
-    const confirmLoad = window.confirm(
-      "Load this match? Current setup will be replaced."
-    );
-    if (!confirmLoad) return;
-
-    try {
-      const snap = await getDoc(tournamentSubDoc(activeTournament.id, "tournamentMatches", matchId));
-      if (!snap.exists()) {
-        setSelectionError("The selected match is no longer available.");
-        return;
-      }
-      // Use resolved semifinal slots, not stale legacy participant fields.
-      const data = getTournamentMatchRound(match) === "F" ? { ...snap.data(), teamAId: match.teamAId, teamBId: match.teamBId } : snap.data();
-      const configuredFormat = data.gameFormat === 15 ? 15 : tournamentFormat;
-      setTournamentFormat(configuredFormat);
-      const selectedFormat = match.gameFormat === 15 || match.gameFormat === 21 ? match.gameFormat : configuredFormat;
-      if (selectedFormat !== configuredFormat) {
-        const override = window.confirm(`This match uses ${selectedFormat}-point format while the tournament uses ${configuredFormat}-point format. Continue with ${selectedFormat}-point format for this match?`);
-        if (!override) { setMatchFormat(configuredFormat); return; }
-      }
-      setMatchFormat(selectedFormat);
-
-      const teamASnap = await getDoc(tournamentSubDoc(activeTournament.id, "teams", data.teamAId));
-      const teamBSnap = await getDoc(tournamentSubDoc(activeTournament.id, "teams", data.teamBId));
-      if (!teamASnap.exists() || !teamBSnap.exists()) {
-        setSelectionError("The selected match does not have two valid team records.");
-        return;
-      }
-
-      const teamAData = teamASnap.data();
-      const teamBData = teamBSnap.data();
-
-      if (request !== selectionRequest.current) return;
-      const current = latestSelection.current.find(item => item.id === matchId);
-      if (!current || (getTournamentMatchRound(match) === "F" && (current.teamAId !== data.teamAId || current.teamBId !== data.teamBId))) {
-        setSelectionError("Match eligibility or team assignments changed. Select the match again.");
-        return;
-      }
-      dispatch(loadPrematch({
-        matchId,
-        tournamentMatchId: matchId,
-        matchLabel: data.label,
-        round: getTournamentMatchRound(match),
-        teamAId: data.teamAId,
-        teamBId: data.teamBId,
-
-        teamA: {
-          name: teamAData.teamName,
-          players: teamAData.players
-        },
-        teamB: {
-          name: teamBData.teamName,
-          players: teamBData.players
-        },
-        gameFormat: selectedFormat
-      }));
-      setSelectionError("");
-    } catch (error) {
-      console.error("Failed to load selected match:", error);
-      setSelectionError("Unable to load the selected match. Please try again.");
+  function handleStart() {
+    const current = store.getState().game;
+    if (globalThis.navigator?.onLine === false || !canManageMatch || current.matchStatus !== "idle" || !isPreparedMatchEligible(cache.read(activeTournament.id), activeTournament, current)) {
+      setSelectionError("Match data is not current or the selected match is no longer eligible. Refresh or select the match again.");
+      return;
     }
-  };
+    dispatch(startMatch());
+  }
 
   return (
     <>
@@ -228,12 +61,12 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
               <select
                 value={selectedMatchIsSelectable ? game.prematch.matchId : ""}
                 onChange={(e) => handleSelect(e.target.value)}
-                disabled={!canManageMatch || !tournamentDataReady || selectableMatches.length === 0}
+                disabled={!canManageMatch || !ready || selectableMatches.length === 0}
               >
                 <option value="">
-                  {loadingTournamentData ? "Loading matches..." : dataError ? "Match data unavailable" : "-- Select Match --"}
+                  {loadingTournamentData ? "Loading matches..." : !ready ? "Waiting for verified tournament data" : "-- Select Match --"}
                 </option>
-                {selectableMatches.map(m => (
+                {displayMatches.map(m => (
                   <option key={m.id} value={m.id}>
                     {getMatchDisplayLabel(m)}
                   </option>
@@ -241,23 +74,21 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
               </select>
             </div>
 
-            {dataError && (
-              <div className="round-info">{dataError} Select Match is disabled until the data is available.</div>
-            )}
+            {!ready && <div className="round-info" role="status">{failed ? failed.error : loadingTournamentData ? "Loading tournament data..." : "Tournament data is stale or not yet server-confirmed. Match selection and Start Match are disabled."}</div>}
+            <button className="utility-btn" disabled={loadingTournamentData} onClick={() => cache.refresh(activeTournament.id)}>Refresh Tournament Data</button>
+            {ready && game.prematch.matchId && !selectedMatchIsSelectable && <div className="round-info">The prepared match or its teams have changed. Select an eligible match again before starting.</div>}
             {selectionError && (
               <div className="round-info">{selectionError}</div>
             )}
 
             {finalConflict && <div className="round-info" role="alert">{finalConflict}</div>}
-            {activeRound === "F" && !resultsConfirmed && <div className="round-info">Waiting for server-confirmed tournament results before selecting the Final.</div>}
-            {activeRound === "F" && resultsConfirmed && !finalConflict && !selectableMatches.length && <div className="round-info">The Final requires both resolved Semi Final winners.</div>}
+            {activeRound === "F" && ready && !finalConflict && !selectableMatches.length && <div className="round-info">The Final requires both resolved Semi Final winners.</div>}
 
             <div className="prematch-field">
               <label>Match Game Format</label>
-              <select disabled={!canManageMatch} value={matchFormat} onChange={(e) => {
+              <select disabled={!canManageMatch || !selectedMatchIsSelectable} value={game.prematch.matchId ? game.gameFormat : tournamentFormat} onChange={(e) => {
                 const next = Number(e.target.value);
                 if (next !== tournamentFormat && !window.confirm(`This differs from the tournament ${tournamentFormat}-point format. Apply it only to this match?`)) return;
-                setMatchFormat(next);
                 dispatch({ type: "game/setGameFormat", payload: next });
               }}>
                 <option value={21}>21 points</option>
@@ -288,15 +119,16 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
               <button
                 className="start-match-btn"
                 disabled={!canManageMatch}
-                onClick={() => dispatch(startMatch())}
+                onClick={handleStart}
               >
                 Start Match
               </button>
             )}
 
-            {tournamentDataReady && matches.length === 0 && (
+            {ready && matches.length === 0 && (
               <div className="round-info">No tournament matches generated.</div>
             )}
+            {ready && matches.length > 0 && !activeRound && !tournamentCompleted && <div className="round-info">No pending scheduled matches. Create the next round when ready.</div>}
             {tournamentCompleted && (
               <div className="round-info">Tournament completed - no pending matches.</div>
             )}
