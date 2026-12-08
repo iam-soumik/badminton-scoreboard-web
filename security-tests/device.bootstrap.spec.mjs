@@ -2,18 +2,22 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { getFirestore, connectFirestoreEmulator, doc, getDocFromServer, getDocsFromServer, collection, onSnapshot, setDoc, updateDoc, serverTimestamp, terminate } from "firebase/firestore";
+import { getFirestore, connectFirestoreEmulator, doc, getDocFromServer, getDocsFromServer, collection, onSnapshot, setDoc, updateDoc, writeBatch, serverTimestamp, terminate, disableNetwork, enableNetwork } from "firebase/firestore";
 import { registerApprovedDevice, startDeviceBootstrap } from "../src/utils/deviceRegistration.js";
 import { resolveRoles, permissionsFor, canOpenScreen } from "../src/utils/rolePolicy.js";
+import { writeMatchState } from "../src/firebase/liveStateWriter.js";
+import { createScoringEngine } from "../src/logic/scoringEngine.js";
+import { projectLive } from "../src/utils/publicProjections.js";
+import { stateToken, inspectRecovery, recoveryKey, matchIdentity, RECOVERY_SCHEMA } from "../src/utils/durableRecovery.js";
 const projectId="demo-badminton-security-tests";
 if (!/^(127\.0\.0\.1|localhost):18080$/.test(process.env.FIRESTORE_EMULATOR_HOST || "") || !/^(127\.0\.0\.1|localhost):19099$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST || "")) throw Error("Isolated Auth and Firestore emulators required");
 const apps=[], dbs=[];
 const password="local-emulator-password";
-async function account(role) {
+async function account(role, label=role) {
   const app=initializeApp({projectId,apiKey:"demo-test-only"},"bootstrap-"+apps.length);apps.push(app);
   const auth=getAuth(app);connectAuthEmulator(auth,"http://127.0.0.1:19099",{disableWarnings:true});
   const db=getFirestore(app);dbs.push(db);connectFirestoreEmulator(db,"127.0.0.1",18080);
-  const email=role+"@bootstrap.test";
+  const email=label+"@bootstrap.test";
   const {user}=await createUserWithEmailAndPassword(auth,email,password);
   if(role!=="unapproved") {
     const result=await fetch(`http://127.0.0.1:18080/v1/projects/${projectId}/databases/(default)/documents/appUsers/${user.uid}`,{method:"PATCH",headers:{Authorization:"Bearer owner","Content-Type":"application/json"},body:JSON.stringify({fields:{roles:{arrayValue:{values:[{stringValue:role}]}},disabled:{booleanValue:false}}})});
@@ -22,7 +26,7 @@ async function account(role) {
   await signOut(auth);await signInWithEmailAndPassword(auth,email,password);
   // The same server-confirmed role resolution and bootstrap coordinator used by App.
   const approved=await getDocFromServer(doc(db,"appUsers",user.uid));
-  return {auth,db,uid:user.uid,roles:resolveRoles(approved.data()),deviceId:"bootstrap-"+role};
+  return {auth,db,uid:user.uid,roles:resolveRoles(approved.data()),deviceId:"bootstrap-"+label};
 }
 const params=a=>({...a,systemName:"Emulator Browser",isCurrent:()=>a.auth.currentUser?.uid===a.uid});
 function boot(a) {
@@ -68,4 +72,76 @@ test("foreign identities, self-promotion and unapproved users are denied by actu
 test("concurrent registration transaction is idempotent and preserves ownership",async()=>{
   const a={...ref,deviceId:"concurrent-ref"};await Promise.all([registerApprovedDevice(params(a)),registerApprovedDevice(params(a))]);
   const {state,states}=await boot(a);assert.deepEqual(states,["initializing","ready"]);assert.equal(state.device.userId,a.uid);assert.equal(state.device.mode,"standby");
+});
+test("actual authenticated live writer: first publication, acknowledgement, offline emergency handover and recovered scoring",async()=>{
+  const t="bootstrap-tournament", base=`tournaments/${t}`, live=`${base}/live/current`, pub=`${base}/livePublic/current`;
+  await setDoc(doc(admin.db,base),{name:"Bootstrap Tournament",firstRound:"QF"});
+  await setDoc(doc(admin.db,"appConfig/activeTournament"),{tournamentId:t,updatedAt:serverTimestamp()});
+  await setDoc(doc(admin.db,`${base}/teams/A`),{teamName:"A",players:["A1","A2"]});
+  await setDoc(doc(admin.db,`${base}/teams/B`),{teamName:"B",players:["B1","B2"]});
+  const schedule=writeBatch(ref.db);
+  schedule.set(doc(ref.db,`${base}/tournamentMatches/QF1`),{round:"QF",label:"QF1",teamAId:"A",teamBId:"B",gameFormat:15,createdAt:serverTimestamp()});
+  schedule.set(doc(ref.db,`${base}/matchManagement/revision`),{revision:1});
+  await schedule.commit();
+  const assign=async(id,epoch,oldId)=>{
+    const previous=(await getDocFromServer(doc(admin.db,live))).data();
+    const authority={deviceId:id,epoch,tournamentId:t,assignedAt:serverTimestamp()};
+    const batch=writeBatch(admin.db);
+    if(oldId)batch.update(doc(admin.db,"devices",oldId),{mode:"standby",manualPullConfirmedEpoch:null,authorityReleasedAt:serverTimestamp(),authorityRevokedAt:serverTimestamp()});
+    batch.update(doc(admin.db,"devices",id),{mode:"primary",authorityEpoch:epoch,primaryAssignmentEpoch:epoch,authorityTournamentId:t,requiresManualPull:true,manualPullConfirmedEpoch:null,authorityClaimedAt:serverTimestamp()});
+    batch.set(doc(admin.db,live),{...previous,tournamentId:t,authority});
+    batch.set(doc(admin.db,pub),projectLive({...previous,tournamentId:t,authority}));
+    await batch.commit();
+  };
+  const confirm=(account,epoch)=>updateDoc(doc(account.db,"devices",account.deviceId),{requiresManualPull:false,manualPullConfirmedEpoch:epoch,lastPulledAuthorityEpoch:epoch,manualPullConfirmedAt:serverTimestamp(),authorityTournamentId:t});
+  await assign(ref.deviceId,1);
+  const engine=createScoringEngine();
+  engine.loadPrematchData({matchId:"QF1",tournamentMatchId:"QF1",matchLabel:"QF1",round:"QF",teamAId:"A",teamBId:"B",teamA:{name:"A",players:["A1","A2"]},teamB:{name:"B",players:["B1","B2"]}});
+  const publish=(game,id,epoch,baseline)=>writeMatchState(ref,game,id,t,epoch,{allowed:[baseline],recovered:false});
+  let game=engine.getState();
+  assert.equal((await publish(game,ref.deviceId,1,stateToken(null))).reason,"manual-pull-required");
+  await confirm(ref,1);
+  assert.equal((await publish(game,ref.deviceId,1,stateToken(null))).written,true);
+  let baseline=stateToken(game);
+  engine.startMatch();game=engine.getState();
+  assert.equal((await publish(game,ref.deviceId,1,baseline)).written,true);
+  baseline=stateToken(game);engine.addPoint("left");game=engine.getState();
+  assert.equal((await publish(game,ref.deviceId,1,baseline)).written,true);
+  const saved=(await getDocFromServer(doc(ref.db,live))).data().gameState;
+  assert.equal(saved.syncAuthorityEpoch,1);assert.equal(game.syncAuthorityEpoch,undefined);
+  assert.equal(stateToken(saved),stateToken(game));
+  const projected=(await getDocFromServer(doc(viewer.db,pub))).data().gameState;
+  assert.deepEqual(projected.score,game.score);assert.equal(projected.rallyHistory,undefined);assert.equal(projected.syncAuthorityEpoch,undefined);
+  assert.equal((await publish(game,ref.deviceId,1,baseline)).written,true);
+  const standby=await account("referee","standby");
+  await boot(standby);
+  const scope={projectId,userId:ref.uid,deviceId:ref.deviceId,tournamentId:t};
+  await disableNetwork(ref.db);
+  engine.addPoint("left");
+  const unsynced=engine.getState();
+  const record={schema:RECOVERY_SCHEMA,key:recoveryKey(scope),scope,epoch:1,game:unsynced,identity:matchIdentity(unsynced),baseline:stateToken(saved),pendingLive:true};
+  try {
+    // The Node SDK's direct transaction RPC can bypass disableNetwork(); use
+    // the server-read API to prove the client is offline and leave the rally
+    // in the local recovery record (browser transport failure is tested in UI).
+    await assert.rejects(getDocFromServer(doc(ref.db,live)),{code:"unavailable"});
+    assert.equal(stateToken((await getDocFromServer(doc(admin.db,live))).data().gameState),stateToken(saved));
+    await assign(standby.deviceId,2,ref.deviceId);
+  } finally { await enableNetwork(ref.db); }
+  const afterHandover=(await getDocFromServer(doc(ref.db,live))).data();
+  const formerDevice=(await getDocFromServer(doc(ref.db,"devices",ref.deviceId))).data();
+  assert.equal(stateToken(afterHandover.gameState),stateToken(saved));
+  assert.equal(formerDevice.mode,"standby");
+  assert.equal(inspectRecovery(record,{remote:afterHandover.gameState,authority:afterHandover.authority,device:formerDevice,scope,verified:true,pullConfirmed:false}),"authority-conflict");
+  assert.equal(record.game.rallyHistory.length,2);
+  assert.equal((await publish(unsynced,ref.deviceId,1,stateToken(saved))).reason,"device-not-primary");
+  const restored=createScoringEngine();restored.setFullState(saved);restored.addPoint("left");game=restored.getState();
+  const standbyPublish=epoch=>writeMatchState(standby,game,standby.deviceId,t,epoch,{allowed:[stateToken(saved)],recovered:true});
+  assert.equal((await standbyPublish(2)).reason,"manual-pull-required");
+  await confirm(standby,2);
+  assert.equal((await standbyPublish(1)).reason,"obsolete-authority-epoch");
+  assert.equal((await standbyPublish(2)).written,true);
+  const next=(await getDocFromServer(doc(standby.db,live))).data().gameState;
+  assert.equal(next.syncAuthorityEpoch,2);assert.equal(next.rallyHistory.length,2);assert.equal(next.gameInitialStates.length,1);
+  assert.equal(stateToken(next),stateToken(game));
 });

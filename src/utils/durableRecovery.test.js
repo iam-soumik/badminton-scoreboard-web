@@ -54,6 +54,17 @@ test("7A server identical to local is already acknowledged", async () => {
   const { record } = await fixture();
   assert.equal(inspectRecovery(record, { ...verified, remote: record.game }), "equal");
 });
+test("wire authority epoch does not change recovery lineage or enter restored scoring state", async () => {
+  const { record, remote } = await fixture();
+  const stamped = { ...remote, syncAuthorityEpoch: 2 };
+  assert.equal(stateToken(stamped), stateToken(remote));
+  assert.equal(inspectRecovery(record, { ...verified, remote: stamped }), "resume");
+  assert.equal(inspectRecovery(record, { ...verified, remote: { ...record.game, syncAuthorityEpoch: 2 } }), "equal");
+  assert.equal(inspectRecovery(record, { ...verified, remote: stamped, authority: { ...authority, epoch: 3 } }), "authority-conflict");
+  const restored = createScoringEngine();
+  restored.setFullState(stamped);
+  assert.deepEqual(restored.getState(), remote);
+});
 for (const [name, alter, expected] of [
   ["offline/cached server", x => ({ ...x, verified: false }), "waiting"],
   ["former Primary", x => ({ ...x, device: { ...x.device, mode: "standby" } }), "authority-conflict"],

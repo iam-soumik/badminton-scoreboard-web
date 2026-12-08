@@ -2,7 +2,7 @@ import PrematchPanel from "./PrematchPanel";
 
 export default function CenterPanel({
   game,
-  canScore,
+  canControl = false,
   undo,
   announceScore,
   canAnnounce = false,
@@ -155,7 +155,7 @@ export default function CenterPanel({
             {game.matchStatus === "live" && game.started && (
             <button
                 className="utility-btn"
-                disabled={!canScore}
+                disabled={!canControl}
                 onClick={pause}
             >
                 ⏸ Pause
@@ -165,7 +165,7 @@ export default function CenterPanel({
             {game.matchStatus === "paused" && (
             <button
                 className="utility-btn"
-                disabled={!canScore}
+                disabled={!canControl}
                 onClick={resume}
             >
                 ▶ Resume

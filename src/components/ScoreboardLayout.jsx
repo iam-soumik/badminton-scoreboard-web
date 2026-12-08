@@ -87,7 +87,7 @@ export default function ScoreboardLayout({
 
         <CenterPanel
           game={game}
-          canScore={scoringEnabled}
+          canControl={canControl}
           canUndo={undoEnabled}
           undo={undo}
           announceScore={announceScore}

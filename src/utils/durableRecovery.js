@@ -20,7 +20,14 @@ export function canonical(value) {
 const frozenTokens = new WeakMap();
 export function stateToken(game) {
   if (game && Object.isFrozen(game) && frozenTokens.has(game)) return frozenTokens.get(game);
-  const token = sha256(canonical(game ?? null));
+  // The wire-only authority stamp is validated independently against the
+  // device/authority epoch; it is not part of the scoring-state lineage.
+  let scoringState = game ?? null;
+  if (game && Object.hasOwn(game, "syncAuthorityEpoch")) {
+    const { syncAuthorityEpoch: _epoch, ...rest } = game;
+    scoringState = rest;
+  }
+  const token = sha256(canonical(scoringState));
   if (game && Object.isFrozen(game)) frozenTokens.set(game, token);
   return token;
 }

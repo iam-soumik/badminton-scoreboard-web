@@ -124,6 +124,7 @@ export function createScoringEngine() {
 
   function setFullState(newState) {
     state = JSON.parse(JSON.stringify(newState));
+    delete state.syncAuthorityEpoch; // Firestore transport metadata, not scoring state.
     if (state.gameFormat !== 15 && state.gameFormat !== 21) state.gameFormat = 15;
     if (!Array.isArray(state.rallyHistory)) state.rallyHistory = [];
     if (!Array.isArray(state.gameInitialStates)) state.gameInitialStates = [];

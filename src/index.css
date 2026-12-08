@@ -829,7 +829,7 @@ button:hover {
 }
 
 .menu-device-info {
-  margin-top: 30px;
+  margin: 20px;
   display: flex;
   justify-content: center;
   gap: 10px;
