@@ -1,5 +1,7 @@
+import { writeProjectedLive } from "./publicProjections";
 import { doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { auth } from "../firebase/auth";
 import { tournamentLiveDoc } from "./tournament";
 import { canWritePermanentResult } from "./deviceAuthority";
 
@@ -17,6 +19,7 @@ export async function initializeTournamentAuthority({ deviceId, tournamentId }) 
     const liveSnap = await transaction.get(liveRef);
     if (!deviceSnap.exists()) throw new Error("This device is not registered");
     const device = { id: deviceId, ...deviceSnap.data() };
+    if (!auth.currentUser || device.userId !== auth.currentUser.uid || !device.permissions?.includes("referee")) throw new Error("Approved Referee account required.");
     if (device.mode !== "primary") throw new Error("Only the assigned Primary can initialize tournament authority");
 
     const currentAuthority = liveSnap.data()?.authority;
@@ -29,7 +32,7 @@ export async function initializeTournamentAuthority({ deviceId, tournamentId }) 
 
     const epoch = Math.max(authorityEpoch(currentAuthority), Number(device.authorityEpoch) || 0, 1);
     const authority = { deviceId, epoch, tournamentId, assignedAt: serverTimestamp() };
-    transaction.set(liveRef, { tournamentId, authority }, { merge: true });
+    writeProjectedLive(transaction, liveRef, tournamentLiveDoc(tournamentId, true), liveSnap.data(), { tournamentId, authority });
     transaction.update(deviceRef, {
       authorityEpoch: epoch,
       authorityTournamentId: tournamentId,
@@ -51,6 +54,7 @@ export async function confirmPrimaryPull({ deviceId, tournamentId, authorityEpoc
     const liveSnap = await transaction.get(liveRef);
     if (!deviceSnap.exists()) throw new Error("This device is not registered");
     const device = { id: deviceId, ...deviceSnap.data() };
+    if (!auth.currentUser || device.userId !== auth.currentUser.uid || !device.permissions?.includes("referee")) throw new Error("Approved Referee account required.");
     const authority = liveSnap.data()?.authority;
     const epoch = Number(expectedEpoch);
     if (device.mode !== "primary" || !authority || authority.deviceId !== deviceId || Number(authority.epoch) !== epoch || Number(device.authorityEpoch) !== epoch) {
@@ -74,9 +78,10 @@ export async function validatePermanentResultAuthority({ deviceId, tournamentId,
   if (!deviceSnap.exists()) throw new Error("This device is not registered");
   const device = { id: deviceId, ...deviceSnap.data() };
   const authority = liveSnap.data()?.authority;
+  if (!auth.currentUser || device.userId !== auth.currentUser.uid || !device.permissions?.includes("referee")) throw new Error("Approved Referee account required.");
   const permission = canWritePermanentResult({ device, authority, tournamentId });
   if (!permission.allowed) throw new Error(`Permanent result write rejected: ${permission.reason}`);
-  return { device, authority, deviceRef, liveRef };
+  return { device, authority, deviceRef, liveRef, liveGame: liveSnap.data()?.gameState };
 }
 
 export async function readDeviceAndAuthority({ deviceId, tournamentId }) {

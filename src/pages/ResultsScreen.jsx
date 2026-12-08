@@ -5,7 +5,7 @@ import { getMatchDisplayLabel, getTournamentMatchRound, resultMatchesTournamentM
 import { listTournaments, tournamentCollection, useActiveTournament } from "../utils/tournament";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 
-export default function ResultsScreen() {
+export default function ResultsScreen({ publicView = false }) {
 
   const [loadedResults, setLoadedResults] = useState(null);
   const activeTournament = useActiveTournament();
@@ -28,9 +28,9 @@ export default function ResultsScreen() {
         if (!selectedTournamentId) return;
 
         const [resultSnap, matchSnap, teamSnap] = await Promise.all([
-            getDocs(tournamentCollection(selectedTournamentId, "matchResults")),
+            getDocs(tournamentCollection(selectedTournamentId, publicView ? "resultSummaries" : "matchResults")),
             getDocs(tournamentCollection(selectedTournamentId, "tournamentMatches")),
-            getDocs(tournamentCollection(selectedTournamentId, "teams")),
+            publicView ? Promise.resolve({ docs: [] }) : getDocs(tournamentCollection(selectedTournamentId, "teams")),
         ]);
         const matchList = matchSnap.docs.map(d => ({ id: d.id, ...d.data() }));
         const teamMap = {};
@@ -68,7 +68,7 @@ export default function ResultsScreen() {
     loadResults().catch(error => { if (!cancelled) console.error("Unable to load results:", error); });
     return () => { cancelled = true; };
 
-  }, [selectedTournamentId]);
+  }, [selectedTournamentId, publicView]);
 
     const conflictingFinals = results.filter(r => getTournamentMatchRound(r.match || r) === "F");
     const groupedResults = {};

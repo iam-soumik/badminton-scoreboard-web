@@ -1,24 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { db } from "../../firebase/firebase";
+import { auth } from "../../firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
-import { getDeviceId } from "../../utils/device";
+import { buildSystemName, getDeviceInfo } from "../../utils/device";
+import { registerApprovedDevice, startDeviceBootstrap } from "../../utils/deviceRegistration";
 
-export function useDeviceStatus(userId) {
-  const [device, setDevice] = useState(null);
-
+export function useDeviceStatus({ uid, roles, deviceId, attempt, tabGranted }) {
+  const [state, setState] = useState({ status: "initializing", device: null });
+  const lock = useRef(null);
+  useEffect(() => { lock.current = tabGranted; }, [tabGranted]);
   useEffect(() => {
-    if (!userId) return undefined;
-    const deviceId = getDeviceId();
-    const ref = doc(db, "devices", deviceId);
-
-    const unsub = onSnapshot(ref, { includeMetadataChanges: true }, snap => {
-      if (snap.exists()) {
-        setDevice({ uid: userId, data: { ...snap.data(), _serverVerified: !snap.metadata.fromCache && !snap.metadata.hasPendingWrites } });
-      } else setDevice(null);
-    }, () => setDevice(current => current?.uid === userId ? { ...current, data: { ...current.data, _serverVerified: false } } : null));
-
-    return () => unsub();
-  }, [userId]);
-
-  return userId && device?.uid === userId ? device.data : null;
+    if (!uid || !deviceId || !roles.length) return;
+    const stillAuthenticated = () => auth.currentUser?.uid === uid;
+    return startDeviceBootstrap({ uid, deviceId, onState: setState,
+      register: async (active, onRegistering) => registerApprovedDevice({ db, uid, roles, deviceId,
+        systemName: buildSystemName(await getDeviceInfo()), isCurrent: () => active() && stillAuthenticated(), onRegistering, refreshExisting: () => lock.current === true }),
+      subscribe: (next, error) => onSnapshot(doc(db, "devices", deviceId), { includeMetadataChanges: true },
+        snap => { if (stillAuthenticated()) next(snap); }, error),
+      onError: (code, status) => { if (import.meta.env.DEV) console.error("Device initialization:", status, code); },
+    });
+  }, [uid, roles, deviceId, attempt]);
+  return state;
 }

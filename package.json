@@ -8,7 +8,8 @@
     "build": "vite build",
     "test": "node --test",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:rules": "firebase emulators:exec --config firebase.test.json --only auth,firestore --project demo-badminton-security-tests \"node --test --test-concurrency=1 security-tests/device.bootstrap.spec.mjs security-tests/firestore.rules.spec.mjs\""
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.11.2",

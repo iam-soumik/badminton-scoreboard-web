@@ -7,22 +7,22 @@ import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 import { useMatchAudio } from "../utils/useMatchAudio";
 import AudioPlaybackStatus from "../components/AudioPlaybackStatus";
 
-export default function ProjectorView({ device }) {
+export default function ProjectorView({ device, tabGranted }) {
   const activeTournament = useActiveTournament();
-  return <TournamentProjector key={activeTournament?.id || "none"} activeTournament={activeTournament} device={device} />;
+  return <TournamentProjector key={activeTournament?.id || "none"} activeTournament={activeTournament} device={device} tabGranted={tabGranted} />;
 }
 
-function TournamentProjector({ activeTournament, device }) {
+function TournamentProjector({ activeTournament, device, tabGranted }) {
 
   const [game, setGame] = useState(null);
   const [syncStatus, setSyncStatus] = useState("connecting");
   const lastRevisionRef = useRef(null);
-  const audio = useMatchAudio({ tournamentId: activeTournament?.id, device });
+  const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, blocked: tabGranted !== true || (device?.mode !== "projector" && !device?.permissions?.includes("referee")), publicView: true });
   const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
 
   useEffect(() => {
     if (!activeTournament?.id) return undefined;
-    const matchRef = tournamentLiveDoc(activeTournament.id);
+    const matchRef = tournamentLiveDoc(activeTournament.id, true);
 
     const unsubscribe = onSnapshot(
       matchRef,
@@ -30,6 +30,8 @@ function TournamentProjector({ activeTournament, device }) {
       (snap) => {
         receiveAudio(snap, activeTournament.id);
         if (!snap.exists()) {
+          setGame(null);
+          lastRevisionRef.current = null;
           setSyncStatus("waiting");
           return;
         }

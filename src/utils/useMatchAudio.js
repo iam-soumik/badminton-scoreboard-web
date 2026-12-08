@@ -11,7 +11,7 @@ export function isServerVerified(snap) {
 
 // The existing scoreboard/projector listener feeds this hook. No listener,
 // timer polling or Firestore write is introduced for audio playback.
-export function useMatchAudio({ tournamentId, device, blocked = false, expectedScope }) {
+export function useMatchAudio({ tournamentId, device, blocked = false, expectedScope, publicView = false }) {
   const [snapshot, setSnapshot] = useState(null);
   const [initialized, setInitialized] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -78,7 +78,7 @@ export function useMatchAudio({ tournamentId, device, blocked = false, expectedS
     let timer;
     try {
       const snap = await Promise.race([
-        getDocFromServer(tournamentLiveDoc(tournamentId)),
+        getDocFromServer(tournamentLiveDoc(tournamentId, publicView)),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Audio verification timed out")), 5000); }),
       ]);
       const input = latest.current;

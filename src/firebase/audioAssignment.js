@@ -9,7 +9,7 @@ export async function assignMatchAudio({ tournamentId, actorId, targetId, expect
   if (!uid || !tournamentId || !actorId) throw new Error("Admin sign-in required.");
   return runTransaction(db, tx => writeAudioAssignment({
     tx, actorRef: doc(db, "devices", actorId), activeRef: doc(db, ...ACTIVE_TOURNAMENT_DOC),
-    liveRef: tournamentLiveDoc(tournamentId), targetRef: targetId ? doc(db, "devices", targetId) : null,
-    actorId, targetId, uid, tournamentId, expectedScope, timestamp: serverTimestamp(),
+    liveRef: tournamentLiveDoc(tournamentId), publicRef: tournamentLiveDoc(tournamentId, true), targetRef: targetId ? doc(db, "devices", targetId) : null,
+    actorId, targetId, uid, tournamentId, expectedScope, timestamp: serverTimestamp(), requireTrustedRoles: true,
   }));
 }

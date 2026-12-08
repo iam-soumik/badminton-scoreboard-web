@@ -22,6 +22,10 @@ export async function mutateTournamentMatch({ transaction, refs, readMatches, re
     if (result.exists() || isMatchCompleted(existing, results)) throw new Error("Cannot change a match with a recorded result or automatic advancement.");
     if (selectedId === matchId) throw new Error("Cannot change a match currently loaded on the scoreboard.");
   }
+  const isFinal = operation === "create" ? normalizeRound(input.round) === "F" : getTournamentMatchRound(existing) === "F";
+  const slot = isFinal && refs.finalSlot ? await transaction.get(refs.finalSlot) : null;
+  if (slot?.exists() && slot.data().matchId !== matchId) throw new Error("A Final is already reserved for this tournament.");
+  if (operation === "create" && slot?.exists()) throw new Error("A Final is already reserved for this tournament.");
   let expected = null;
   if (operation === "delete") {
     transaction.delete(refs.match);
@@ -50,6 +54,10 @@ export async function mutateTournamentMatch({ transaction, refs, readMatches, re
     expected = data;
     if (existing) transaction.update(refs.match, data);
     else transaction.set(refs.match, { ...data, createdAt: timestamp });
+  }
+  if (isFinal && refs.finalSlot) {
+    if (operation === "create") transaction.set(refs.finalSlot, { matchId });
+    if (operation === "delete") transaction.delete(refs.finalSlot);
   }
   transaction.set(refs.guard, { revision: (Number(guard.data()?.revision) || 0) + 1 });
   return { id: matchId, expected };

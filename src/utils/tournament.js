@@ -11,6 +11,7 @@ import {
   setDoc,
 } from "firebase/firestore";
 import { getTournamentSwitchBlockReason } from "./tournamentSwitchValidation";
+import { writeProjectedLive } from "./publicProjections";
 import { revokeAudio } from "./audioManagement";
 import { watchActiveTournament } from "./activeTournamentSubscription";
 
@@ -28,8 +29,8 @@ export function tournamentSubDoc(tournamentId, name, id) {
   return doc(db, "tournaments", tournamentId, name, id);
 }
 
-export function tournamentLiveDoc(tournamentId) {
-  return tournamentSubDoc(tournamentId, "live", "current");
+export function tournamentLiveDoc(tournamentId, publicView = false) {
+  return tournamentSubDoc(tournamentId, publicView ? "livePublic" : "live", "current");
 }
 
 export async function getActiveTournament() {
@@ -92,10 +93,17 @@ export async function setActiveTournament(tournamentId, { canSwitch = true } = {
       activeData: activeSnap.data(),
     });
     if (reason) throw new Error(reason);
+    const currentGame = liveSnap?.data()?.gameState;
+    if (currentGame?.matchStatus === "finished") {
+      const matchId = currentGame.prematch?.tournamentMatchId || currentGame.prematch?.matchId;
+      if (!matchId || !(await transaction.get(tournamentSubDoc(currentId, "matchResults", matchId))).exists()) {
+        throw new Error("Tournament switching is blocked until the completed result is acknowledged in canonical permanent storage.");
+      }
+    }
     if (liveSnap?.data()?.audioAssignment?.deviceId) {
-      transaction.set(tournamentLiveDoc(currentId), {
+      writeProjectedLive(transaction, tournamentLiveDoc(currentId), tournamentLiveDoc(currentId, true), liveSnap.data(), {
         audioAssignment: { ...revokeAudio(liveSnap.data().audioAssignment, currentId, liveSnap.data().gameState), updatedAt: serverTimestamp() },
-      }, { merge: true });
+      });
     }
     transaction.set(activeRef, { tournamentId, updatedAt: serverTimestamp() }, { merge: true });
   });

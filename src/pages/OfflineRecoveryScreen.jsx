@@ -1,0 +1,52 @@
+import { useEffect, useState } from "react";
+import { listRecoveryRecords, getRecoveryJournal, unresolved } from "../utils/durableRecovery";
+import MatchHistoryView from "../components/MatchHistoryView";
+
+export default function OfflineRecoveryScreen({ scope, canDiscard = false, online = false }) {
+  const [records, setRecords] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState("");
+  const { projectId, userId, deviceId } = scope;
+  useEffect(() => {
+    let closed = false;
+    listRecoveryRecords({ projectId, userId, deviceId }, { includePreviousDevices: true }).then(items => {
+      if (!closed) setRecords(items);
+    }).catch(e => { if (!closed) setError(e.message); });
+    return () => { closed = true; };
+  }, [projectId, userId, deviceId]);
+  return <div className="app-root">
+    <h2>Local recovery — read only</h2>
+    <p>Local records are not confirmed cloud scores. Open the active scoreboard while connected to validate recovery before scoring.</p>
+    {error && <p role="alert">{error}</p>}
+    {navigator.storage?.persist && <button onClick={async () => {
+      try { setError(await navigator.storage.persist() ? "Persistent browser storage granted." : "Persistent storage not granted; browser eviction remains possible."); }
+      catch (e) { setError(e.message); }
+    }}>Request persistent local storage</button>}
+    {records.map(record => <button key={record.key} onClick={() => setSelected(record)}>
+      Inspect local match: {record.game?.prematch?.matchLabel || record.scope.tournamentId} — revision {record.game?.revision}
+    </button>)}
+    {selected && <><p>Tournament: {selected.scope.tournamentId} · Authority epoch: {selected.epoch} · {unresolved(selected) ? "Unresolved" : "Acknowledged"}</p>
+      {selected.resultOperation && <p>Pending result: {selected.resultOperation.type} ({selected.resultOperation.id})</p>}
+      {selected.scope.deviceId !== deviceId && <p role="status">Previous browser identity: read-only recovery record. It cannot be automatically restored or discarded from this identity.</p>}
+      {online && canDiscard && selected.scope.deviceId === deviceId && <button onClick={async () => {
+        if (!window.confirm("Permanently discard this local copy, including any pending points or result operations?")) return;
+        try {
+          const journal = getRecoveryJournal(selected.scope, () => {});
+          await journal.load();
+          await journal.discard();
+          setRecords(items => items.filter(item => item.key !== selected.key));
+          setSelected(null);
+        } catch (e) { setError(e.message); }
+      }}>Discard local copy</button>}
+      <h3>{selected.game?.teamInfo?.teamA} {selected.game?.score?.teamA} – {selected.game?.score?.teamB} {selected.game?.teamInfo?.teamB}</h3>
+      <p>Game {selected.game?.gameNumber} · Status {selected.game?.matchStatus} · Games won {selected.game?.gamesWon?.teamA}–{selected.game?.gamesWon?.teamB}</p>
+      {["teamA", "teamB"].map(team => <div key={team}>
+        <strong>{selected.game?.teamInfo?.[team] || team}</strong>
+        <span> — {selected.game?.players?.[team]?.map(player => player.name + " (" + player.court + ")").join(" / ")}</span>
+      </div>)}
+      <p>Serving: {selected.game?.players?.[selected.game?.server?.team]?.[selected.game?.server?.playerIndex]?.name || "Unavailable"} · Left side: {selected.game?.teamInfo?.[selected.game?.courtSides?.left] || "Unavailable"}</p>
+      <p>Undo entries: {selected.game?.history?.length || 0}. Recorded timing: {selected.game?.matchTiming?.startTime ? new Date(selected.game.matchTiming.startTime).toLocaleString() : "Not started"}</p>
+      <p>Timer uses stored start/end timestamps; time spent closed is included unless the scoring engine had already ended the match.</p>
+      {selected.game && <MatchHistoryView game={selected.game} />}</>}
+  </div>;
+}

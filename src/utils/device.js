@@ -1,13 +1,41 @@
-export function getDeviceId() {
-  let deviceId = localStorage.getItem("deviceId");
+const LEGACY_PRODUCTION_PROJECT = "badminton-tournament-nasibpur";
+let boundDeviceId = null;
 
+export function getDeviceId() {
+  if (boundDeviceId) return boundDeviceId;
+  // Existing callers outside authenticated initialization retain legacy behavior.
+  let deviceId = localStorage.getItem("deviceId");
   if (!deviceId) {
     deviceId = crypto.randomUUID();
     localStorage.setItem("deviceId", deviceId);
   }
-
   return deviceId;
 }
+
+// projectId is deliberately part of the persistence key. The production
+// migration retains the old UID-specific identity and never clears journals.
+// A demo project must not inherit an ambiguous unscoped production identity.
+export function bindDeviceToUser(uid, storage = localStorage, newId = () => crypto.randomUUID(), projectId = LEGACY_PRODUCTION_PROJECT) {
+  const key = "deviceId:scope:" + JSON.stringify([projectId, uid]);
+  let scoped = storage.getItem(key);
+  if (!scoped) {
+    const legacyKey = "deviceId:uid:" + uid;
+    const priorOwner = storage.getItem("deviceIdOwner");
+    const legacy = projectId === LEGACY_PRODUCTION_PROJECT && (storage.getItem(legacyKey) || (!priorOwner || priorOwner === uid ? storage.getItem("deviceId") : null));
+    scoped = legacy || newId();
+    storage.setItem(key, scoped);
+    if (projectId === LEGACY_PRODUCTION_PROJECT) {
+      storage.setItem(legacyKey, scoped);
+      storage.setItem("deviceIdOwner", uid);
+    }
+  }
+  // Module-local binding prevents another tab's login from changing this
+  // tab's owner identity. Never write the global legacy ID in emulator mode.
+  boundDeviceId = scoped;
+  return scoped;
+}
+
+export function clearDeviceBinding() { boundDeviceId = null; }
 
 export const getDeviceInfo = async () => {
   const ua = navigator.userAgent;

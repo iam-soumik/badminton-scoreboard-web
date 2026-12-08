@@ -1,0 +1,73 @@
+import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { resolveRoles } from "./rolePolicy.js";
+
+export function bootstrapError(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+export function describeBootstrapError(error) {
+  const code = error?.code || "unknown";
+  if (code === "device-ownership-mismatch") return { status: "ownership-mismatch", message: "This browser device belongs to another account. Sign out and use the original account or contact the Admin." };
+  if (code === "permission-denied" || code === "unauthenticated") return { status: "permission-denied", message: "Device registration is not authorized. Verify account approval, device ownership and deployed security rules." };
+  if (["unavailable", "deadline-exceeded", "aborted", "network-request-failed"].includes(code)) return { status: "connection-failed", message: "A server connection could not be confirmed. Check your connection and retry." };
+  return { status: "failed", message: "Device registration failed. Retry or contact the Admin." };
+}
+
+// The transaction is server-confirmed, and a concurrent create is re-read
+// before any update. Never replace mode, ownership or authority on refresh.
+export async function registerApprovedDevice({ db, uid, roles, deviceId, systemName, isCurrent = () => true, onRegistering = () => {}, refreshExisting = () => true }) {
+  if (!uid || !deviceId || !resolveRoles({ roles }).length) throw bootstrapError("permission-denied", "Approved account required");
+  const checkCurrent = () => { if (!isCurrent()) throw bootstrapError("aborted", "Registration cancelled"); };
+  checkCurrent();
+  const ref = doc(db, "devices", deviceId);
+  await runTransaction(db, async tx => {
+    checkCurrent();
+    const snapshot = await tx.get(ref);
+    checkCurrent();
+    if (snapshot.exists()) {
+      const existing = snapshot.data();
+      if (existing.userId !== uid || existing.deviceId !== deviceId) throw bootstrapError("device-ownership-mismatch", "Device is owned by another identity");
+      // Secondary tabs must not make a former scoring tab look online. Role
+      // metadata still needs to follow the server-approved account.
+      const sameRoles = Array.isArray(existing.permissions) && roles.length === existing.permissions.length && roles.every(role => existing.permissions.includes(role));
+      if (refreshExisting() || !sameRoles) tx.update(ref, { permissions: roles, lastHeartbeat: serverTimestamp() });
+      return;
+    }
+    onRegistering();
+    tx.set(ref, { deviceId, userId: uid, permissions: roles, mode: "standby", systemName, nickName: "", createdAt: serverTimestamp(), lastHeartbeat: serverTimestamp() });
+  }, { maxAttempts: 3 });
+}
+
+// Shared by React and integration tests. Only one explicit attempt per mount
+// or Retry, one listener after successful registration, and bounded waiting.
+export function startDeviceBootstrap({ register, subscribe, uid, deviceId, onState, timeoutMs = 20000, onError = () => {} }) {
+  let closed = false, ready = false, unsubscribe;
+  const active = () => !closed;
+  const stop = () => { closed = true; clearTimeout(timer); unsubscribe?.(); };
+  const fail = error => {
+    if (!active()) return;
+    const failure = describeBootstrapError(error);
+    stop(); onError(error?.code || "unknown", failure.status); onState({ ...failure, device: null });
+  };
+  const timer = setTimeout(() => fail(bootstrapError("deadline-exceeded", "Device initialization timed out")), timeoutMs);
+  onState({ status: "initializing", device: null });
+  // Strict Mode setup/cleanup replay cannot start the discarded request.
+  queueMicrotask(async () => {
+    if (!active()) return;
+    try {
+      await register(active, () => { if (active()) onState({ status: "registering", device: null }); });
+      if (!active()) return;
+      unsubscribe = subscribe(snapshot => {
+        if (!active()) return;
+        const verified = !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites;
+        if (!ready && !verified) return;
+        if (!snapshot.exists()) { if (verified) fail(bootstrapError("not-found", "Registered device is missing")); return; }
+        const data = snapshot.data();
+        if (data.userId !== uid || data.deviceId !== deviceId) { fail(bootstrapError("device-ownership-mismatch", "Device ownership mismatch")); return; }
+        ready = true; clearTimeout(timer);
+        onState({ status: "ready", device: { ...data, _serverVerified: verified } });
+      }, fail);
+      if (!active()) unsubscribe?.();
+    } catch (error) { fail(error); }
+  });
+  return stop;
+}

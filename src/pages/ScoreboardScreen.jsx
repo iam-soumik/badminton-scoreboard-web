@@ -1,10 +1,10 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { addPoint, confirmThirdSetSwap, loadFullState, pauseMatch, reset, resumeMatch, startMatch, startNewMatch, swapPlayers, undo } from '../redux/gameSlice';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useMatchAudio } from '../utils/useMatchAudio';
 import { audioScope } from '../utils/audioManagement';
 import AudioPlaybackStatus from '../components/AudioPlaybackStatus';
-import { store } from '../redux/store';
+import { store, subscribeGameMutations } from '../redux/store';
 import { getDeviceId } from "../utils/device";
 import { pushMatchState } from "../firebase/matchSync";
 
@@ -12,7 +12,7 @@ import CenterPanel from '../components/CenterPanel';
 import LeftTeamPanel from '../components/LeftTeamPanel';
 import RightTeamPanel from '../components/RightTeamPanel';
 import SetPopup from '../components/SetPopup';
-import { manualTwoWaySync, pullLatestMatchState, confirmLatestMatchState } from '../utils/syncMatchManually'
+import { pullLatestMatchState, confirmLatestMatchState } from '../utils/syncMatchManually'
 import { doc, updateDoc, serverTimestamp, getDoc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase/firebase";
 
@@ -28,6 +28,7 @@ import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 import { initializeTournamentAuthority } from "../utils/primaryAuthority";
 import { savePermanentMatchResult, deletePermanentMatchResult } from "../firebase/resultPersistence";
 import { isCurrentPrimary, isPrimaryPullConfirmed } from "../utils/deviceAuthority";
+import { sameResultPayload, resultExpectation } from "../utils/historyResultTransaction";
 import { isExistingResultAcknowledged } from "../utils/resultAcknowledgement";
 import { getPrimaryPullStage } from "../utils/pullStage";
 import { subscribeToLiveMatch } from "../utils/liveMatchListener";
@@ -36,7 +37,8 @@ import { useTournamentData } from "../utils/useTournamentData";
 import { ALL_TOURNAMENT_DATA, compactResult } from "../utils/tournamentDataCache";
 import { hasConflictingRallyRevision } from "../utils/rallyHistory";
 
-export default function ScoreboardScreen({ device }) {
+import { getRecoveryJournal, recoveryKey, inspectRecovery, unresolved, stateToken, resultIntent } from "../utils/durableRecovery";
+export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) {
 
   const dispatch = useDispatch();
   const game = useSelector(state => state.game);
@@ -69,7 +71,54 @@ export default function ScoreboardScreen({ device }) {
   const syncStatusRef = useRef(syncStatus);
   useEffect(() => { syncStatusRef.current = syncStatus; }, [syncStatus]);
 
+  const deviceRef = useRef(device);
+  useEffect(() => { deviceRef.current = device; }, [device]);
   const deviceId = getDeviceId();
+  const tournamentId = activeTournament?.id;
+  const recoveryKeyValue = tournamentId && recoveryScope ? recoveryKey({ ...recoveryScope, tournamentId }) : null;
+  const journalRef = useRef(null);
+  const recoveryStageRef = useRef("loading");
+  const recoveredWriteRef = useRef(false);
+  const recoveredResultRef = useRef(false);
+  const retryRecoveredDeleteRef = useRef(false);
+  const remoteRecoveryRef = useRef(null);
+  const [recoveryView, setRecoveryView] = useState({ key: null, stage: "loading" });
+  const [localSaveStatus, setLocalSaveStatus] = useState("loading");
+  const [inspectLocal, setInspectLocal] = useState(false);
+  const [localRecord, setLocalRecord] = useState(null);
+  const [recoveryServerInfo, setRecoveryServerInfo] = useState(null);
+  const blockedRecovery = ["waiting", "resume", "equal", "conflict", "authority-conflict", "storage-error"].includes(recoveryView.stage);
+  const recoveryLoaded = recoveryView.key === recoveryKeyValue && recoveryView.stage !== "loading";
+  const recoveryReady = recoveryView.key === recoveryKeyValue && recoveryView.stage === "ready" && tabGranted === true;
+  const recoveryStage = useCallback(stage => {
+    recoveryStageRef.current = stage;
+    setRecoveryView({ key: recoveryKeyValue, stage });
+  }, [recoveryKeyValue]);
+  useEffect(() => {
+    if (!recoveryKeyValue || tabGranted !== true) return;
+    let closed = false;
+    recoveryStageRef.current = "loading";
+    const [projectId, userId, deviceId, tournamentId] = JSON.parse(recoveryKeyValue);
+    const journal = getRecoveryJournal({ projectId, userId, deviceId, tournamentId }, () => {});
+    journalRef.current = journal;
+    journal.setStatusListener(status => {
+      if (!closed) { setLocalSaveStatus(status); setLocalRecord(journal.get()); }
+    });
+    journal.load().then(record => {
+      if (closed) return;
+      setLocalRecord(record);
+      const stage = unresolved(record) ? "waiting" : "clean";
+      recoveryStageRef.current = stage;
+      setRecoveryView({ key: recoveryKeyValue, stage });
+    }).catch(() => {
+      if (!closed) {
+        recoveryStageRef.current = "storage-error";
+        setRecoveryView({ key: recoveryKeyValue, stage: "storage-error" });
+      }
+    });
+    return () => { closed = true; journal.setStatusListener(() => {}); journalRef.current = null; };
+  }, [recoveryKeyValue, tabGranted]);
+
   const authorityMatchesDevice = isCurrentPrimary({
     device: { ...device, id: deviceId },
     deviceId,
@@ -77,9 +126,9 @@ export default function ScoreboardScreen({ device }) {
     tournamentId: activeTournament?.id,
   });
   const primaryAssignmentPending = authorityMatchesDevice && !isPrimaryPullConfirmed(device, activeTournament?.id);
-  const primaryReady = authorityMatchesDevice && (!primaryAssignmentPending &&
+  const primaryReady = recoveryReady && authorityMatchesDevice && (!primaryAssignmentPending &&
     (device.primaryAssignmentEpoch == null || pullStatus === "confirmed"));
-  const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, blocked: device?.mode === "primary" && !primaryReady,
+  const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, blocked: tabGranted !== true || (device?.mode === "primary" && !primaryReady) || blockedRecovery,
     expectedScope: device?.mode === "primary" ? audioScope(game) : undefined });
   const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
   // Keep one lightweight bracket lease across the entire Primary scoring session.
@@ -87,28 +136,39 @@ export default function ScoreboardScreen({ device }) {
   const primaryPullStage = getPrimaryPullStage({ primaryAssignmentPending, pullDetails });
   const authorityConflict = device?.mode === "primary" && Boolean(activeTournament?.id) && !authorityMatchesDevice;
   const canStartNewMatch = Boolean(
+    primaryReady &&
     device?.mode === "primary" &&
     authorityMatchesDevice &&
     isPrimaryPullConfirmed(device, activeTournament?.id) &&
     !resultDeletePending &&
-    resultSyncStatus === "saved"
+    resultSyncStatus === "saved" && !unresolved(localRecord) && localSaveStatus === "saved"
   );
 
   useEffect(() => {
     let closed = false;
     const sync = createLatestStateSync({
       write: async ({ syncAuthorityEpoch, ...state }) => {
-        const acknowledgement = await pushMatchState(state, deviceId, activeTournament?.id, syncAuthorityEpoch);
+        const journal = journalRef.current;
+        if (!journal || journal.scope.tournamentId !== activeTournament?.id || journal.get()?.epoch !== syncAuthorityEpoch || recoveryStageRef.current !== "ready") throw new Error("Recovery validation required");
+        const generation = journal.generation();
+        const old = journal.get();
+        const guard = { allowed: [old?.baseline, old?.inFlight], recovered: recoveredWriteRef.current };
+        journal.markSending(state);
+        await journal.flush();
+        const acknowledgement = await pushMatchState(state, deviceId, activeTournament?.id, syncAuthorityEpoch, guard);
         if (!acknowledgement.written) {
+          if (["recovery-lineage-conflict", "invalid-server-recovery-revision", "inactive-recovery-tournament"].includes(acknowledgement.reason) && journalRef.current === journal && journal.generation() === generation) recoveryStage("conflict");
           throw new Error(`Match state was not accepted: ${acknowledgement.reason || "unknown reason"}`);
         }
+        journal.acknowledge(state, generation);
+        if (journalRef.current === journal && journal.generation() === generation) recoveredWriteRef.current = false;
         return acknowledgement;
       },
       onStatus: ({ state }) => { if (!closed) setSyncStatus(state); },
     });
     matchSyncRef.current = { tournamentId: activeTournament?.id, sync };
     return () => { closed = true; sync.cancelPending(); };
-  }, [activeTournament?.id, deviceId]);
+  }, [activeTournament?.id, deviceId, recoveryStage]);
 
   const canScore = device?.mode === "primary" && primaryReady && !resultDeletePending;
 
@@ -126,8 +186,11 @@ export default function ScoreboardScreen({ device }) {
     savedResultKeyRef.current = null;
     resultOperationRef.current += 1;
     pendingResultDeleteRef.current = null;
+    recoveredWriteRef.current = false;
+    recoveredResultRef.current = false;
+    retryRecoveredDeleteRef.current = false;
     // The existing tournament boundary resets control state alongside Redux.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+
     setResultDeletePending(false);
     resultWritePromiseRef.current = null;
     setResultSyncStatus("none");
@@ -142,7 +205,7 @@ export default function ScoreboardScreen({ device }) {
 
   useEffect(() => {
     if (device?.mode !== "primary" || !authorityMatchesDevice) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset local Pull UI after authority changes
+
       setPullStatus("confirmed");
       setPullError("");
       return;
@@ -163,16 +226,17 @@ export default function ScoreboardScreen({ device }) {
   }, [authorityMatchesDevice]);
 
   useEffect(() => {
-    if (device?.mode !== "primary" || !activeTournament?.id) return undefined;
+    if (tabGranted !== true || device?.mode !== "primary" || !activeTournament?.id) return undefined;
     let cancelled = false;
     initializeTournamentAuthority({ deviceId: getDeviceId(), tournamentId: activeTournament.id })
       .catch((error) => {
         if (!cancelled) console.error("Tournament authority initialization failed:", error);
       });
     return () => { cancelled = true; };
-  }, [device?.mode, activeTournament?.id]);
+  }, [device?.mode, activeTournament?.id, tabGranted]);
 
   async function handlePullLatestMatch() {
+    if (!tabGranted || unresolved(journalRef.current?.get())) { setPullError("Resolve the local recovery copy before pulling."); return; }
     setPullStatus("pulling");
     setPullError("");
     try {
@@ -194,7 +258,7 @@ export default function ScoreboardScreen({ device }) {
   }
 
   async function confirmPulledState() {
-    if (pullStatus !== "pulled") return;
+    if (!tabGranted || pullStatus !== "pulled") return;
     setPullStatus("confirming");
     try {
       await confirmLatestMatchState({
@@ -212,30 +276,44 @@ export default function ScoreboardScreen({ device }) {
 
   useEffect(() => { // When UNDO from popup, popup will close
     if (!game.lastSetResult) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- close the existing popup immediately on Undo
+
       setSetPopup(null);
     }
   }, [game.lastSetResult]);
 
   useEffect(()=>{
     if(game.thirdGameSwapPending){
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reflect the synchronized court-change state
+
       setSwapPopup(true);
     } else {
       setSwapPopup(false);
     }
   },[game.thirdGameSwapPending]);
 
-  function queueMatchState(state) {
+  useEffect(() => {
+    if (!canScore) return;
+    return subscribeGameMutations((state, before) => {
+      const journal = journalRef.current;
+      if (!journal || recoveryStageRef.current !== "ready") return;
+      const operation = state.matchFinished && !before.matchFinished
+        ? resultIntent("save", getResultDocumentId(state), journal.get().epoch, resultExpectation(buildMatchResultPayload(state, null)))
+        : journal.get()?.resultOperation;
+      journal.capture(state, operation);
+    });
+  }, [canScore]);
+
+  const queueMatchState = useCallback(state => {
     if (!primaryReady) return;
+    journalRef.current?.capture(state);
     void matchSyncRef.current.sync.enqueue({ ...state, syncAuthorityEpoch: Number(liveAuthority?.epoch) }).catch((error) => {
       console.error("Match synchronization failed:", error);
     });
-  }
+  }, [primaryReady, liveAuthority?.epoch]);
 
   function retryMatchSynchronization() {
     if (!primaryReady) return;
     const latestGame = store.getState().game;
+    journalRef.current?.capture(latestGame);
     void matchSyncRef.current.sync.enqueue({ ...latestGame, syncAuthorityEpoch: Number(liveAuthority?.epoch) }).catch((error) => {
       console.error("Match synchronization retry failed:", error);
     });
@@ -248,7 +326,7 @@ export default function ScoreboardScreen({ device }) {
       suppressAutoSyncRevisionRef.current = null;
       return;
     }
-    if (device?.mode !== "primary" || !primaryReady) return;
+    if (device?.mode !== "primary" || !primaryReady || !journalRef.current?.get()?.pendingLive) return;
     if (game.matchStatus === "idle") {
       // Publish a selected preparation once so Admin audio assignment can bind
       // to the actual intended match. Position/format edits remain local until start.
@@ -257,7 +335,7 @@ export default function ScoreboardScreen({ device }) {
       remotePreparationRef.current = scope;
     } else if (!["live", "paused"].includes(game.matchStatus) && !game.matchFinished) return;
     queueMatchState(game);
-  }, [game.revision, device?.mode, game.matchStatus]);
+  }, [game, hydrated, device?.mode, primaryReady, queueMatchState]);
 
   useEffect(() => {
     const previousStatus = previousSyncStatusRef.current;
@@ -275,7 +353,7 @@ export default function ScoreboardScreen({ device }) {
     let cancelled = false;
     if (!activeTournament?.id) {
       authorityRef.current = null;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- no live subscription exists without a tournament
+
       setHydrated(false);
       return undefined;
     }
@@ -287,6 +365,7 @@ export default function ScoreboardScreen({ device }) {
       ref: tournamentLiveDoc(activeTournament.id),
       onData: (snap) => {
         if (cancelled) return;
+        const currentDevice = deviceRef.current;
         receiveAudio(snap, activeTournament.id);
         setVerifiedLiveTournament(!snap.metadata.fromCache && !snap.metadata.hasPendingWrites ? activeTournament.id : null);
         const remoteGame = snap.data()?.gameState;
@@ -298,6 +377,69 @@ export default function ScoreboardScreen({ device }) {
         const nextAuthority = snap.data()?.authority || null;
         authorityRef.current = nextAuthority;
         setLiveAuthority(nextAuthority);
+        const journal = journalRef.current;
+        const verified = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites &&
+          Boolean(currentDevice?._serverVerified && activeTournament?._serverVerified);
+        remoteRecoveryRef.current = { remoteGame, nextAuthority, verified };
+        if (snap.metadata.fromCache && recoveryStageRef.current === "ready") recoveredWriteRef.current = true;
+        if (tabGranted === true && !recoveryLoaded) return;
+        if (tabGranted === true && journal && recoveryStageRef.current !== "ready" &&
+            recoveryStageRef.current !== "storage-error") {
+          const record = journal.get();
+          const verdict = inspectRecovery(record, {
+            remote: remoteGame, authority: nextAuthority, device: currentDevice, scope: journal.scope,
+            verified, pullConfirmed: isPrimaryPullConfirmed(currentDevice, activeTournament.id),
+          });
+          if (verdict !== "clean") {
+            if (verdict === "equal" && record.pendingLive) journal.acknowledge(remoteGame);
+            const stage = verdict === "equal" && !unresolved(journal.get()) ? "clean" : verdict;
+            recoveryStage(stage);
+            if (stage !== "clean") {
+              setRecoveryServerInfo(verified ? { revision: remoteGame?.revision, score: remoteGame?.score, match: remoteGame?.prematch?.matchLabel, epoch: nextAuthority?.epoch } : null);
+              setHydrated(true);
+              return;
+            }
+          }
+          if (verified && isCurrentPrimary({ device: { ...currentDevice, id: deviceId }, deviceId, authority: nextAuthority, tournamentId: activeTournament.id }) &&
+              isPrimaryPullConfirmed(currentDevice, activeTournament.id)) {
+            if (remoteGame) {
+              suppressAutoSyncRevisionRef.current = Number(remoteGame.revision);
+              dispatch(loadFullState(remoteGame));
+            } else dispatch(reset());
+            remotePreparationRef.current = audioScope(remoteGame);
+            journal.initialize(store.getState().game, nextAuthority.epoch, remoteGame ?? null, true);
+            recoveryStage("ready");
+            setHydrated(true);
+            return;
+          }
+        }
+        if (journal && recoveryStageRef.current === "ready" && verified) {
+          const record = journal.get();
+          const currentOwner = isCurrentPrimary({ device: { ...currentDevice, id: deviceId }, deviceId, authority: nextAuthority, tournamentId: activeTournament.id });
+          if (!currentOwner || !isPrimaryPullConfirmed(currentDevice, activeTournament.id) || Number(nextAuthority?.epoch) !== record?.epoch) {
+            recoveryStage(unresolved(record) ? "authority-conflict" : "clean");
+            matchSyncRef.current?.sync.cancelPending();
+            if (unresolved(record)) { setHydrated(true); return; }
+          } else if (unresolved(record)) {
+            const token = stateToken(remoteGame);
+            if (![record.baseline, record.inFlight, stateToken(record.game)].includes(token) && !(remoteGame && Number(remoteGame.revision) < Number(record.baselineRevision) && remoteGame.preparationSessionId === record.game.preparationSessionId)) {
+              recoveryStage("conflict");
+              setRecoveryServerInfo({ revision: remoteGame?.revision, score: remoteGame?.score, match: remoteGame?.prematch?.matchLabel, epoch: nextAuthority?.epoch });
+              matchSyncRef.current?.sync.cancelPending();
+              setHydrated(true);
+              return;
+            }
+            // A remote acknowledgement can arrive before the local transaction
+            // promise. Never hydrate an older snapshot over local pending points.
+            if (connectionChanged) setSyncStatus("connected");
+            setHydrated(true);
+            return;
+          }
+        }
+        if (journal && recoveryStageRef.current === "ready" && unresolved(journal.get()) && !verified) {
+          setSyncStatus("cached");
+          return;
+        }
         if (duplicateGame) {
           if (connectionChanged) setSyncStatus(snap.metadata.fromCache ? "cached" : "connected");
           return;
@@ -321,7 +463,7 @@ export default function ScoreboardScreen({ device }) {
           return;
         }
         const localIsPrimary = isCurrentPrimary({
-          device: { ...device, id: deviceId },
+          device: { ...currentDevice, id: deviceId },
           deviceId,
           authority: nextAuthority,
           tournamentId: activeTournament?.id,
@@ -339,9 +481,10 @@ export default function ScoreboardScreen({ device }) {
           return;
         }
         const shouldHydrate = !localIsPrimary || (!primaryAssignmentPending && (local.matchStatus === "idle" && (!localIdentity || Number(remoteGame.revision) >= Number(local.revision)) || !localIdentity && local.matchStatus !== "idle" || remoteIdentity === localIdentity && Number(remoteGame.revision) >= Number(local.revision)));
-        if (shouldHydrate && (remoteGame.matchStatus !== "finished" || (device?.mode && device.mode !== "primary"))) {
+        if (shouldHydrate && (remoteGame.matchStatus !== "finished" || (currentDevice?.mode && currentDevice.mode !== "primary"))) {
           suppressAutoSyncRevisionRef.current = Number(remoteGame.revision);
           dispatch(loadFullState(remoteGame));
+          if (verified && localIsPrimary && journal && recoveryStageRef.current === "ready" && !unresolved(journal.get()) && journal.get()?.baseline !== stateToken(remoteGame)) journal.initialize(store.getState().game, nextAuthority.epoch, remoteGame, true);
         }
         setSyncStatus(snap.metadata.fromCache ? "cached" : "connected");
         setHydrated(true);
@@ -357,7 +500,7 @@ export default function ScoreboardScreen({ device }) {
       },
     });
     return () => { cancelled = true; invalidateAudio(); unsubscribe(); };
-  }, [dispatch, activeTournament?.id, device?.mode, primaryAssignmentPending, authorityMatchesDevice, receiveAudio, invalidateAudio]);
+  }, [dispatch, activeTournament?.id, activeTournament?._serverVerified, device?.mode, device?._serverVerified, primaryAssignmentPending, authorityMatchesDevice, receiveAudio, invalidateAudio, recoveryLoaded, tabGranted, deviceId, recoveryStage]);
 
   /* ✅ 💓 HEARTBEAT (Only Active + Live Match) */
   useEffect(() => {
@@ -368,7 +511,7 @@ export default function ScoreboardScreen({ device }) {
 
     // ✅ Heartbeat allowed only when device participates in scoring
     const shouldHeartbeat =
-      (device?.mode === "primary" || device?.mode === "active") &&
+      (device?.mode === "primary" || device?.mode === "active") && tabGranted === true &&
       game.matchStatus === "live";
 
     if (!shouldHeartbeat) {
@@ -391,13 +534,13 @@ export default function ScoreboardScreen({ device }) {
       clearInterval(intervalId);
       console.log("🛑 Heartbeat stopped");
     };
-  }, [device?.mode, game.matchStatus]);
+  }, [device?.mode, game.matchStatus, tabGranted]);
 
   /* 🏆 SET POPUP + ANNOUNCE */
   useEffect(() => {
     if (!game.lastSetResult) return
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- preserve the existing game-result popup lifecycle
+
     setSetPopup(game.lastSetResult)
 
   }, [game.lastSetResult])
@@ -429,6 +572,8 @@ export default function ScoreboardScreen({ device }) {
     }
     const operation = ++resultOperationRef.current;
     const payload = buildMatchResultPayload(state, serverTimestamp());
+    const pending = journalRef.current?.get()?.resultOperation;
+    if (pending?.type === "save" && pending.expected?.fingerprint && pending.expected.fingerprint !== resultExpectation(payload).fingerprint) { setResultSyncStatus("failed"); return; }
     setResultSyncStatus("syncing");
     let matchRef = tournamentSubDoc(tournamentId, "matchResults", resultDocumentId);
     let existingResultSnap = null;
@@ -452,9 +597,9 @@ export default function ScoreboardScreen({ device }) {
 
     if (resultOperationRef.current !== operation) return;
 
-    if (isExistingResultAcknowledged({
+    if ((!journalRef.current?.get()?.resultOperation || sameResultPayload(existingResultSnap.data(), payload)) && isExistingResultAcknowledged({
       exists: existingResultSnap.exists(),
-      fromCache: existingResultSnap.metadata.fromCache,
+      fromCache: existingResultSnap.metadata.fromCache || existingResultSnap.metadata.hasPendingWrites,
       data: existingResultSnap.data(),
       resultDocumentId,
       documentId: matchRef.id,
@@ -464,6 +609,7 @@ export default function ScoreboardScreen({ device }) {
     })) {
       tournamentData.cache.expect(tournamentId, "results", matchRef.id, compactResult({ ...existingResultSnap.data(), id: matchRef.id }));
       savedResultKeyRef.current = resultKey;
+      if (primaryReady && journalRef.current?.get()?.resultOperation?.type === "save") { journalRef.current.setResult(null); recoveredResultRef.current = false; }
       setResultSyncStatus("saved");
       return;
     }
@@ -472,17 +618,37 @@ export default function ScoreboardScreen({ device }) {
       setResultSyncStatus("failed");
       return;
     }
-    if (!primaryReady) {
+    if (!primaryReady || recoveryStageRef.current !== "ready") {
       setResultSyncStatus("pending");
       return;
     }
 
     setResultSyncStatus("syncing");
+    const journal = journalRef.current;
+    if (!journal?.get() || journal.scope.tournamentId !== tournamentId) return;
+    const generation = journal.generation();
+    if (recoveredResultRef.current && journal?.get()?.resultOperation?.id !== matchRef.id) { setResultSyncStatus("failed"); return; }
+    const intent = resultIntent("save", matchRef.id, journal.get().epoch, resultExpectation(payload));
+    if (recoveredResultRef.current && journal.get()?.resultOperation?.operationId && journal.get().resultOperation.operationId !== intent.operationId) {
+      setResultSyncStatus("failed"); return;
+    }
+    journal.setResult(intent);
+    try { await journal?.flush(); } catch { setResultSyncStatus("failed"); return; }
+    if (journalRef.current !== journal || recoveryStageRef.current !== "ready") return;
+    try {
+      if (journal.get()?.pendingLive) {
+        await matchSyncRef.current.sync.enqueue({ ...state, syncAuthorityEpoch: journal.get().epoch });
+        await matchSyncRef.current.sync.flush();
+      }
+      if (journal.get()?.pendingLive || journalRef.current !== journal || recoveryStageRef.current !== "ready") throw new Error("Completed live state must be acknowledged before saving");
+    } catch (error) { console.error(error); setResultSyncStatus("failed"); return; }
     const writePromise = savePermanentMatchResult({
       resultRef: matchRef,
       payload,
       tournamentId,
       resultDocumentId,
+      guardExisting: true,
+      recoveryGuard: { allowed: [journal?.get()?.baseline, journal?.get()?.inFlight, stateToken(state), stateToken(journal?.get()?.game)], recovered: recoveredResultRef.current },
       deviceId: getDeviceId(),
       expectedEpoch: Number(liveAuthority?.epoch),
     });
@@ -491,6 +657,8 @@ export default function ScoreboardScreen({ device }) {
       await writePromise;
       if (resultOperationRef.current === operation) {
         tournamentData.cache.expect(tournamentId, "results", matchRef.id, compactResult({ ...payload, id: matchRef.id, resultDocumentId }));
+        journal?.setResult(null, generation);
+        recoveredResultRef.current = false;
         savedResultKeyRef.current = resultKey;
         setResultSyncStatus("saved");
       }
@@ -502,11 +670,24 @@ export default function ScoreboardScreen({ device }) {
 
   async function deleteMatchResult(resultRef) {
     if (!primaryReady || !resultRef || resultRef === true) return;
+    const journal = journalRef.current;
+    const generation = journal?.generation();
+    const intent = journal?.get()?.resultOperation;
+    if (intent?.type !== "delete") return;
     const operation = ++resultOperationRef.current;
     pendingResultDeleteRef.current = resultRef;
     setResultSyncStatus("syncing");
     try {
+      await journal.flush();
+      if (journalRef.current !== journal || recoveryStageRef.current !== "ready") return;
+      if (journal.get()?.pendingLive) {
+        await matchSyncRef.current.sync.enqueue({ ...journal.get().game, syncAuthorityEpoch: journal.get().epoch });
+        await matchSyncRef.current.sync.flush();
+      }
+      if (journal.get()?.pendingLive || journalRef.current !== journal || recoveryStageRef.current !== "ready") throw new Error("Undo must be acknowledged before deleting its permanent result");
       await deletePermanentMatchResult({
+        recoveryGuard: { allowed: [journal.get().baseline], recovered: recoveredResultRef.current },
+        expectedResult: intent.expected,
         resultRef,
         tournamentId: activeTournament?.id,
         deviceId: getDeviceId(),
@@ -514,6 +695,8 @@ export default function ScoreboardScreen({ device }) {
       });
       if (resultOperationRef.current === operation) {
         tournamentData.cache.expect(activeTournament?.id, "results", resultRef.id, null);
+        journal.setResult(null, generation);
+        recoveredResultRef.current = false;
         pendingResultDeleteRef.current = null;
         setResultDeletePending(false);
         setResultSyncStatus("deleted");
@@ -525,23 +708,35 @@ export default function ScoreboardScreen({ device }) {
   }
 
   useEffect(() => {
-    if (!game.matchFinished || store.getState().game !== game) return;
+    if (!hydrated || !game.matchFinished || store.getState().game !== game || (tabGranted && (!recoveryLoaded || (!recoveryReady && unresolved(journalRef.current?.get()))))) return;
     let resultKey;
     try {
       resultKey = getResultKey(activeTournament?.id, game);
     } catch (error) {
       console.error(error);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- report malformed completed-match identity
+
       setResultSyncStatus("failed");
       return;
     }
     if (savedResultKeyRef.current === resultKey || pendingResultDeleteRef.current) return;
     saveMatchResult(game);
-  }, [game.matchFinished, game.prematch?.tournamentMatchId, activeTournament?.id, primaryReady]);
+  // Result attempts are driven by completion/authority transitions, not render-time callback identity.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.matchFinished, game.prematch?.tournamentMatchId, activeTournament?.id, primaryReady, recoveryLoaded, recoveryReady, tabGranted, hydrated]);
 
   useEffect(() => {
     if (game.matchFinished && primaryReady && resultSyncStatus === "pending") saveMatchResult(game);
+  // A retry is triggered by a genuine pending-to-ready transition.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [primaryReady, resultSyncStatus, game.matchFinished]);
+
+  useEffect(() => {
+    if (!primaryReady || !retryRecoveredDeleteRef.current) return;
+    retryRecoveredDeleteRef.current = false;
+    void deleteMatchResult(pendingResultDeleteRef.current);
+  // A recovered deletion is attempted once, not on every failed status update.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [primaryReady]);
 
   function isServingPlayer(team, player) {
     if (game.matchFinished) return false;
@@ -578,6 +773,7 @@ export default function ScoreboardScreen({ device }) {
         if (!confirmAction('Undo last point?')) return
         const wasFinished = game.matchFinished;
         let resultRef = null;
+        let expectedDelete = wasFinished ? buildMatchResultPayload(game, null) : null;
         if (wasFinished) {
           // Lock re-scoring immediately, including while a result lookup or
           // save is in progress. The deletion must finish before re-completion.
@@ -589,25 +785,36 @@ export default function ScoreboardScreen({ device }) {
           resultRef = tournamentSubDoc(activeTournament.id, "matchResults", resultDocumentId);
           try {
             const canonicalSnap = await getDoc(resultRef);
+            if (canonicalSnap.exists() && !canonicalSnap.metadata.fromCache && !canonicalSnap.metadata.hasPendingWrites && !expectedDelete.rallyHistory.length &&
+                canonicalSnap.data()?.tournamentMatchId === getTournamentMatchIdentity(game) &&
+                sameResultPayload(canonicalSnap.data(), { setResults: expectedDelete.setResults, gamesWon: expectedDelete.gamesWon })) expectedDelete = canonicalSnap.data();
             if (!canonicalSnap.exists()) {
               const legacyId = getLegacyResultDocumentId(game);
               if (legacyId && legacyId !== resultDocumentId) {
                 const legacyRef = tournamentSubDoc(activeTournament.id, "matchResults", legacyId);
                 const legacySnap = await getDoc(legacyRef);
                 const legacyIdentity = legacySnap.data()?.tournamentMatchId || legacySnap.data()?.matchId;
-                if (legacySnap.exists() && legacyIdentity === getTournamentMatchIdentity(game)) resultRef = legacyRef;
+                if (legacySnap.exists() && legacyIdentity === getTournamentMatchIdentity(game)) {
+                  resultRef = legacyRef;
+                  if (!legacySnap.metadata.fromCache && !legacySnap.metadata.hasPendingWrites && !expectedDelete.rallyHistory.length && sameResultPayload(legacySnap.data(), { setResults: expectedDelete.setResults, gamesWon: expectedDelete.gamesWon })) expectedDelete = legacySnap.data();
+                }
               }
             }
           } catch (error) {
             console.error("Failed to resolve completed match result:", error);
           }
           const current = store.getState().game;
-          if (previousTournamentIdRef.current !== activeTournament?.id || !current.matchFinished || current.prematch?.tournamentMatchId !== game.prematch?.tournamentMatchId) {
+          if (previousTournamentIdRef.current !== activeTournament?.id || recoveryStageRef.current !== "ready" || Number(authorityRef.current?.epoch) !== Number(liveAuthority?.epoch) || !current.matchFinished || current.prematch?.tournamentMatchId !== game.prematch?.tournamentMatchId) {
             return;
           }
         }
 
+        if (wasFinished && resultRef) {
+          journalRef.current?.setResult(resultIntent("delete", resultRef.id, Number(liveAuthority?.epoch), resultExpectation(expectedDelete)));
+          try { await journalRef.current?.flush(); } catch { pendingResultDeleteRef.current = null; setResultDeletePending(false); setResultSyncStatus("failed"); return; }
+        }
         dispatch(undo())
+        if (wasFinished) journalRef.current?.capture(store.getState().game);
 
         // A completed match has already been written to matchResults. Remove
         // that authoritative completion record when the final rally is undone.
@@ -651,7 +858,7 @@ export default function ScoreboardScreen({ device }) {
   }
 
   async function handleStartNewMatch() {
-    if (pendingResultDeleteRef.current) return;
+    if (pendingResultDeleteRef.current || unresolved(journalRef.current?.get())) return;
     if (!authorityMatchesDevice || !isPrimaryPullConfirmed(device, activeTournament?.id)) {
       alert("Pull and confirm the latest match state before starting a new match.");
       return;
@@ -660,6 +867,8 @@ export default function ScoreboardScreen({ device }) {
       alert("The previous match result is not confirmed yet. Retry saving it before starting the next match.");
       return;
     }
+    try { await journalRef.current?.flush(); } catch { alert("Local recovery storage is not confirmed."); return; }
+    if (!primaryReady || unresolved(journalRef.current?.get())) return;
     const completedIdentity = game.prematch?.tournamentMatchId || game.prematch?.matchId || null;
     obsoleteRemoteIdentityRef.current = completedIdentity;
     // reset local scoring engine
@@ -676,6 +885,63 @@ export default function ScoreboardScreen({ device }) {
     }
   }, [game.matchStatus, game.prematch?.matchId]);
 
+  async function manualPull() {
+    const journal = journalRef.current;
+    if (!primaryReady || unresolved(journal?.get())) {
+      alert("Resolve pending local recovery before pulling.");
+      return;
+    }
+    try {
+      const result = await pullLatestMatchState({
+        deviceId, tournamentId: activeTournament.id, dispatch,
+        onHydrate: state => { suppressAutoSyncRevisionRef.current = Number(state.revision); },
+      });
+      if (journalRef.current !== journal) return;
+      journal.initialize(store.getState().game, result.authorityEpoch, result.game, true);
+      alert("Latest match state pulled from the server.");
+    } catch (error) { alert(error.message); }
+  }
+
+  async function resolveRecovery(discard = false) {
+    const journal = journalRef.current;
+    const record = journal?.get();
+    const remote = remoteRecoveryRef.current;
+    if (!journal || !remote?.verified || !tabGranted || !navigator.onLine) return;
+    if (discard) {
+      if (!confirmAction("Discard this local recovery copy? Unsynchronized points or result operations will be lost.")) return;
+      await journal.discard();
+      recoveryStage("clean");
+      // Reload the validated server state, not the discarded local copy.
+      window.location.reload();
+      return;
+    }
+    const verdict = inspectRecovery(record, {
+      remote: remote.remoteGame, authority: remote.nextAuthority, device, scope: journal.scope,
+      verified: remote.verified && device?._serverVerified && activeTournament?._serverVerified,
+      pullConfirmed: isPrimaryPullConfirmed(device, activeTournament.id),
+    });
+    if (!["resume", "equal"].includes(verdict)) return;
+    // A journaled deletion before Undo was committed must not delete a result
+    // while the local match is still completed.
+    if (record.resultOperation?.type === "delete" && record.game.matchFinished) {
+      journal.setResult(null);
+    }
+    suppressAutoSyncRevisionRef.current = Number(record.game.revision);
+    dispatch(loadFullState(record.game));
+    recoveredWriteRef.current = true;
+    recoveredResultRef.current = Boolean(record.resultOperation);
+    recoveryStage("ready");
+    if (record.resultOperation?.type === "delete" && !record.game.matchFinished) {
+      pendingResultDeleteRef.current = tournamentSubDoc(activeTournament.id, "matchResults", record.resultOperation.id);
+      setResultDeletePending(true);
+      retryRecoveredDeleteRef.current = true;
+      setResultSyncStatus("delete-failed");
+    }
+    if (journal.get()?.pendingLive) {
+      void matchSyncRef.current.sync.enqueue({ ...record.game, syncAuthorityEpoch: record.epoch }).catch(console.error);
+    }
+  }
+
   if (activeTournament === undefined) return <div>Loading active tournament...</div>;
   if (!activeTournament) return <div className="round-info">Create and activate a tournament before scoring.</div>;
   if (!hydrated) {
@@ -686,10 +952,27 @@ export default function ScoreboardScreen({ device }) {
     <div className="app-root">
       <ActiveTournamentBanner compact />
       <AudioPlaybackStatus audio={audio} />
+      {tabGranted !== true && <div role="alert">Scoring is read-only in this tab. Close the other scoring tab and reload. A supported browser lock is required.</div>}
+      {tabGranted && device?.mode === "primary" && recoveryView.stage === "clean" && <div role="status">Waiting for server-verified device, active tournament and live state.</div>}
+      {tabGranted && <div role="status">Local recovery: {localSaveStatus} · Cloud: {localRecord?.pendingLive ? "pending local state" : syncStatus}{localRecord?.resultOperation ? " · Pending result " + localRecord.resultOperation.type : ""}</div>}
+      {localSaveStatus === "failed" && <div role="alert">Local recovery could not be saved. Do not close or refresh. <button onClick={() => journalRef.current?.flush().catch(console.error)}>Retry local storage</button></div>}
+      {blockedRecovery && <div className="primary-pull-panel warning" role="alert">
+        <strong>Local recovery: {recoveryView.stage}. Scoring and publishing are locked.</strong>
+        <p>{recoveryView.stage === "authority-conflict" ? "Primary ownership, epoch or mandatory Pull no longer matches the local copy." :
+          recoveryView.stage === "conflict" ? "The server match/session or revision differs from the recorded lineage. Automatic merging is unsafe." :
+          recoveryView.stage === "waiting" ? "Awaiting fresh server confirmation." :
+          recoveryView.stage === "storage-error" ? "Recovery storage could not be verified. Reload after restoring browser storage access." :
+          "Server state is compatible with this local copy. Confirm restoration to continue."}</p>
+        {recoveryServerInfo && <p>Server match: {recoveryServerInfo.match || "Unselected"} · Score {recoveryServerInfo.score?.teamA ?? "-"}–{recoveryServerInfo.score?.teamB ?? "-"} · Revision {recoveryServerInfo.revision ?? "none"} · Epoch {recoveryServerInfo.epoch ?? "none"}</p>}
+        <button onClick={() => setInspectLocal(value => !value)}>Inspect local recovery</button>
+        {inspectLocal && localRecord?.game && <><p>Local score: {localRecord.game.score?.teamA}–{localRecord.game.score?.teamB} · Revision {localRecord.game.revision} · Epoch {localRecord.epoch}</p>{localRecord.game.score && <MatchHistoryView game={localRecord.game} />}</>}
+        {["resume", "equal"].includes(recoveryView.stage) && <button onClick={() => resolveRecovery().catch(console.error)}>Restore and resume verified recovery</button>}
+        {recoveryView.stage !== "storage-error" && <button onClick={() => resolveRecovery(true).catch(console.error)}>Discard local copy</button>}
+      </div>}
       {primaryPullStage === "pull" && (
         <div className="primary-pull-panel" role="alert">
           <strong>Primary device assigned. Pull the latest match state before continuing.</strong>
-          <button className="utility-btn" onClick={handlePullLatestMatch} disabled={pullStatus === "pulling" || pullStatus === "confirming"}>
+          <button className="utility-btn" onClick={handlePullLatestMatch} disabled={tabGranted !== true || unresolved(localRecord) || pullStatus === "pulling" || pullStatus === "confirming"}>
             {pullStatus === "pulling" ? "Pulling…" : pullStatus === "confirming" ? "Confirming…" : "Pull Latest Match State"}
           </button>
           {pullError && <div className="sync-status">{pullError}</div>}
@@ -698,7 +981,7 @@ export default function ScoreboardScreen({ device }) {
       {primaryPullStage === "confirm" && (
         <div className="primary-pull-panel" role="alert">
           <span>{pullDetails?.hasLiveMatch ? "Latest match state restored from the server." : "Server confirmed that no live match exists."}</span>
-          <button className="utility-btn" onClick={confirmPulledState} disabled={pullStatus === "confirming"}>
+          <button className="utility-btn" onClick={confirmPulledState} disabled={tabGranted !== true || pullStatus === "confirming"}>
             {pullStatus === "confirming" ? "Confirming…" : "Confirm Restored State"}
           </button>
           {pullError && <div className="sync-status">{pullError}</div>}
@@ -718,8 +1001,8 @@ export default function ScoreboardScreen({ device }) {
         </div>
       )}
       {staleLocalWarning && <div className="primary-pull-panel warning" role="alert">{staleLocalWarning}</div>}
-      
-        <ScoreboardLayout
+
+        {!blockedRecovery && <ScoreboardLayout
           game={game}
           device={device}
           canScore={canScore}
@@ -731,9 +1014,7 @@ export default function ScoreboardScreen({ device }) {
           canAnnounce={audio.selected && audio.initialized}
            pause={handlePause}
            resume={handleResume}
-          manualSync={() =>
-              manualTwoWaySync(device?.mode, getDeviceId(), dispatch, activeTournament?.id)
-          }
+          manualSync={manualPull}
           syncStatus={syncStatus}
           resultSyncStatus={resultSyncStatus}
           onRetrySync={retryMatchSynchronization}
@@ -743,7 +1024,7 @@ export default function ScoreboardScreen({ device }) {
           setPopup={setPopup}
           setSetPopup={setSetPopup}
           announceMatchResult={announceMatchResult}
-          readOnly={false}
+          readOnly={!recoveryReady && device?.mode === "primary"}
           onSwap={handleSwap}
            onStartGame={handleStartGame}
           onSetPopupClose={handleSetPopupClose}
@@ -751,9 +1032,9 @@ export default function ScoreboardScreen({ device }) {
           canStartNewMatch={canStartNewMatch}
           showHistory={showHistory}
           setShowHistory={setShowHistory}
-        />
+        />}
 
-        {showHistory && (
+        {!blockedRecovery && showHistory && (
           <MatchHistoryView
             game={game}
             isPopup={true}
@@ -761,7 +1042,7 @@ export default function ScoreboardScreen({ device }) {
           />
         )}
 
-        {swapPopup && (
+        {!blockedRecovery && swapPopup && (
         <div className="swap-popup">
           <div className="swap-popup-card">
             <h2>🔄 Court Change</h2>

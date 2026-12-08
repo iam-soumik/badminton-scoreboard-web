@@ -11,7 +11,7 @@ export function audioEligible(device, authority, tournamentId) {
   return device?.mode === "projector" || isCurrentPrimary({ device, deviceId: device?.id, authority, tournamentId });
 }
 export function authorizedAdmin(device, uid) {
-  return Boolean(uid && device?.role === "admin" && device.userId === uid);
+  return Boolean(uid && (device?.permissions ? device.permissions.includes("admin") : device?.role === "admin") && device.userId === uid);
 }
 export function nextAudioAssignment(previous, { tournamentId, game, device, authority, actorId }) {
   if (device && (!audioScope(game) || !audioEligible(device, authority, tournamentId))) throw new Error("Select a prepared match and an eligible Primary or Projector.");
@@ -71,6 +71,7 @@ function scoreText(game, rally) {
 // A game start is not a rally; a new revision of an existing event (court
 // confirmation, Undo of a later point) is never a second score announcement.
 export function newestAnnouncement(game, previousRevision) {
+  if (Object.hasOwn(game, "latestAnnouncement")) return game.latestAnnouncement?.revision > previousRevision ? game.latestAnnouncement : null;
   const rallies = (game.rallyHistory || []).filter(r => r.eventId && Number(r.revision) > previousRevision);
   const starts = (game.gameInitialStates || []).filter(s => Number(s.revision) > previousRevision);
   const rally = rallies.at(-1), start = starts.at(-1);
@@ -132,4 +133,9 @@ export function createAudioController({ play, cancel, now = Date.now }) {
     return true;
   }
   return { observe, suspend, pausePending, manual(text) { if (!ready || !text) return false; play(text); return true; } };
+}
+
+// An empty tournament and absent listener snapshot are both normal at bootstrap.
+export function verifiedTournamentLiveData(snapshot, tournamentId) {
+  return tournamentId && snapshot?.tournamentId === tournamentId && snapshot.verified ? snapshot.data : null;
 }

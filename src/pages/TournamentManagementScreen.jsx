@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { createTournament, useActiveTournament, listTournaments, setActiveTournament, updateTournament } from "../utils/tournament";
 
+import { listRecoveryRecords, unresolved } from "../utils/durableRecovery";
 const initial = { name: "", edition: "", venue: "", date: "", teamCount: 8, gameFormat: 15 };
 
-export default function TournamentManagementScreen({ device }) {
+export default function TournamentManagementScreen({ device, recoveryScope, tabGranted }) {
   const [tournaments, setTournaments] = useState([]);
   const activeId = useActiveTournament()?.id || null;
   const [form, setForm] = useState(initial);
@@ -42,6 +43,8 @@ export default function TournamentManagementScreen({ device }) {
     }
     setBusy(true); setMessage("");
     try {
+      if (!tabGranted) throw new Error("Tournament switching is unavailable in this tab.");
+      if ((await listRecoveryRecords(recoveryScope)).some(unresolved)) throw new Error("Unresolved local recovery data exists. Resolve it on the scoreboard before switching tournaments.");
       await setActiveTournament(id, { canSwitch: true });
       setMessage("Active tournament updated");
     } catch (error) {
@@ -78,6 +81,3 @@ export default function TournamentManagementScreen({ device }) {
     </div>
   </div>;
 }
-
-
-

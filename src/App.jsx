@@ -1,15 +1,20 @@
-import { useState, useEffect } from "react";
-import { db } from "./firebase/firebase";
-import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
-import { buildSystemName, getDeviceId, getDeviceInfo } from "./utils/device";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { useRecoveryTabLock } from "./utils/useRecoveryTabLock";
+import OfflineRecoveryScreen from "./pages/OfflineRecoveryScreen";
+import { db, app } from "./firebase/firebase";
+import { doc } from "firebase/firestore";
+import { bindDeviceToUser, clearDeviceBinding, getDeviceId } from "./utils/device";
 import { useDeviceStatus } from "./redux/hooks/useDeviceStatus";
 import ScoreboardScreen from "./pages/ScoreboardScreen";
 import ProjectorView from "./pages/ProjectorView";
 import MainMenu from "./pages/MainMenu";
 import AdminPanel from "./pages/AdminPanel";
-import BackButton from "./components/BackButton";
 import TopBar from "./components/TopBar";
-import { onAuthStateChanged } from "firebase/auth";
+import { onAuthStateChanged, signOut } from "firebase/auth";
+import { onSnapshot } from "firebase/firestore";
+import { resolveRoles, permissionsFor, canOpenScreen } from "./utils/rolePolicy";
+import { store } from "./redux/store";
+import { reset } from "./redux/gameSlice";
 import { auth } from "./firebase/auth";
 import LoginScreen from "./pages/LoginScreen";
 import ResultsScreen from "./pages/ResultsScreen";
@@ -22,96 +27,100 @@ import { ActiveTournamentProvider } from "./utils/tournament";
 import { TournamentDataProvider } from "./utils/useTournamentData";
 
 export default function App() {
+  const [user, setUser] = useState(undefined);
+  const [approval, setApproval] = useState(null);
+  const roleKey = useRef(null);
+  useEffect(() => onAuthStateChanged(auth, next => {
+    if (next) bindDeviceToUser(next.uid, localStorage, () => crypto.randomUUID(), app.options.projectId);
+    else clearDeviceBinding();
+    roleKey.current = null;
+    setApproval(null);
+    store.dispatch(reset());
+    setUser(next);
+  }), []);
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const unsubscribe = onSnapshot(doc(db, "appUsers", user.uid), { includeMetadataChanges: true }, snap => {
+      if (cancelled || auth.currentUser?.uid !== user.uid) return;
+      if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
+        const roles = resolveRoles(snap.data());
+        const key = user.uid + ":" + roles.join(",");
+        if (roleKey.current !== key) {
+          roleKey.current = key;
+          store.dispatch(reset());
+          setApproval({ uid: user.uid, roles });
+        }
+      }
+    }, error => {
+      if (!cancelled && auth.currentUser?.uid === user.uid) {
+        roleKey.current = null;
+        store.dispatch(reset());
+        setApproval({ uid: user.uid, roles: [], error: error.message });
+      }
+    });
+    return () => { cancelled = true; unsubscribe(); };
+  }, [user]);
+  if (user === undefined) return <p>Checking authentication...</p>;
+  if (!user) return <LoginScreen />;
+  if (approval?.uid !== user.uid) return <p>Verifying account approval (connection required). <button onClick={() => signOut(auth)}>Sign out</button></p>;
+  const permissions = permissionsFor(approval.roles);
+  if (!permissions.approved) return <div role="alert">Account not approved. Contact the tournament administrator. {approval.error}<button onClick={() => signOut(auth)}>Sign out</button></div>;
+  return <AuthorizedApp key={user.uid + ":" + approval.roles.join(",")} user={user} roles={approval.roles} permissions={permissions} />;
+}
 
-  const [user, setUser] = useState(null);
-  const [deviceReady, setDeviceReady] = useState(false);
+function AuthorizedApp({ user, roles, permissions }) {
+  const [attempt, setAttempt] = useState(0);
+  const screenKey = "currentScreen:" + JSON.stringify([app.options.projectId, user.uid]);
   const [screen, setScreen] = useState(() => {
-    return localStorage.getItem("currentScreen") || "menu";
+    return localStorage.getItem(screenKey) || "menu";
   });
-  const device = useDeviceStatus(user?.uid);
-
-  /* ✅ Add auth listener */
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-    });
-
-    return () => unsub();
-  }, []);
-
-/* ✅ 1️⃣ Device Register (After Login Ready) */
-useEffect(() => {
-
-  if (!user) return;   // 🔥 IMPORTANT
-
   const deviceId = getDeviceId();
-  const deviceRef = doc(db, "devices", deviceId);
-
-  const registerDevice = async () => {
-    const snap = await getDoc(deviceRef);
-
-    // If device exists → just refresh heartbeat
-    if (snap.exists()) {
-
-      await setDoc(
-        deviceRef,
-        {
-          lastHeartbeat: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      console.log("🔁 Device exists, keeping current mode");
-      setDeviceReady(true);
-      return;
-    }
-
-    // 🔥 If device doc missing (like after deletion)
-    const info = await getDeviceInfo();
-    const systemName = buildSystemName(info);
-
-    await setDoc(deviceRef, {
-      deviceId,
-      userId: user.uid,
-      role: "admin",
-      // New devices join as Standby. Primary authority must be explicitly
-      // handed over by the Admin panel to prevent two writers after refresh.
-      mode: "standby",
-      systemName,
-      nickName: "",
-      createdAt: serverTimestamp(),
-      lastHeartbeat: serverTimestamp(),
-    });
-
-    console.log("✅ Device recreated as PRIMARY");
-    setDeviceReady(true); // 🔥 mark ready AFTER ensure doc exists
-  };
-
-  registerDevice();
-
-}, [user]);  // 🔥 DEPEND ON USER
-
-  /* Used for current active screen restorartion even after page reload */
+  const recoveryScope = { projectId: app.options.projectId, userId: user.uid, deviceId };
+  const tabGranted = useRecoveryTabLock(recoveryScope);
+  const initialization = useDeviceStatus({ uid: user.uid, roles, deviceId, attempt, tabGranted });
+  const registeredDevice = initialization.device;
+  const deviceReady = initialization.status === "ready";
+  const device = useMemo(() => registeredDevice?.userId === user.uid ? { ...registeredDevice, permissions: roles, role: permissions.admin ? "admin" : permissions.referee ? "referee" : "viewer" } : null, [registeredDevice, roles, user.uid, permissions.admin, permissions.referee]);
+  const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
-    localStorage.setItem("currentScreen", screen);
-  }, [screen]);
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update); window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
+  /* Restore only the current project/account screen. */
+  useEffect(() => {
+    localStorage.setItem(screenKey, screen);
+  }, [screen, screenKey]);
 
   if (!user) {
     return <LoginScreen />;
   }
 
   if (!deviceReady) {
-    return <div style={{ padding: 40 }}>Initializing device...</div>;
+    const status = initialization.status;
+    const busy = status === "initializing" || status === "registering";
+    const titles = { initializing: "Initializing device...", registering: "Registering device...", "ownership-mismatch": "Device ownership mismatch", "permission-denied": "Permission denied", "connection-failed": "Temporary connection failure", failed: "Device registration failed" };
+    return <div className="menu-container"><div className="menu-card" role={busy ? "status" : "alert"}>
+      <h2>{!online ? "Device registration requires a connection" : titles[status]}</h2>
+      <p>{initialization.message || "Verifying this browser and its device registration with Firebase."}</p>
+      {!busy && <button className="menu-btn primary" onClick={() => setAttempt(value => value + 1)}>Retry</button>}
+      <button className="menu-btn history" onClick={() => signOut(auth)}>Sign out</button>
+      {!online && permissions.referee && <OfflineRecoveryScreen scope={recoveryScope} />}
+    </div></div>;
   }
 
   /* 🧭 Navigation Controller */
-  const renderScreen = () => { switch (screen) {
+  const renderScreen = () => { switch (canOpenScreen(screen, permissions) ? screen : "menu") {
+
+    case "local-recovery":
+      return <><TopBar showBack onBack={() => setScreen("menu")} /><OfflineRecoveryScreen scope={recoveryScope} canDiscard={tabGranted} online={online} /></>;
 
     case "scoreboard":
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <ScoreboardScreen device={device} />
+          {permissions.referee ? <ScoreboardScreen device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} /> : <ProjectorView device={device} tabGranted={tabGranted} />}
         </>
       );
 
@@ -119,7 +128,7 @@ useEffect(() => {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <AdminPanel device={device} />
+          <AdminPanel device={device} navigate={setScreen} tabGranted={tabGranted} />
         </>
       );
 
@@ -127,7 +136,7 @@ useEffect(() => {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <ProjectorView device={device} />
+          <ProjectorView device={device} tabGranted={tabGranted} />
         </>
       );
 
@@ -135,7 +144,7 @@ useEffect(() => {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <ResultsScreen />
+          <ResultsScreen publicView={!permissions.history} />
         </>
       );
 
@@ -151,7 +160,7 @@ useEffect(() => {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <MatchCreatorScreen />
+          <MatchCreatorScreen canDelete={permissions.admin} />
         </>
       );
 
@@ -167,7 +176,7 @@ useEffect(() => {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <TournamentManagementScreen device={device} />
+          <TournamentManagementScreen device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} />
         </>
       );
 
@@ -183,7 +192,7 @@ useEffect(() => {
       return (
         <>
           <TopBar />
-          <MainMenu navigate={setScreen} device={device} />
+          <MainMenu navigate={setScreen} device={device} permissions={permissions} />
         </>
       );
   } };

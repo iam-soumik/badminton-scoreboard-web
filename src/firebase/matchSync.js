@@ -1,4 +1,7 @@
+import { writeProjectedLive } from "../utils/publicProjections";
+import { stateToken } from "../utils/durableRecovery";
 import { db } from "./firebase";
+import { auth } from "./auth";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { tournamentLiveDoc } from "../utils/tournament";
 import { canWriteLiveState } from "../utils/deviceAuthority";
@@ -6,7 +9,7 @@ import { assertHistoryDocumentSize } from "../utils/historyDocumentSize";
 import { hasConflictingRallyRevision } from "../utils/rallyHistory";
 import { audioScope, shouldRevokeAudio, revokeAudio } from "../utils/audioManagement";
 
-export async function pushMatchState(game, deviceId, tournamentId = game?.tournamentId, expectedEpoch) {
+export async function pushMatchState(game, deviceId, tournamentId = game?.tournamentId, expectedEpoch, recoveryGuard) {
   assertHistoryDocumentSize(game);
   const ref = tournamentId ? tournamentLiveDoc(tournamentId) : doc(db, "matches", "live");
   const deviceRef = doc(db, "devices", deviceId);
@@ -18,11 +21,22 @@ export async function pushMatchState(game, deviceId, tournamentId = game?.tourna
     if (!deviceSnapshot.exists()) return { written: false, reason: "device-not-registered" };
     const snapshot = await transaction.get(ref);
     const remoteState = snapshot.data()?.gameState;
+    if (recoveryGuard) {
+      if (recoveryGuard.recovered) {
+        if (remoteState && Number(snapshot.data()?.revision ?? remoteState.revision) !== Number(remoteState.revision)) return { written: false, reason: "invalid-server-recovery-revision" };
+        const active = await transaction.get(doc(db, "appConfig", "activeTournament"));
+        if (active.data()?.tournamentId !== tournamentId) return { written: false, reason: "inactive-recovery-tournament" };
+      }
+      const remoteToken = stateToken(remoteState);
+      if (!recoveryGuard.allowed.includes(remoteToken) && remoteToken !== stateToken(game)) return { written: false, reason: "recovery-lineage-conflict" };
+    }
     const authority = snapshot.data()?.authority;
     const device = { id: deviceId, ...deviceSnapshot.data() };
+    if (!auth.currentUser || device.userId !== auth.currentUser.uid || !device.permissions?.includes("referee")) return { written: false, reason: "referee-account-required" };
     const permission = canWriteLiveState({ device, authority, tournamentId });
     if (!permission.allowed) return { written: false, reason: permission.reason };
     if (expectedEpoch != null && Number(authority.epoch) !== expectedEpoch) return { written: false, reason: "obsolete-authority-epoch" };
+    if (recoveryGuard && stateToken(remoteState) === stateToken(game)) return { written: true };
     const remoteIdentity = remoteState
       ? `${remoteState.tournamentMatchNumber}:${remoteState.prematch?.tournamentMatchId || remoteState.prematch?.matchId || remoteState.prematch?.matchLabel || "unselected"}`
       : null;
@@ -43,7 +57,7 @@ export async function pushMatchState(game, deviceId, tournamentId = game?.tourna
     }
 
     const audioAssignment = snapshot.data()?.audioAssignment;
-    transaction.set(ref, {
+    writeProjectedLive(transaction, ref, tournamentId ? tournamentLiveDoc(tournamentId, true) : null, snapshot.data(), {
       gameState: game,
       revision,
       updatedAt: serverTimestamp(),
@@ -53,7 +67,7 @@ export async function pushMatchState(game, deviceId, tournamentId = game?.tourna
       ...(shouldRevokeAudio(audioAssignment, remoteState, game) ? {
         audioAssignment: { ...revokeAudio(audioAssignment, tournamentId, game, deviceId), updatedAt: serverTimestamp() },
       } : {}),
-    }, { merge: true });
+    });
     return { written: true };
   });
 

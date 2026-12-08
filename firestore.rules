@@ -1,26 +1,336 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(database)/documents/appUsers/$(uid); }
+    function devicePath(id) { return /databases/$(database)/documents/devices/$(id); }
+    function livePath(t) { return /databases/$(database)/documents/tournaments/$(t)/live/current; }
+    function publicPath(t) { return /databases/$(database)/documents/tournaments/$(t)/livePublic/current; }
+    function resultPath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/matchResults/$(id); }
+    function summaryPath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/resultSummaries/$(id); }
+    function schedulePath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/tournamentMatches/$(id); }
+    function slotPath(t) { return /databases/$(database)/documents/tournaments/$(t)/matchSlots/final; }
+    function guardPath(t) { return /databases/$(database)/documents/tournaments/$(t)/matchManagement/revision; }
+    function pointerPath() { return /databases/$(database)/documents/appConfig/activeTournament; }
+    function signedIn() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'; }
+    function roles(uid) { let u = get(userPath(uid)).data; return u.get('disabled',false) ? [] : u.get('roles',[]); }
+    function validRoles(r) { return r.hasOnly(['admin','referee','viewer']) && r.hasAny(['admin','referee','viewer']); }
+    function approved() { return signedIn() && exists(userPath(request.auth.uid)) && validRoles(roles(request.auth.uid)); }
+    function admin() { return signedIn() && hasRole(roles(request.auth.uid),'admin'); }
+    function referee() { return signedIn() && hasRole(roles(request.auth.uid),'referee'); }
+    function staff() { return signedIn() && staffRoles(roles(request.auth.uid)); }
+    function hasRole(r,role) { return validRoles(r) && r.hasAny([role]); }
+    function staffRoles(r) { return validRoles(r) && r.hasAny(['admin','referee']); }
+    function owner(d) { return signedIn() && d.get('userId','') == request.auth.uid; }
+    function active(t) { return get(pointerPath()).data.tournamentId == t; }
+    function game(d) { return d.get('gameState',null) is map ? d.gameState : {}; }
+    function identity(g) { return g.get('prematch',{}).get('tournamentMatchId',null) != null ? g.prematch.tournamentMatchId : g.get('prematch',{}).get('matchId',null); }
+    function authOf(d) { return d.get('authority',null) is map ? d.authority : {}; }
+    function liveData(t) { return exists(livePath(t)) ? get(livePath(t)).data : {}; }
+    function deviceMatches(d,a,t,id) {
+      return d.mode == 'primary' && d.authorityEpoch == a.epoch && d.authorityTournamentId == t &&
+        a.deviceId == id && a.tournamentId == t && d.primaryAssignmentEpoch == a.epoch;
+    }
+    function confirmed(d,a,t,id) {
+      return deviceMatches(d,a,t,id) && d.requiresManualPull == false &&
+        d.manualPullConfirmedEpoch == a.epoch && d.lastPulledAuthorityEpoch == a.epoch;
+    }
+    function scoring(t,a) {
+      return referee() && active(t) && a.get('deviceId',null) is string &&
+        confirmedOwner(get(devicePath(a.deviceId)).data,a,t);
+    }
+    function confirmedOwner(d,a,t) {
+      return d.userId == request.auth.uid && confirmed(d,a,t,a.deviceId);
+    }
+    function changed(old,next,fields) { return next.diff(old).affectedKeys().hasOnly(fields); }
+    function targetPrimary(t,a) {
+      let d = getAfter(devicePath(a.deviceId)).data;
+      return deviceMatches(d,a,t,a.deviceId) && d.requiresManualPull == true &&
+        d.manualPullConfirmedEpoch == null && roles(d.userId).hasAny(['referee']);
+    }
+    function preservedOldPrimary(old,next) {
+      return old.get('deviceId',null) == null || old.deviceId == next.deviceId ||
+        getAfter(devicePath(old.deviceId)).data.mode != 'primary';
+    }
+    function handover(t,old,next) {
+      let a = authOf(next);
+      let previous = authOf(old);
+      return active(t) && a.keys().hasOnly(['deviceId','epoch','tournamentId','assignedAt']) &&
+        a.epoch is int && a.epoch > previous.get('epoch',0) &&
+        a.assignedAt == request.time && targetPrimary(t,a) && preservedOldPrimary(previous,a) &&
+        (admin() || (referee() && previous.get('deviceId',null) == null &&
+          owner(get(devicePath(a.deviceId)).data) && get(devicePath(a.deviceId)).data.mode == 'primary'));
+    }
+    function audio(d) { return d.get('audioAssignment',null) is map ? d.audioAssignment : {}; }
+    function validAudio(t,old,next) {
+      let a = audio(next);
+      return a is map && a.keys().hasOnly(['tournamentId','scope','deviceId','mode','authorityEpoch','revision','updatedBy','updatedAt']) &&
+        a.tournamentId == t && a.revision == audio(old).get('revision',0) + 1 && a.updatedAt == request.time &&
+        (a.deviceId == null ? a.mode == null && a.authorityEpoch == null :
+          a.scope is string && a.scope.size() < 1000 && a.mode in ['primary','projector'] &&
+          getAfter(devicePath(a.deviceId)).data.mode == a.mode &&
+          roles(getAfter(devicePath(a.deviceId)).data.userId).hasAny(['admin','referee','viewer']) &&
+          (a.mode != 'primary' || (roles(getAfter(devicePath(a.deviceId)).data.userId).hasAny(['referee']) && a.deviceId == authOf(next).deviceId && a.authorityEpoch == authOf(next).epoch)));
+    }
+    function sameScope(a,b) {
+      return identity(a) == identity(b) && a.get('tournamentMatchNumber',null) == b.get('tournamentMatchNumber',null) &&
+        a.get('preparationSessionId',null) == b.get('preparationSessionId',null);
+    }
+    function scheduleTeams(g,d) { return g.prematch.teamAId == d.teamAId && g.prematch.teamBId == d.teamBId; }
+    function validMatchState(t,old,next) {
+      let g = game(next);
+      let prior = game(old);
+      let id = identity(g);
+      let priorId = identity(prior);
+      let status = prior.get('matchStatus','idle');
+      return g is map && next.tournamentId == t && g.get('tournamentId',t) == t &&
+        next.revision is int && g.revision == next.revision && next.revision > old.get('revision',-1) &&
+        g.matchStatus in ['live','paused','idle','finished'] &&
+        (id == null ? g.matchStatus == 'idle' : scheduleTeams(g,get(schedulePath(t,id)).data) && (priorId == id || !exists(resultPath(t,id)))) &&
+        (!(status in ['live','paused']) || (priorId == id &&
+          prior.tournamentMatchNumber == g.tournamentMatchNumber &&
+          prior.get('preparationSessionId',null) == g.get('preparationSessionId',null))) &&
+        (status != 'finished' || priorId == id ||
+          (priorId != null && exists(resultPath(t,priorId)))) &&
+        (audio(old).get('deviceId',null) == null || sameScope(prior,g) || audio(next).get('deviceId',null) == null) &&
+        (audio(old) == audio(next) || (validAudio(t,old,next) && audio(next).deviceId == null));
+    }
+    function safePair(p) { let a = p.teamA; let b = p.teamB; return p.keys().hasOnly(['teamA','teamB']) && a is int && b is int && a >= 0 && b >= 0 && a <= 30 && b <= 30; }
+    function safeName(s) { return s is string && s.size() <= 250; }
+    function safePlayer(p) { return p.keys().hasOnly(['name','court']) && safeName(p.name) && p.court in ['LEFT','RIGHT']; }
+    function safeTeam(p) { return p is list && p.size() == 2 && safePlayer(p[0]) && safePlayer(p[1]); }
+    function safeSets(s) { return s is list && s.size() <= 3 && (s.size() < 1 || safePair(s[0])) && (s.size() < 2 || safePair(s[1])) && (s.size() < 3 || safePair(s[2])); }
+    // Only previously validated, non-null public fields may skip repeated shape
+    // validation. First publication and every changed value are checked.
+    function safeCourt(g,prior) {
+      let names = g.teamInfo;
+      let server = g.server;
+      let sides = g.courtSides;
+      return (g.score == prior.get('score',null) || safePair(g.score)) && (g.gamesWon == prior.get('gamesWon',null) || safePair(g.gamesWon)) && (g.setResults == prior.get('setResults',null) || safeSets(g.setResults)) &&
+        (names == prior.get('teamInfo',null) || (names.keys().hasOnly(['teamA','teamB']) && safeName(names.teamA) && safeName(names.teamB))) &&
+        (server == prior.get('server',null) || (server.keys().hasOnly(['team','playerIndex']) && server.team in ['teamA','teamB'] && server.playerIndex in [0,1])) &&
+        (sides == prior.get('courtSides',null) || (sides.keys().hasOnly(['left','right']) && sides.left in ['teamA','teamB'] && sides.right in ['teamA','teamB'] && sides.left != sides.right));
+    }
+    function safeParticipants(g,prior) {
+      let p = g.players;
+      let m = g.prematch;
+      return (p == prior.get('players',null) || (p.keys().hasOnly(['teamA','teamB']) && safeTeam(p.teamA) && safeTeam(p.teamB))) &&
+        (m == prior.get('prematch',null) || (m.keys().hasOnly(['matchId','tournamentMatchId','matchLabel','round','teamAId','teamBId']) &&
+        (m.get('matchId',null) == null || safeName(m.matchId)) &&
+        (m.get('tournamentMatchId',null) == null || safeName(m.tournamentMatchId)) &&
+        (m.get('teamAId',null) == null || safeName(m.teamAId)) &&
+        (m.get('teamBId',null) == null || safeName(m.teamBId)) &&
+        safeName(m.matchLabel) && safeName(m.round)));
+    }
+    function safeGameMetadata(g) {
+      let time = g.matchTiming;
+      return ![g.score,g.gamesWon,g.setResults,g.players,g.teamInfo,g.server,g.courtSides,g.prematch].hasAny([null]) &&
+        time.keys().hasOnly(['startTime','endTime']) &&
+        (time.startTime == null || time.startTime is number) &&
+        (time.endTime == null || time.endTime is number) &&
+        g.gameFormat in [15,21] && g.gameNumber in [1,2,3] && g.started is bool && g.matchFinished is bool &&
+        g.matchStatus in ['idle','live','paused','finished'] &&
+        g.get('tournamentMatchNumber',1) is int && (g.get('preparationSessionId',null) == null || safeName(g.preparationSessionId));
+    }
+    function lastEntry(entries) { return entries.size() == 0 ? {} : entries[entries.size()-1]; }
+    function latestEvent(g) {
+      let rally = lastEntry(g.get('rallyHistory',[]));
+      let start = lastEntry(g.get('gameInitialStates',[]));
+      return start.get('revision',-1) > rally.get('revision',-1) ? start : rally;
+    }
+    function eventMatches(g,a) {
+      let event = latestEvent(g);
+      return a == null ? event.get('revision',-1) == -1 :
+        a.revision == event.get('revision',-1) && a.timestamp == event.get('timestamp',-1);
+    }
+    // Every permitted private live mutation changes revision, authority, or audio.
+    // Require the matching public stamp; the companion write independently
+    // validates all public fields against the full post-transaction document.
+    function projectionStampMatches(full,pub) {
+      return pub.revision == full.get('revision',0) && pub.tournamentId == full.get('tournamentId',null) &&
+        pub.authority == full.get('authority',null) && pub.audioAssignment == full.get('audioAssignment',null);
+    }
+    function exactPublicFields(pg,g) {
+      let difference = pg.diff(g);
+      return difference.changedKeys().size() == 0 && difference.addedKeys().hasOnly(['latestAnnouncement']);
+    }
+    function projectionMatches(full,pub,prior) {
+      let g = full.get('gameState',null);
+      let pg = pub.gameState;
+      return pub.keys().hasOnly(['gameState','revision','tournamentId','authority','audioAssignment']) &&
+        pub.revision == full.get('revision',0) && pub.tournamentId == full.get('tournamentId',null) &&
+        pub.authority == full.get('authority',null) && pub.audioAssignment == full.get('audioAssignment',null) &&
+        (g == null ? pg == null : pg is map &&
+          pg.keys().hasOnly(['gameFormat','score','players','courtSides','server','gameNumber','gamesWon','setResults','started','matchFinished','teamInfo','prematch','matchTiming','matchStatus','tournamentMatchNumber','preparationSessionId','revision','latestAnnouncement']) &&
+          pg.keys().hasAll(['gameFormat','score','players','courtSides','server','gameNumber','gamesWon','setResults','started','matchFinished','teamInfo','prematch','matchTiming','matchStatus','revision','latestAnnouncement']) &&
+          safeCourt(pg,prior) && safeParticipants(pg,prior) && eventMatches(g,pg.latestAnnouncement) && exactPublicFields(pg,g) &&
+          (pg.latestAnnouncement == null || (pg.latestAnnouncement is map &&
+            pg.latestAnnouncement.keys().hasOnly(['key','timestamp','text','revision']) &&
+            pg.latestAnnouncement.key is string && pg.latestAnnouncement.key.size() < 200 &&
+            pg.latestAnnouncement.text is string && pg.latestAnnouncement.text.size() < 1000 &&
+            pg.latestAnnouncement.timestamp is number && pg.latestAnnouncement.revision is int && pg.latestAnnouncement.revision <= pg.revision)));
+    }
+    function liveWrite(t,old,next) {
+      let a = authOf(old);
+      let n = authOf(next);
+      let oa = audio(old);
+      let na = audio(next);
+      return next.keys().hasOnly(['gameState','revision','updatedAt','updatedBy','tournamentId','authority','audioAssignment']) &&
+        (a != n ?
+          changed(old,next,['tournamentId','authority','audioAssignment']) && handover(t,old,next) &&
+          (oa.get('mode',null) != 'primary' || oa.get('deviceId',null) == null || na.get('deviceId',null) == null) &&
+          (oa == na || (admin() && validAudio(t,old,next) && na.deviceId == null)) :
+          game(old) != game(next) ?
+            scoring(t,a) && changed(old,next,['gameState','revision','updatedAt','updatedBy','tournamentId','audioAssignment']) &&
+            next.updatedBy == a.deviceId && next.gameState.syncAuthorityEpoch == a.epoch && next.updatedAt == request.time && validMatchState(t,old,next) :
+            admin() && active(t) && changed(old,next,['audioAssignment']) && validAudio(t,old,next));
+    }
+    function deviceAdminUpdate(id,old,next) {
+      let t = exists(pointerPath()) ? get(pointerPath()).data.get('tournamentId',null) : null;
+      return admin() && changed(old,next,['mode','nickName','authorityReleasedAt','authorityRevokedAt','manualPullConfirmedEpoch','authorityClaimedAt','authorityEpoch','primaryAssignmentEpoch','authorityTournamentId','requiresManualPull']) &&
+        next.mode in ['primary','active','standby','projector'] &&
+        (old.mode == next.mode || !(next.mode in ['active','projector']) || roles(next.userId).hasAny(['admin','referee','viewer'])) &&
+        (next.mode == 'primary' ?
+          (old.mode == 'primary' && changed(old,next,['nickName'])) ||
+          (t != null && targetPrimary(t,authOf(getAfter(livePath(t)).data)) &&
+           authOf(getAfter(livePath(t)).data).deviceId == id) :
+          (old.mode != 'primary' ? changed(old,next,['mode','nickName']) :
+            t != null && authOf(getAfter(livePath(t)).data).deviceId != id && next.manualPullConfirmedEpoch == null)) &&
+        (t == null || audio(liveData(t)).get('deviceId',null) != id || old.mode == next.mode ||
+          audio(getAfter(livePath(t)).data).get('deviceId',null) == null);
+    }
+    function ownerDeviceUpdate(id,old,next) {
+      return approved() && owner(old) && (
+        (changed(old,next,['lastHeartbeat','permissions']) && next.lastHeartbeat == request.time &&
+          next.get('permissions',roles(request.auth.uid)).toSet() == roles(request.auth.uid).toSet()) ||
+        (referee() && old.mode == 'primary' &&
+          changed(old,next,['requiresManualPull','lastPulledAuthorityEpoch','manualPullConfirmedEpoch','manualPullConfirmedAt','authorityTournamentId']) &&
+          active(next.authorityTournamentId) && confirmed(next,authOf(liveData(next.authorityTournamentId)),next.authorityTournamentId,id) &&
+          next.manualPullConfirmedAt == request.time) ||
+        (referee() && old.mode == 'primary' && changed(old,next,['authorityEpoch','authorityTournamentId','primaryAssignmentEpoch','requiresManualPull','manualPullConfirmedEpoch']) &&
+          active(next.authorityTournamentId) && authOf(liveData(next.authorityTournamentId)).get('deviceId',null) == null &&
+          deviceMatches(next,authOf(getAfter(livePath(next.authorityTournamentId)).data),next.authorityTournamentId,id) &&
+          next.requiresManualPull == true && next.manualPullConfirmedEpoch == null));
+    }
+    function guardAdvanced(t) {
+      return getAfter(guardPath(t)).data.revision == (exists(guardPath(t)) ? get(guardPath(t)).data.revision : 0) + 1;
+    }
+    function pending(t,id) {
+      return !exists(resultPath(t,id)) && identity(game(liveData(t))) != id;
+    }
+    function validSchedule(t,d) {
+      return d.keys().hasOnly(['round','label','teamAId','teamBId','gameFormat','createdAt']) &&
+        d.round in ['SUPER32','PREQF','QF','SF','F'] && d.label is string &&
+        d.teamAId is string && d.teamBId is string && d.teamAId != d.teamBId &&
+        d.gameFormat in [15,21] &&
+        exists(/databases/$(database)/documents/tournaments/$(t)/teams/$(d.teamAId)) &&
+        exists(/databases/$(database)/documents/tournaments/$(t)/teams/$(d.teamBId));
+    }
+    function validSummary(full,pub) {
+      return pub.keys().hasOnly(['matchNumber','matchId','tournamentMatchId','matchLabel','round','teamAId','teamAName','teamBId','teamBName','winnerTeamId','winnerTeamName','winner','gamesWon','setResults','durationSeconds','gameFormat','completedAt','createdAt','timestamp','tournamentId','resultDocumentId']) &&
+        pub.keys().hasAll(['tournamentId','resultDocumentId','tournamentMatchId','setResults','gamesWon','teamAName','teamBName','winnerTeamId','winnerTeamName','gameFormat']) &&
+        pub.diff(full).changedKeys().size() == 0 && pub.diff(full).addedKeys().size() == 0 &&
+        safePair(pub.gamesWon) && safeSets(pub.setResults) &&
+        safeName(pub.tournamentMatchId) && safeName(pub.resultDocumentId) && safeName(pub.tournamentId) &&
+        safeName(pub.get('matchLabel','')) && safeName(pub.get('round','')) &&
+        safeName(pub.get('teamAName','')) && safeName(pub.get('teamBName','')) && safeName(pub.get('winnerTeamName','')) &&
+        safeName(pub.get('winner','')) && safeName(pub.winnerTeamId) && pub.get('gameFormat',15) in [15,21] &&
+        (pub.get('durationSeconds',null) == null || pub.durationSeconds is number);
+    }
+    function saveResult(t,id,d) {
+      let l = liveData(t);
+      let g = game(l);
+      return scoring(t,authOf(l)) && g.get('matchStatus','') == 'finished' && g.matchFinished == true &&
+        id == identity(g) && d.tournamentId == t && d.resultDocumentId == id &&
+        d.tournamentMatchId == id && d.matchId == id && d.writerDeviceId == authOf(l).deviceId &&
+        d.authorityEpoch == authOf(l).epoch && d.gamesWon == g.gamesWon && d.setResults == g.setResults &&
+        d.get('rallyHistory',[]) == g.get('rallyHistory',[]) && d.get('gameInitialStates',[]) == g.get('gameInitialStates',[]) &&
+        d.teamAId == g.prematch.teamAId && d.teamBId == g.prematch.teamBId &&
+        d.winnerTeamId == (g.gamesWon.teamA > g.gamesWon.teamB ? g.prematch.teamAId : g.prematch.teamBId);
+    }
+    function undoResult(t,d) {
+      let l = liveData(t);
+      return scoring(t,authOf(l)) && identity(game(l)) == d.get('tournamentMatchId',d.get('matchId',null)) &&
+        game(l).get('matchStatus','') == 'live' && game(l).matchFinished == false;
+    }
+    function switchSafe(t) {
+      let g = game(liveData(t));
+      return !(g.get('matchStatus','idle') in ['live','paused']) &&
+        (g.get('matchStatus','idle') != 'finished' || (identity(g) != null && exists(resultPath(t,identity(g)))));
+    }
 
-    match /tournaments/{tournamentId} {
-      allow read, write: if signedIn();
-      match /{subcollection}/{documentId} {
-        allow read, write: if signedIn();
+    match /appUsers/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || admin());
+      allow list: if admin();
+      allow write: if false;
+    }
+    match /devices/{id} {
+      allow get: if approved() && (resource == null || owner(resource.data) || admin());
+      allow list: if admin();
+      allow create: if approved() && owner(request.resource.data) && request.resource.data.deviceId == id &&
+        request.resource.data.mode == 'standby' && request.resource.data.permissions.toSet() == roles(request.auth.uid).toSet() &&
+        request.resource.data.keys().hasOnly(['deviceId','userId','permissions','mode','systemName','nickName','createdAt','lastHeartbeat']) &&
+        request.resource.data.createdAt == request.time && request.resource.data.lastHeartbeat == request.time;
+      allow update: if request.resource.data.userId == resource.data.userId && request.resource.data.deviceId == resource.data.deviceId &&
+        (ownerDeviceUpdate(id,resource.data,request.resource.data) || deviceAdminUpdate(id,resource.data,request.resource.data));
+      allow delete: if false;
+    }
+    match /appConfig/activeTournament {
+      allow read: if approved();
+      allow create, update: if admin() && request.resource.data.keys().hasOnly(['tournamentId','updatedAt']) &&
+        request.resource.data.updatedAt == request.time &&
+        exists(/databases/$(database)/documents/tournaments/$(request.resource.data.tournamentId)) &&
+        (resource == null || (switchSafe(resource.data.tournamentId) &&
+          (audio(liveData(resource.data.tournamentId)).get('deviceId',null) == null || audio(getAfter(livePath(resource.data.tournamentId)).data).get('deviceId',null) == null)));
+    }
+    match /tournaments/{t} {
+      allow read: if approved();
+      allow create, update: if admin();
+      match /teams/{id} { allow read: if staff(); allow write: if admin() && active(t); }
+      match /tournamentMatches/{id} {
+        allow read: if approved();
+        allow create: if staff() && active(t) && guardAdvanced(t) && pending(t,id) &&
+          validSchedule(t,request.resource.data) && (request.resource.data.round == 'F' ? id == 'final' && request.resource.data.label == 'Final' && !exists(slotPath(t)) && getAfter(slotPath(t)).data.matchId == id : id == request.resource.data.label && ((request.resource.data.round == 'PREQF' && id.matches('^PQF[1-8]$')) || (request.resource.data.round == 'QF' && id.matches('^QF[1-4]$')) || (request.resource.data.round == 'SF' && id.matches('^SF[1-2]$')) || (request.resource.data.round == 'SUPER32' && id.matches('^SUPER32([1-9]|1[0-6])$'))));
+        allow update: if staff() && active(t) && guardAdvanced(t) && pending(t,id) &&
+          validSchedule(t,request.resource.data) && changed(resource.data,request.resource.data,['teamAId','teamBId','gameFormat']);
+        allow delete: if admin() && active(t) && guardAdvanced(t) && pending(t,id) && (resource.data.round != 'F' || !existsAfter(slotPath(t)));
+      }
+      match /matchSlots/final {
+        allow read: if staff();
+        allow create: if staff() && active(t) && guardAdvanced(t) && request.resource.data.keys().hasOnly(['matchId']) &&
+          request.resource.data.matchId == 'final' && !exists(schedulePath(t,'final')) && getAfter(schedulePath(t,'final')).data.round == 'F';
+        allow delete: if admin() && active(t) && guardAdvanced(t) && !existsAfter(schedulePath(t,resource.data.matchId));
+      }
+      match /matchManagement/revision {
+        allow read: if staff();
+        allow create, update: if staff() && active(t) && request.resource.data.keys().hasOnly(['revision']) &&
+          request.resource.data.revision == (resource == null ? 0 : resource.data.revision) + 1;
+      }
+      match /live/current {
+        allow read: if staff();
+        allow create, update: if liveWrite(t,resource == null ? {} : resource.data,request.resource.data) &&
+          projectionStampMatches(request.resource.data,getAfter(publicPath(t)).data) &&
+          (request.resource.data.get('gameState',null) == null || (resource != null && game(resource.data) == game(request.resource.data)) || safeGameMetadata(game(request.resource.data)));
+      }
+      match /livePublic/current {
+        allow read: if approved();
+        allow create, update: if staff() && (!exists(livePath(t)) || getAfter(livePath(t)).data != get(livePath(t)).data) &&
+          projectionMatches(getAfter(livePath(t)).data,request.resource.data,resource == null ? {} : game(resource.data));
+      }
+      match /matchResults/{id} {
+        allow read: if staff();
+        allow create: if saveResult(t,id,request.resource.data) && validSummary(request.resource.data,getAfter(summaryPath(t,id)).data);
+        allow delete: if undoResult(t,resource.data) && !existsAfter(summaryPath(t,id));
+      }
+      match /resultSummaries/{id} {
+        allow read: if approved();
+        allow create: if referee() && validSummary(getAfter(resultPath(t,id)).data,request.resource.data) &&
+          !exists(resultPath(t,id)) && existsAfter(resultPath(t,id));
+        allow delete: if undoResult(t,get(resultPath(t,id)).data) && !existsAfter(resultPath(t,id));
       }
     }
-
-    match /appConfig/{documentId} {
-      allow read, write: if signedIn();
+    match /{legacyCollection}/{id} {
+      allow read: if staff() && legacyCollection in ['teams','tournamentMatches','matchResults','matches','tournamentConfig'];
     }
-
-    match /devices/{deviceId} {
-      allow read, write: if signedIn();
-    }
-
-    match /{legacyCollection}/{documentId} {
-      allow read, write: if signedIn()
-        && legacyCollection in ['teams', 'tournamentMatches', 'matchResults', 'matches', 'tournamentConfig'];
-    }
+    match /{document=**} { allow read, write: if false; }
   }
 }

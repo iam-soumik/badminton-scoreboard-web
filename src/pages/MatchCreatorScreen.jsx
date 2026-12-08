@@ -10,15 +10,15 @@ const ROUND_ORDER = ["SUPER32", "PREQF", "QF", "SF", "F"];
 const roundName = round => round === "F" ? "Final" : round === "PREQF" ? "PQF" : round;
 const emptyForm = round => ({ round, label: "", teamAId: "", teamBId: "", editingId: null });
 
-export default function MatchCreatorScreen() {
+export default function MatchCreatorScreen({ canDelete = false } = {}) {
   const tournament = useActiveTournament();
   if (tournament === undefined) return <div>Loading active tournament...</div>;
   if (!tournament) return <div className="round-info">Create and activate a tournament before creating matches.</div>;
   // A tournament switch discards the old form and outstanding display callbacks.
-  return <TournamentMatchCreator key={tournament.id} tournament={tournament} />;
+  return <TournamentMatchCreator key={tournament.id} tournament={tournament} canDelete={canDelete} />;
 }
 
-function TournamentMatchCreator({ tournament }) {
+function TournamentMatchCreator({ tournament, canDelete }) {
   const firstRound = normalizeRound(tournament.firstRound);
   const availableRounds = ROUND_ORDER.slice(Math.max(0, ROUND_ORDER.indexOf(firstRound)));
   const [form, setForm] = useState(() => emptyForm(availableRounds[0]));
@@ -49,7 +49,7 @@ function TournamentMatchCreator({ tournament }) {
   const changeRound = next => { setForm(emptyForm(next)); setOpenRound(next); setError(""); };
 
   async function mutate(operation, matchId) {
-    if (busy || !ready || !tournamentDataReady(cache.read(tournament.id)) || (operation !== "delete" && !canSave)) return;
+    if ((operation === "delete" && !canDelete) || busy || !ready || !tournamentDataReady(cache.read(tournament.id)) || (operation !== "delete" && !canSave)) return;
     setBusy(true); setError("");
     try {
       const changed = await saveTournamentMatch(tournament.id, { operation, matchId, input: { round, label, teamAId, teamBId, gameFormat: form.gameFormat || tournament.gameFormat } });
@@ -113,7 +113,7 @@ function TournamentMatchCreator({ tournament }) {
                 <div className="match-teams">{name(resolvedFinal ? slots.teamA?.id : m.teamAId)} <span>vs</span> {name(resolvedFinal ? slots.teamB?.id : m.teamBId)}</div>
                 <div className="team-actions">
                   <button className="edit-btn" disabled={!ready || busy || completed || (r === "F" && Boolean(conflict))} onClick={() => startEdit(m)}>Edit</button>
-                  <button className="delete-btn" disabled={!ready || busy || completed} onClick={() => { if (window.confirm("Delete this match?")) mutate("delete", m.id); }}>Delete</button>
+                  {canDelete && <button className="delete-btn" disabled={!ready || busy || completed} onClick={() => { if (window.confirm("Delete this match?")) mutate("delete", m.id); }}>Delete</button>}
                 </div>
               </div>;
             })}

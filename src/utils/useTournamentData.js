@@ -4,7 +4,7 @@ import { tournamentCollection } from "./tournament";
 import { ALL_TOURNAMENT_DATA, compactResult, createTournamentDataCache } from "./tournamentDataCache";
 
 const TournamentDataContext = createContext(null);
-const collections = { teams: "teams", matches: "tournamentMatches", results: "matchResults" };
+const collections = { teams: "teams", matches: "tournamentMatches", results: "resultSummaries" };
 
 export function TournamentDataProvider({ children }) {
   const [cache] = useState(() => createTournamentDataCache({
