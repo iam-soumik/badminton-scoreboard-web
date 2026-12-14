@@ -1,6 +1,8 @@
 import { audioDeviceName } from "../utils/audioPanelState";
+import { resolveDeviceAccount } from "../utils/deviceAccountIdentity";
+import DeviceAccountIdentity from "./DeviceAccountIdentity";
 
-export default function AdminAudioSection({ state, isOnline, onChange, message }) {
+export default function AdminAudioSection({ state, isOnline, onChange, message, accountsByUid }) {
   const { verified, assigned, assignment, owner, rows, canDisable, controlsReasons, assignmentReasons } = state;
   return <section className="admin-device-card admin-audio-section"><h2>Match audio</h2>
     <p className="audio-owner" role="status">{!verified ? "Audio assignment is not server verified." : assigned ? `Output assigned to ${audioDeviceName(owner)}` : assignment?.deviceId ? `Recorded assignment: ${owner ? audioDeviceName(owner) : assignment.deviceId}. Verify eligibility before relying on playback.` : "No device assigned — audio muted by default."}</p>
@@ -13,6 +15,7 @@ export default function AdminAudioSection({ state, isOnline, onChange, message }
       const targetReasons = reasons.filter(reason => !assignmentReasons.includes(reason));
       return <div key={device.id} className="admin-audio-row"><div className="audio-device-info" id={id}>
         <strong>{audioDeviceName(device)}</strong> <span className={`admin-mode mode-${device.mode}`}>{device.mode}</span>
+        <DeviceAccountIdentity identity={resolveDeviceAccount(device, accountsByUid)} />
         <div className="audio-device-status">{eligible ? verified ? "Eligible device mode and authority" : "Potentially eligible — awaiting server confirmation" : "Not eligible for audio"}{verified && assigned && owner?.id === device.id ? " · Assigned output" : ""}</div>
         {targetReasons.map(reason => <p key={reason}>{reason}</p>)}
         {eligible && assignmentReasons.length > 0 && <small>{controlsReasons.length ? "Resolve the assignment restrictions above." : "Prepare and synchronize a match first."}</small>}

@@ -96,6 +96,11 @@
 .device-icon { flex: 0 0 40px; height: 40px; display: grid; place-items: center; background: #22354b; border-radius: 10px; color: #b9d8ff; }
 .device-icon .ui-icon { width: 22px; height: 22px; }
 .device-system { margin: 4px 0 0; color: var(--ui-muted); font-size: 12px; }
+.device-account { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; margin-top: 10px; padding: 9px 10px; background: var(--ui-surface-alt); border-radius: 8px; border: 1px solid var(--ui-border); }
+.device-account-label, .device-account-email { color: var(--ui-muted); font-size: 12px; }
+.device-account strong { font-size: 14px; line-height: 1.35; min-width: 0; }
+.device-account-disabled { color: #ffe0a1; font-size: 12px; }
+.device-facts small { display: block; margin-top: 4px; }
 .device-facts, .device-details { display: grid; gap: 8px 12px; margin: 14px 0; }
 .device-facts { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .device-facts dt, .device-details dt { color: var(--ui-muted); font-size: 12px; margin-bottom: 4px; }

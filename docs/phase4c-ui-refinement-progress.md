@@ -62,3 +62,35 @@ Emulator configuration: `firebase.test.json`, demo project `demo-badminton-secur
 ## Follow-up: greater separation between menu colours
 
 2026-12-14: Responded to manual feedback that several pastels appeared similar. Updated only the nine home-menu backgrounds: leafy green `#A5D59A`, pink `#E5A4C5`, peach `#F4B48C`, sky blue `#8FBCEB`, turquoise `#72C9C4`, lavender `#BCA4E9`, golden yellow `#F2D36F`, light slate `#B6BDC3` and warm taupe `#D8C5AF` in menu order. Existing dark text, matte styling, icons, layout, sign out and permissions remain unchanged. Focused responsive management suite: 13/13 passed, including contrast and unique-palette tests. No browser automation or deployment.
+
+## Follow-up: device account identification
+
+2026-12-14: Continued committed Phase 4C (`47121db`), preserving the pastel refinement and the pre-existing modified hosting cache. No Git staging command, commit, push, deployment, production Firebase access or Phase 8 work was performed. The workspace staged the source/test changes externally during validation; both index and working-tree diff checks passed, and HEAD remained unchanged.
+
+- Every Admin device card now shows its nickname (or system-name title), system name, registered account name/email, account roles, mode and heartbeat. Account identity is visible above controls, not hidden in Device details. Long values wrap. When the approved name is absent, email identifies the account; legacy records with neither use a shortened UID and a not-recorded email message. Missing or unverified account records are distinguished from known legacy accounts. Account-disabled status and registered-device role differences are visible, without changing any control eligibility or transaction. Full UID remains in Device details.
+- Audio assignment rows also show the same account identity to help distinguish target devices with identical system names; audio eligibility and exclusive assignment safeguards remain untouched.
+- Search matches name, email, nickname, system name, device ID and account UID, case-insensitively using loaded data. Account joins use the exact `device.userId` against the authoritative `appUsers` document ID; no name, nickname or browser matching. Changes to the confirmed account snapshot or device list recompute the join; no stale cached/pending profile is used to identify a takeover target. The approved account record is the source of truth, not a fresh Firebase Auth directory lookup. Legacy accounts cannot reveal absent profile information, and Auth-only profile changes not persisted to `appUsers` are outside this enhancement.
+- Phase 4B `UserManagement.jsx` previously owned both the `appUsers` and registration-request watches. `useAdminAccounts.js` now owns the single approved-account collection watch for the authorized Admin Panel visit; `AdminPanel.jsx` passes the same dataset to User Management and uses its UID map for Devices and Audio. The registration-request watch is still lazy in Users. Explicit Retry restarts only the failed/unverified dataset; the shared account watch is cleaned up on exit/authorization change and never starts for a Referee or Viewer without Admin privileges. Account list errors clear the dataset; on cached/pending results, device identities are marked unverified rather than displayed as current. The existing server rules (`appUsers` list Admin-only, get self or Admin; devices list Admin-only) are unchanged. No email or name is written to device docs or public projections.
+
+### Firestore read impact
+
+Let N be the number of documents in the `appUsers` collection, including legacy/disabled accounts. An Admin visit that previously stayed outside Users now initiates one approved-account collection watch; a fresh server result reads N documents (Firestore minimum query charge if empty), plus any applicable existing rules-dependent authorization read. If Users would have been opened during the same visit, this is the same initial collection query moved earlier; Devices/Audio/Users share it instead of reading it again on each tab switch. Subsequent account changes use the existing snapshot stream. SDK reconnect/explicit Retry may incur a fresh query read depending on server/cache state. No additional query per device, no query per search/filter, no added writes, no new heartbeat operation or polling, no extra registration-request watch. Server billing counts were not measured against production; this is the precise query-level change and document-read formula, not an asserted production quota total.
+
+### Actual validation
+
+| Check | Result |
+| --- | --- |
+| Focused device-card, identity and shared-watch tests | 24/24 passed |
+| Full application regression suite | 381/381 passed (11 new) |
+| Full Firebase Emulator security tests | 18/18 passed (1 new) |
+| Full tournament lifecycle integration | 1/1 passed |
+| Combined | 400/400 passed; all 388 previous tests preserved |
+| Production build | Passed (existing Vite large-chunk warning, 764.94 kB minified JS) |
+| ESLint | Passed |
+| `git diff --check`, `git diff --cached --check` | Passed (existing LF/CRLF notices only) |
+
+New coverage includes nickname and system-title rendering, direct registered name/email, email-only/legacy/unverified identity, same account across devices, different accounts on identical systems, search through all six fields, confirmed account updates/removal/reassociation, one shared listener and cleanup, non-Admin/cached/pending/permission-denied handling, current role vs registered role presentation, and unchanged device/audio controls. The new real emulator security test proves Admin UID-based profile joins across three identically named devices, account lists and cross-account gets denied to both Referee and Viewer, and no profile PII in device records.
+
+Emulator runs used `firebase.test.json`, isolated project `demo-badminton-security-tests`, Auth 19099, Firestore 18080. Lifecycle workload unchanged: 22 matches, 754 rallies, 845 live-write calls, 23 result saves, one result delete, 848 public snapshots, four pointer events. Rules, scoring, authority, Pull, recovery, account authorization and tournament isolation remain unchanged.
+
+Manual acceptance remains pending: confirm desktop/mobile wrapping with long names/emails, two different accounts on identical system names, multiple devices on one account, legacy fallback, search, tab-switch reuse, role/name updates to approved records and identification in Audio. Confirm the existing device controls and colour refinement visually. No browser automation, Computer Use, screenshot capture or physical-device testing was performed.

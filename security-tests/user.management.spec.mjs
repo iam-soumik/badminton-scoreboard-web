@@ -32,6 +32,32 @@ async function verify(a){
 const denied=p=>assert.rejects(p,e=>e.code==="permission-denied");
 const own=(a,c)=>doc(a.db,c,a.uid);
 after(async()=>{await Promise.all(dbs.map(terminate));await Promise.all(apps.map(deleteApp));});
+
+test("Admin device account directory resolves approved profiles by UID while Referee and Viewer cannot read other profiles", {timeout:90000}, async()=>{
+  const admin=await account("identity-admin",["admin"]), ref=await account("identity-ref",["referee"]), viewer=await account("identity-viewer",["viewer"]);
+  for (const [target,role,name] of [[ref,"referee","Court Referee"],[viewer,"viewer","Hall Viewer"]]) {
+    await seed(`appUsers/${target.uid}`,{roles:{arrayValue:{values:[{stringValue:role}]}},disabled:{booleanValue:false},displayName:{stringValue:name},email:{stringValue:target.user.email}});
+  }
+  for (const [target,role,suffix] of [[ref,"referee","phone"],[ref,"referee","second"],[viewer,"viewer","display"]]) {
+    await registerApprovedDevice({db:target.db,uid:target.uid,roles:[role],deviceId:`${prefix}-identity-${suffix}`,systemName:"Android Chrome Mobile"});
+  }
+  const profiles=await getDocsFromServer(collection(admin.db,"appUsers"));
+  const byUid=new Map(profiles.docs.map(record=>[record.id,record.data()]));
+  assert.equal(byUid.get(ref.uid).displayName,"Court Referee");
+  assert.equal(byUid.get(viewer.uid).email,viewer.user.email);
+  const devices=await getDocsFromServer(collection(admin.db,"devices"));
+  const registered=devices.docs.filter(record=>[ref.uid,viewer.uid].includes(record.data().userId));
+  assert.equal(registered.length,3);
+  assert.equal(registered.filter(record=>byUid.get(record.data().userId).email===ref.user.email).length,2);
+  assert.ok(registered.every(record=>record.data().email===undefined && record.data().displayName===undefined));
+  for (const [actor,other] of [[ref,viewer],[viewer,ref]]) {
+    assert.equal((await getDocFromServer(own(actor,"appUsers"))).data().email,actor.user.email);
+    await denied(getDocFromServer(doc(actor.db,"appUsers",other.uid)));
+    await denied(getDocsFromServer(collection(actor.db,"appUsers")));
+    await denied(getDocsFromServer(collection(actor.db,"devices")));
+  }
+});
+
 test("real Auth registration, verified onboarding, atomic approval, secure device registration, role changes and revocation",{timeout:90000},async()=>{
   const admin=await account("admin",["admin"]), ref=await account("ref"), viewer=await account("viewer"), reject=await account("reject"), otherAdmin=await account("other-admin");
   assert.equal(ref.user.displayName,"ref");

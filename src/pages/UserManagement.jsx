@@ -44,25 +44,25 @@ function UserCard({ item, devices, isOnline, authority, audio, ready, operate, b
     <button disabled={!ready || auditBusy} onClick={history}>View account activity</button>{typeof audit === "string" ? <p>{audit}</p> : audit && <ul>{audit.length === 0 && <li>No recorded authorization changes.</li>}{audit.map((a,i) => <li key={i}>{dateLabel(a.at)} · {a.action} · {roleLabel(a.previousRoles)} → {roleLabel(a.roles)} · {a.disabled ? "Disabled" : "Enabled"} · Admin {a.actorUid}</li>)}</ul>}
   </article>;
 }
-export default function UserManagement({ devices, isOnline, authority, audio, ready }) {
-  const [accounts, setAccounts] = useState(null), [requests, setRequests] = useState(null);
-  const [verified, setVerified] = useState({ accounts: false, requests: false });
+export default function UserManagement({ accountDirectory, devices, isOnline, authority, audio, ready }) {
+  const { accounts, verified: accountsVerified, error: accountError, retry: retryAccounts } = accountDirectory;
+  const [requests, setRequests] = useState(null);
+  const [requestsVerified, setRequestsVerified] = useState(false);
   const [filter, setFilter] = useState("all"), [role, setRole] = useState("all"), [search, setSearch] = useState("");
   const [message, setMessage] = useState(""), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0);
   const lock = useRef(false);
   useEffect(() => {
     let active = true;
-    const listen = (path, key, setter) => onSnapshot(collection(db, path), { includeMetadataChanges: true }, snap => {
+    const stop = onSnapshot(collection(db, "userRegistrationRequests"), { includeMetadataChanges: true }, snap => {
       if (!active) return;
       const confirmed = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
-      setVerified(value => ({ ...value, [key]: confirmed }));
-      if (confirmed) setter(snap.docs.map(s => ({ ...s.data(), uid: s.id })));
-    }, () => { if (active) { setVerified(value => ({ ...value, [key]: false })); setMessage("Unable to load server-confirmed user data. Retry when connected."); } });
-    const a = listen("appUsers", "accounts", setAccounts), r = listen("userRegistrationRequests", "requests", setRequests);
-    return () => { active = false; a(); r(); };
+      setRequestsVerified(confirmed);
+      if (confirmed) setRequests(snap.docs.map(s => ({ ...s.data(), uid: s.id })));
+    }, () => { if (active) { setRequestsVerified(false); setMessage("Unable to load server-confirmed registration requests. Retry when connected."); } });
+    return () => { active = false; stop(); };
   }, [attempt]);
   async function operate(uid, operation) {
-    if (lock.current || !ready || !verified.accounts || !verified.requests) return;
+    if (lock.current || !ready || !accountsVerified || !requestsVerified) return;
     lock.current = true; setBusy(true); setMessage("");
     try { setMessage(await manageAccount(db, auth.currentUser?.uid, uid, operation)); }
     catch (error) { setMessage(error.code === "permission-denied" ? "Server rejected the operation. Check authority, account status and permissions." : error.message || "Operation failed."); }
@@ -73,10 +73,10 @@ export default function UserManagement({ devices, isOnline, authority, audio, re
   for (const r of requests || []) if (!items.some(i => i.uid === r.uid)) items.push({ uid: r.uid, request: r });
   const status = i => i.account ? i.account.disabled ? "disabled" : "enabled" : i.request.status;
   const filtered = items.filter(i => (filter === "all" || status(i) === filter) && (role === "all" || i.account?.roles?.includes(role)) && [i.uid,i.account?.displayName,i.account?.email,i.request?.displayName,i.request?.email].join(" ").toLowerCase().includes(search.toLowerCase()));
-  const confirmed = ready && verified.accounts && verified.requests;
+  const confirmed = ready && accountsVerified && requestsVerified;
   return <section className="user-management"><h2>User Management</h2><p>Share the application login page with new users. They register and verify their email, then you approve access here. Account roles are separate from device modes.</p>
     <div className="admin-metrics">{[["Approved", accounts?.length || 0], ...["enabled","disabled","pending","rejected"].map(s => [s, items.filter(i => status(i) === s).length])].map(([label,count]) => <div key={label}><small>{label}</small><strong>{count}</strong></div>)}</div>
-    {!verified.accounts || !verified.requests ? <p role="status">Waiting for server-confirmed user information. <button onClick={() => { setVerified({ accounts: false, requests: false }); setAttempt(n => n + 1); }}>Retry</button></p> : null}
+    {!accountsVerified || !requestsVerified ? <p role="status">{accountError === "permission-denied" ? "Permission denied loading approved accounts." : accountError ? "Unable to load approved accounts." : "Waiting for server-confirmed user information."} <button onClick={() => { if (!accountsVerified) retryAccounts(); if (!requestsVerified) { setRequestsVerified(false); setAttempt(n => n + 1); } }}>Retry</button></p> : null}
     {message && <p role="status">{message}</p>}
     <div className="admin-filters">
       <label>Search users<input placeholder="Name, email or UID" value={search} onChange={e => setSearch(e.target.value)} /></label>

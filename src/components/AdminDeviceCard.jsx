@@ -1,4 +1,6 @@
 import UiIcon from "./UiIcon";
+import DeviceAccountIdentity from "./DeviceAccountIdentity";
+import { resolveDeviceAccount } from "../utils/deviceAccountIdentity";
 
 const modeNames = { primary: "Primary", active: "Active", standby: "Standby", projector: "Projector" };
 const formatTime = value => {
@@ -8,11 +10,12 @@ const formatTime = value => {
 
 // Display only: the calling AdminPanel retains all transaction and authorization checks.
 export default function AdminDeviceCard({
-  device, ready, recentHeartbeat, authority, tournamentId, editing, nickname,
+  device, accountIdentity = resolveDeviceAccount(device), ready, recentHeartbeat, authority, tournamentId, editing, nickname,
   onNicknameChange, onEdit, onSave, onCancel, onPrimary, onActive, onStandby, onProjector,
 }) {
   const d = device;
-  const title = d.nickName || d.systemName || "Device";
+  const nick = typeof d.nickName === "string" ? d.nickName.trim() : "";
+  const title = nick || d.systemName || "Device";
   const mode = modeNames[d.mode] || "Unverified mode";
   const isPrimary = d.mode === "primary";
   const isProjector = d.mode === "projector";
@@ -29,12 +32,14 @@ export default function AdminDeviceCard({
   return <article className={`admin-device-card device-card${currentPrimary ? " current-primary" : ""}`}>
     <div className="admin-card-head">
       <div className="device-identity"><span className="device-icon"><UiIcon name={icon} /></span>
-        <div><h3>{title}</h3>{d.nickName && d.systemName && d.nickName !== d.systemName && <p className="device-system">{d.systemName}</p>}</div>
+        <div><h3>{title}</h3>{nick && d.systemName && nick !== d.systemName && <p className="device-system">{d.systemName}</p>}</div>
       </div>
       <span className={`admin-mode mode-${modeNames[d.mode] ? d.mode : "unknown"}`}>{currentPrimary ? "Current Primary" : mode}</span>
     </div>
+    <DeviceAccountIdentity identity={accountIdentity} />
     <dl className="device-facts">
-      <div><dt>Account roles</dt><dd>{d.permissions?.join(", ") || "Not verified / legacy"}</dd></div>
+      <div><dt>{accountIdentity?.roles ? "Account roles" : "Registered roles"}</dt><dd>{(accountIdentity?.roles ?? d.permissions)?.join(", ") || "Not verified / legacy"}</dd>
+        {accountIdentity?.roles && (accountIdentity.roles.length !== (d.permissions?.length || 0) || accountIdentity.roles.some(role => !d.permissions?.includes(role))) && <small>Device roles: {d.permissions?.join(", ") || "Not recorded"}</small>}</div>
       <div><dt>Heartbeat</dt><dd className={`device-heartbeat${recentHeartbeat ? " recent" : ""}`}><span className="device-status-dot" aria-hidden="true" />{recentHeartbeat ? "Recent heartbeat" : "Offline / unverified"}</dd></div>
     </dl>
     {isPrimary && <p className={`device-pull-status${d.requiresManualPull ? " pull-required" : ""}`}>{d.requiresManualPull ? "Mandatory Pull required" : "Pull confirmation recorded"}{!currentPrimary && " · Verify assignment"}</p>}

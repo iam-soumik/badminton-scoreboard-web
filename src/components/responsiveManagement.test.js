@@ -11,6 +11,7 @@ import * as utility from "../utils/utility.js";
 import * as tournamentDataCache from "../utils/tournamentDataCache.js";
 import * as userProfile from "../utils/userProfile.js";
 import * as audioPanel from "../utils/audioPanelState.js";
+import * as deviceAccounts from "../utils/deviceAccountIdentity.js";
 
 // Render the real presentation components in Node; Firebase and data hooks
 // are isolated fixtures, and no browser or network is involved.
@@ -29,7 +30,8 @@ const icon = load("./UiIcon.jsx");
 const back = load("./BackButton.jsx", { "./UiIcon": icon });
 const top = load("./TopBar.jsx", { "./BackButton": back });
 const round = load("./RoundDisclosure.jsx", { "./UiIcon": icon });
-const card = load("./AdminDeviceCard.jsx", { "./UiIcon": icon });
+const identityCard = load("./DeviceAccountIdentity.jsx");
+const card = load("./AdminDeviceCard.jsx", { "./UiIcon": icon, "./DeviceAccountIdentity": identityCard, "../utils/deviceAccountIdentity": deviceAccounts });
 const render = (module, props) => renderToStaticMarkup(createElement(module.default, props));
 const button = (markup, label) => markup.match(new RegExp(`<button[^>]*>${label}</button>`))?.[0];
 const isDisabled = (markup, label) => {
@@ -130,7 +132,7 @@ test("profile Sign out keeps confirmation and delegates only to existing Firebas
 });
 
 test("audio section renders actual disabled reasons, owner, heartbeat advisory and eligible choices", () => {
-  const component = load("./AdminAudioSection.jsx", { "../utils/audioPanelState": audioPanel });
+  const component = load("./AdminAudioSection.jsx", { "../utils/audioPanelState": audioPanel, "../utils/deviceAccountIdentity": deviceAccounts, "./DeviceAccountIdentity": identityCard });
   const devices = [{ id: "p", systemName: "Court phone", mode: "primary", authorityEpoch: 2 }, { id: "j", systemName: "Hall display", mode: "projector" }, { id: "s", systemName: "Standby phone", mode: "standby" }];
   const input = { activeTournament: { id: "t1" }, devices, localDevice: { permissions: ["admin"], userId: "a", _serverVerified: true }, uid: "a", tabGranted: true, syncStatus: "connected", live: { tournamentId: "t1", verified: true, data: { authority: { deviceId: "p", epoch: 2, tournamentId: "t1" } } } };
   const markup = state => render(component, { state, isOnline: () => false, onChange() {} });
@@ -197,6 +199,56 @@ test("Projector status is distinct and device identity is not repeated", () => {
   assert.match(markup, /<details>.*Device ID.*device-1/);
   assert.match(deviceMarkup({ ...baseDevice, nickName: "Court A" }), /Court A.*Windows · Chrome · Desktop/);
   assert.equal(isDisabled(markup, "Set Primary"), true);
+});
+
+test("device identity is directly visible with nickname or system-name title and current account roles", () => {
+  const accounts = new Map([[baseDevice.userId, { displayName: "Court Referee", email: "court@example.test", roles: ["referee"] }]]);
+  const identity = deviceAccounts.resolveDeviceAccount(baseDevice, accounts);
+  const named = deviceMarkup({ ...baseDevice, nickName: "Court A" }, { accountIdentity: identity });
+  const main = named.split("<details>")[0];
+  assert.match(main, /<h3>Court A<\/h3>.*Windows/);
+  assert.match(main, /Registered user.*Court Referee.*court@example.test.*Account roles.*referee/);
+  assert.equal(isDisabled(named, "Set Primary"), false);
+  assert.match(named, /Assign as Projector/);
+  for (const nickName of [undefined, "", "   "]) {
+    const markup = deviceMarkup({ ...baseDevice, nickName }, { accountIdentity: identity });
+    assert.match(markup, /<h3>Windows.*Desktop<\/h3>/);
+    assert.match(markup.split("<details>")[0], /Court Referee.*court@example.test/);
+  }
+});
+
+test("device cards distinguish accounts with the same system name and keep account records separate from device controls", () => {
+  const devices = [baseDevice, { ...baseDevice, id: "device-2" }, { ...baseDevice, id: "device-3", userId: "different" }];
+  const accounts = new Map([[baseDevice.userId, { displayName: "Court Referee", email: "first@example.test", roles: ["referee"] }], ["different", { displayName: "Hall Viewer", email: "second@example.test", roles: ["viewer"], disabled: true }]]);
+  const markup = devices.map(device => deviceMarkup(device, { accountIdentity: deviceAccounts.resolveDeviceAccount(device, accounts) }));
+  assert.ok(markup.slice(0, 2).every(html => html.includes("first@example.test") && !html.includes("second@example.test")));
+  assert.match(markup[2], /Hall Viewer.*second@example.test.*Account disabled.*Account roles.*viewer.*Device roles: referee/);
+  assert.doesNotMatch(markup[2], /first@example.test/);
+  // The UI enhancement is display only; existing server/transaction gating is unchanged.
+  assert.equal(isDisabled(markup[2], "Set Primary"), false);
+});
+
+test("device cards use email once when no display name and expose only shortened UID for missing profile", () => {
+  const device = { ...baseDevice, userId: "abcdefghijklmnop123456789" };
+  const emailOnly = deviceMarkup(device, { accountIdentity: deviceAccounts.resolveDeviceAccount(device, new Map([[device.userId, { email: "legacy@example.test" }]])) });
+  assert.equal((emailOnly.match(/legacy@example.test/g) || []).length, 1);
+  const legacy = deviceMarkup(device, { accountIdentity: deviceAccounts.resolveDeviceAccount(device, new Map([[device.userId, { roles: ["referee"] }]])) });
+  assert.match(legacy.split("<details>")[0], /Legacy account \(abcdef\.\.\.6789\).*Email not recorded/);
+  assert.doesNotMatch(legacy.split("<details>")[0], /abcdefghijklmnop123456789/);
+  assert.match(legacy, /Account ID.*abcdefghijklmnop123456789/);
+  const waiting = deviceMarkup(device);
+  assert.match(waiting, /Account unverified/);
+  assert.doesNotMatch(waiting, /Legacy account/);
+});
+
+test("audio target rows identify the owning account without changing button eligibility", () => {
+  const component = load("./AdminAudioSection.jsx", { "../utils/audioPanelState": audioPanel, "../utils/deviceAccountIdentity": deviceAccounts, "./DeviceAccountIdentity": identityCard });
+  const devices = [{ ...baseDevice, id: "j", mode: "projector" }, { ...baseDevice, id: "s", userId: "another", mode: "standby" }];
+  const accountsByUid = new Map([[baseDevice.userId, { displayName: "Speaker", email: "speaker@example.test" }], ["another", { displayName: "Standby", email: "standby@example.test" }]]);
+  const state = audioPanel.audioPanelState({ activeTournament: { id: "t1" }, devices, localDevice: { permissions: ["admin"], userId: "a", _serverVerified: true }, uid: "a", tabGranted: true, syncStatus: "connected", live: { tournamentId: "t1", verified: true, data: { gameState: { prematch: { tournamentMatchId: "QF1" } } } } });
+  const markup = render(component, { state, accountsByUid, isOnline: () => true, onChange() {} });
+  assert.match(markup, /Speaker.*speaker@example.test.*Standby.*standby@example.test/);
+  assert.equal((markup.match(/<button[^>]*disabled[^>]*>Assign audio<\/button>/g) || []).length, 1);
 });
 
 function matchCreator(status = "ready") {
