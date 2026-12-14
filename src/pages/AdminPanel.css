@@ -1,1 +1,148 @@
-.admin-dashboard{max-width:1200px;margin:auto;padding:24px;color:#e7edf5}.admin-dashboard header,.admin-card-head,.admin-audio-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.admin-dashboard h1{margin:6px 0}.admin-eyebrow,.admin-dashboard small{color:#a5b4ca;font-size:.8rem}.admin-metrics,.admin-device-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:18px 0}.admin-metrics>div,.admin-device-card{background:#151f30;border:1px solid #314058;border-radius:12px;padding:16px;min-width:0}.admin-metrics strong{display:block;font-size:1.2rem;margin-top:6px;overflow-wrap:anywhere}.admin-tabs,.admin-actions,.admin-filters{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.admin-dashboard button,.admin-dashboard input,.admin-dashboard select{background:#23324a;color:#eef4ff;border:1px solid #455873;border-radius:8px;padding:10px}.admin-dashboard button[aria-pressed=true]{background:#285fb0}.admin-dashboard button:disabled{opacity:.42;cursor:not-allowed}.admin-pill{background:#263a54;border-radius:999px;padding:5px 10px;font-size:.82rem}.admin-device-card h3{margin:0}.admin-device-card small{overflow-wrap:anywhere}.admin-audio-row{border-top:1px solid #314058;padding:12px 0}.admin-filters input{flex:1;min-width:180px}@media(max-width:500px){.admin-dashboard{padding:12px}.admin-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.admin-dashboard {
+  width: 100%;
+  min-width: 0;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(12px, 3vw, 28px);
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}
+.admin-dashboard h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); }
+.admin-dashboard h2 { margin-top: 0; }
+.admin-heading, .admin-card-head, .admin-audio-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.admin-heading { margin-bottom: 16px; }
+.admin-dashboard small { color: var(--ui-muted); font-size: .8rem; }
+.admin-metrics, .admin-device-grid {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+}
+.admin-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.admin-device-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+.admin-metrics > div, .admin-device-card {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+}
+.admin-metrics strong { display: block; font-size: 1.12rem; margin-top: 6px; overflow-wrap: anywhere; }
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--ui-surface-alt);
+  border: 1px solid var(--ui-border);
+  margin: 16px 0;
+}
+.admin-tabs button { flex: 1 1 100px; }
+.admin-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.admin-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin: 12px 0;
+}
+.admin-filters label { display: grid; gap: 5px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--ui-muted); }
+.admin-dashboard button, .admin-dashboard input, .admin-dashboard select {
+  background: #24344b;
+  color: var(--ui-text);
+  border: 1px solid #465b75;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  color-scheme: dark;
+}
+.admin-filters input, .admin-filters select { width: 100%; min-height: 44px; }
+.admin-dashboard button { font-weight: 600; }
+.admin-dashboard button[aria-pressed=true] { background: #285fb0; border-color: #72a5ff; }
+.admin-dashboard button:disabled { opacity: .48; cursor: not-allowed; }
+.admin-pill, .admin-mode {
+  display: inline-flex;
+  align-items: center;
+  background: #263a54;
+  color: #e4eefc;
+  border: 1px solid #476181;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: .78rem;
+  font-weight: 650;
+  max-width: 100%;
+}
+.admin-pill.sync-connected, .admin-mode.mode-primary { background: #103925; color: #bcf7ce; border-color: #36865a; }
+.admin-pill.sync-error { background: #57202b; color: #ffced1; border-color: #bc5563; }
+.admin-pill.sync-connecting, .admin-pill.sync-cached { background: #4b3518; color: #ffdfa9; border-color: #8e7134; }
+.admin-mode.mode-active { color: #b9d8ff; background: #203957; }
+.admin-mode.mode-projector { color: #e5d5ff; border-color: #7456b5; background: #3a295e; }
+.admin-mode.mode-standby { color: #d8dee6; border-color: #556273; background: #293442; }
+.admin-device-card h3 { margin: 0; font-size: 16px; line-height: 1.3; }
+.admin-device-card small, .admin-device-card p { overflow-wrap: anywhere; }
+.admin-device-card.current-primary { border-color: #3d9565; }
+.device-identity { display: flex; align-items: center; gap: 10px; flex: 1 1 180px; min-width: 0; }
+.device-identity > div { min-width: 0; }
+.device-icon { flex: 0 0 40px; height: 40px; display: grid; place-items: center; background: #22354b; border-radius: 10px; color: #b9d8ff; }
+.device-icon .ui-icon { width: 22px; height: 22px; }
+.device-system { margin: 4px 0 0; color: var(--ui-muted); font-size: 12px; }
+.device-facts, .device-details { display: grid; gap: 8px 12px; margin: 14px 0; }
+.device-facts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.device-facts dt, .device-details dt { color: var(--ui-muted); font-size: 12px; margin-bottom: 4px; }
+.device-facts dd, .device-details dd { margin: 0; min-width: 0; font-size: 13px; text-transform: none; overflow-wrap: anywhere; }
+.device-heartbeat { display: flex; align-items: baseline; gap: 5px; color: #d5c8b4; }
+.device-heartbeat.recent { color: #afe8c1; }
+.device-status-dot { width: 8px; height: 8px; border-radius: 50%; background: #ab9479; flex: 0 0 8px; }
+.device-heartbeat.recent .device-status-dot { background: #52c98b; }
+.device-pull-status { padding: 8px; color: #b8e7c5; background: #153a29; border: 1px solid #377451; border-radius: 7px; font-size: 12px; margin: 0 0 12px; }
+.device-pull-status.pull-required { background: #3d3019; color: #ffe0a1; border-color: #826a34; }
+.device-action-group { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ui-border); }
+.device-action-group h4 { margin: 0 0 9px; font-size: 13px; font-weight: 650; color: var(--ui-muted); display: flex; align-items: center; gap: 6px; }
+.device-action-group small { display: block; margin-top: 8px; }
+.device-scoring-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.device-scoring-actions .action-primary, .current-primary-label { grid-column: 1 / -1; }
+.admin-dashboard .action-primary { background: #147344; color: #fff; border-color: #47a776; }
+.admin-dashboard .action-active { background: #285487; border-color: #6287b8; }
+.admin-dashboard .action-projector { background: #53398b; border-color: #8769c9; }
+.current-primary-label, .projector-current { color: #bceccd; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 0; }
+.projector-current { color: #e1d0ff; }
+.projector-action .ui-icon { width: 17px; height: 17px; }
+.device-secondary { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ui-border); }
+.device-secondary details { flex: 1 1 120px; min-width: 0; }
+.device-secondary details summary { cursor: pointer; min-height: 40px; padding: 10px 0; font-size: 13px; color: var(--ui-muted); }
+.device-details { font-size: 12px; }
+.nickname-actions { margin: 0; flex: 1 1 100%; }
+.nickname-actions input { flex: 1 1 100%; }
+.admin-audio-row { border-top: 1px solid var(--ui-border); padding: 12px 0; }
+.admin-audio-section .audio-owner { font-weight: 650; }
+.audio-reasons { border: 1px solid #8e7134; background: #3d3019; color: #ffe0a1; padding: 12px; border-radius: 8px; margin: 12px 0; }
+.audio-reasons ul { margin: 6px 0 0; padding-left: 20px; }
+.audio-device-info { flex: 1 1 220px; min-width: 0; }
+.audio-device-info p, .audio-device-info small, .audio-device-status { font-size: 13px; margin: 5px 0; }
+.audio-device-status { color: var(--ui-muted); }
+.audio-device-info .audio-warning { color: #ffe0a1; }
+.admin-empty { color: var(--ui-muted); padding: 16px; background: var(--ui-surface); border-radius: 8px; }
+@media (max-width: 850px) {
+  .admin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-filters label:first-child, .admin-filters > input:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 500px) {
+  .admin-device-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-dashboard button { min-height: 44px; padding: 8px 10px; }
+  .admin-metrics strong { font-size: 1rem; }
+  .admin-tabs button { flex-basis: 86px; }
+  .device-identity { flex-basis: 150px; }
+  .device-facts { gap: 8px; }
+  .device-secondary details summary { min-height: 44px; }
+}

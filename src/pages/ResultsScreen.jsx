@@ -106,6 +106,7 @@ export default function ResultsScreen({ publicView = false }) {
         {Object.entries(groupedResults).map(([round, matches]) => (
             <div key={round} className="round-section">
                 <h2 className="round-title">{round}</h2>
+                <div className="results-table-scroll" role="region" aria-label={`${round} results`} tabIndex={0}>
                 <table className="results-table">
                     <thead>
                         <tr>
@@ -139,6 +140,7 @@ export default function ResultsScreen({ publicView = false }) {
                     </tbody>
 
                 </table>
+                </div>
 
             </div>
 

@@ -1,0 +1,25 @@
+import { audioDeviceName } from "../utils/audioPanelState";
+
+export default function AdminAudioSection({ state, isOnline, onChange, message }) {
+  const { verified, assigned, assignment, owner, rows, canDisable, controlsReasons, assignmentReasons } = state;
+  return <section className="admin-device-card admin-audio-section"><h2>Match audio</h2>
+    <p className="audio-owner" role="status">{!verified ? "Audio assignment is not server verified." : assigned ? `Output assigned to ${audioDeviceName(owner)}` : assignment?.deviceId ? `Recorded assignment: ${owner ? audioDeviceName(owner) : assignment.deviceId}. Verify eligibility before relying on playback.` : "No device assigned — audio muted by default."}</p>
+    <p>Choose one eligible device, open its Scoreboard or Projector display, and select Initialize Audio (or Test Audio if already initialized). Confirm the previous speaker has stopped before transferring. Playback initialization is local; this panel cannot verify audible output. The server checks account authorization and authority again when assigning.</p>
+    {assignmentReasons.length > 0 && <div className="audio-reasons" role="status"><strong>Assignment unavailable</strong><ul>{assignmentReasons.map(reason => <li key={reason}>{reason}</li>)}</ul></div>}
+    <button type="button" disabled={!canDisable} onClick={() => onChange(null)}>Disable all audio</button>
+    {rows.length === 0 && <p>No registered devices available.</p>}
+    {rows.map(({ device, eligible, reasons, canAssign, pullRequired }) => {
+      const id = `audio-reason-${device.id}`;
+      const targetReasons = reasons.filter(reason => !assignmentReasons.includes(reason));
+      return <div key={device.id} className="admin-audio-row"><div className="audio-device-info" id={id}>
+        <strong>{audioDeviceName(device)}</strong> <span className={`admin-mode mode-${device.mode}`}>{device.mode}</span>
+        <div className="audio-device-status">{eligible ? verified ? "Eligible device mode and authority" : "Potentially eligible — awaiting server confirmation" : "Not eligible for audio"}{verified && assigned && owner?.id === device.id ? " · Assigned output" : ""}</div>
+        {targetReasons.map(reason => <p key={reason}>{reason}</p>)}
+        {eligible && assignmentReasons.length > 0 && <small>{controlsReasons.length ? "Resolve the assignment restrictions above." : "Prepare and synchronize a match first."}</small>}
+        {pullRequired && <p>Complete mandatory Pull and operator confirmation on this Primary before playback.</p>}
+        {!isOnline(device.lastHeartbeat) && <p className="audio-warning">Heartbeat stale or unavailable; playback cannot be verified. Check the device connection. Idle, paused and Projector devices may have older heartbeats.{eligible && " This does not block assignment."}</p>}
+      </div><button type="button" disabled={!canAssign} aria-describedby={id} onClick={() => onChange(device.id)}>Assign audio</button></div>;
+    })}
+    {message && <p role="status">{message}</p>}
+  </section>;
+}

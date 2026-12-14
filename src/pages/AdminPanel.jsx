@@ -1,14 +1,17 @@
 import { writeProjectedLive } from "../utils/publicProjections";
 import "./AdminPanel.css";
 import UserManagement from "./UserManagement";
+import AdminDeviceCard from "../components/AdminDeviceCard";
+import AdminAudioSection from "../components/AdminAudioSection";
 import { useEffect, useState } from "react";
 import { db } from "../firebase/firebase";
 import { collection, doc, onSnapshot, updateDoc, runTransaction, serverTimestamp } from "firebase/firestore";
-import { tournamentLiveDoc, useActiveTournament, ACTIVE_TOURNAMENT_DOC } from "../utils/tournament";
+import { tournamentLiveDoc, useActiveTournament, useActiveTournamentError, ACTIVE_TOURNAMENT_DOC } from "../utils/tournament";
 import { assignmentAfterRevocation } from "../utils/accountPolicy";
 import { nextAuthorityEpoch } from "../utils/deviceAuthority";
 import { getPrimaryHandoverWarning } from "../utils/primaryHandover";
-import { audioEligible, audioScope, authorizedAdmin, revokeAudio, revokeOnModeChange, revokeOnPrimaryHandover, verifiedTournamentLiveData } from "../utils/audioManagement";
+import { authorizedAdmin, revokeAudio, revokeOnModeChange, revokeOnPrimaryHandover } from "../utils/audioManagement";
+import { audioPanelState } from "../utils/audioPanelState";
 import { assignMatchAudio } from "../firebase/audioAssignment";
 import { getDeviceId } from "../utils/device";
 import { auth } from "../firebase/auth";
@@ -40,32 +43,30 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
   const [tempNick, setTempNick] = useState("");
   const [syncStatus, setSyncStatus] = useState("connecting");
   const activeTournament = useActiveTournament();
+  const tournamentError = useActiveTournamentError();
   const [live, setLive] = useState(null);
+  const [liveError, setLiveError] = useState(null);
   const [audioBusy, setAudioBusy] = useState(false);
   const [audioMessage, setAudioMessage] = useState("");
   const adminAllowed = tabGranted === true && authorizedAdmin(localDevice, auth.currentUser?.uid) && localDevice?._serverVerified;
-  const liveData = verifiedTournamentLiveData(live, activeTournament?.id);
-  const assignment = liveData?.audioAssignment;
-  const audioDevice = devices.find(device => device.id === assignment?.deviceId);
-  const assigned = Boolean(audioDevice && assignment?.scope === audioScope(liveData?.gameState) &&
-    assignment.mode === audioDevice.mode && audioEligible(audioDevice, liveData?.authority, activeTournament?.id) &&
-    (audioDevice.mode !== "primary" || Number(assignment.authorityEpoch) === Number(liveData?.authority?.epoch)));
-  const audioControlsReady = adminAllowed && syncStatus === "connected" && Boolean(liveData) && !audioBusy;
+  const audioState = audioPanelState({ activeTournament, tournamentError, live, liveError: liveError?.tournamentId === activeTournament?.id ? liveError?.code : null, devices, localDevice, uid: auth.currentUser?.uid, tabGranted, syncStatus, audioBusy });
+  const { liveData, assignment } = audioState;
 
   useEffect(() => {
     if (!activeTournament?.id) return;
     return onSnapshot(tournamentLiveDoc(activeTournament.id), { includeMetadataChanges: true }, snap => {
+      setLiveError(null);
       setLive({ tournamentId: activeTournament.id, data: snap.data() || {}, verified: !snap.metadata.fromCache && !snap.metadata.hasPendingWrites });
-    }, () => setLive(null));
+    }, error => { setLive(null); setLiveError({ tournamentId: activeTournament.id, code: error.code || "error" }); });
   }, [activeTournament?.id]);
 
   async function changeAudio(targetId) {
-    if (!audioControlsReady) return;
+    if (targetId ? !audioState.rows.find(row => row.device.id === targetId)?.canAssign : !audioState.canDisable) return;
     if (targetId && assignment?.deviceId && assignment.deviceId !== targetId &&
         !window.confirm("Transfer audio? Previous playback may continue briefly if the device is disconnected. Verify that the previous speaker has stopped before relying on exclusive playback.")) return;
     setAudioBusy(true); setAudioMessage("");
     try {
-      await assignMatchAudio({ tournamentId: activeTournament.id, actorId: getDeviceId(), targetId, expectedScope: audioScope(liveData.gameState) });
+      await assignMatchAudio({ tournamentId: activeTournament.id, actorId: getDeviceId(), targetId, expectedScope: audioState.scope });
       setAudioMessage(targetId ? "Audio assignment acknowledged. Initialize playback on the selected device." : "All audio disabled on the server.");
     } catch (error) { setAudioMessage(error.message || "Audio assignment failed."); }
     finally { setAudioBusy(false); }
@@ -241,36 +242,26 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
   const ready = adminAllowed && syncStatus === "connected" && !busy;
   return <main className="admin-dashboard">
     {tabGranted !== true && <p role="status">Device controls are read-only until this tab holds the recovery lock. Close the other scoring tab and refresh.</p>}
-    <header><div><span className="admin-eyebrow">TOURNAMENT CONTROL</span><h1>Admin Panel</h1><p>Manage devices, audio and tournament operations.</p></div><span className="admin-pill">{syncStatus}</span></header>
-    <div className="admin-metrics">{[["Devices", devices.length], ["Online (heartbeat)", devices.filter(d => isOnline(d.lastHeartbeat)).length], ["Primary", primary?.nickName || primary?.systemName || "Unassigned"], ["Audio", assigned ? audioDevice.nickName || audioDevice.systemName : "Muted"]].map(([label,value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+    <header className="admin-heading"><h1>Admin Panel</h1><span className={`admin-pill sync-${syncStatus}`} role="status">{({ connected: "Server confirmed", connecting: "Connecting", cached: "Cached data", error: "Sync unavailable" })[syncStatus] || syncStatus}</span></header>
+    <div className="admin-metrics">{[["Total devices", devices.length], ["Recent heartbeat", devices.filter(d => isOnline(d.lastHeartbeat)).length], ["Primary", primary?.nickName || primary?.systemName || "Unassigned"], ["Audio", audioState.summary]].map(([label,value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
     <nav className="admin-tabs" aria-label="Admin sections">{["Devices","Audio","Tournament","Users","Security"].map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
     {syncStatus !== "connected" && <p role="status">Device information is not server confirmed. Changes are unavailable.</p>}
     {operationMessage && <p role="status">{operationMessage}</p>}
     {tab === "Devices" && <>
-      <div className="admin-filters"><input aria-label="Search devices" placeholder="Search devices" value={search} onChange={e => setSearch(e.target.value)} />
-      <select aria-label="Mode" value={modeFilter} onChange={e => setModeFilter(e.target.value)}>{["all","primary","active","standby","projector"].map(m => <option key={m}>{m}</option>)}</select>
-      <select aria-label="Online status" value={onlineFilter} onChange={e => setOnlineFilter(e.target.value)}>{["all","online","offline"].map(m => <option key={m}>{m}</option>)}</select></div>
-      <div className="admin-device-grid">{filtered.map(d => <article key={d.id} className="admin-device-card">
-        <div className="admin-card-head"><h3>{d.nickName || d.systemName || "Device"}</h3><span className="admin-pill">{d.mode}</span></div>
-        <p>{d.systemName} · {isOnline(d.lastHeartbeat) ? "Recent heartbeat" : "Offline / unverified"}</p>
-        <p>Account roles: {d.permissions?.join(", ") || "Not verified / legacy"}</p>
-        <small>{d.id}</small>
-        {d.mode === "primary" && <p>{d.requiresManualPull ? "Mandatory Pull required" : "Pull confirmation recorded"} · Epoch {d.authorityEpoch}</p>}
-        {editingId === d.id ? <div className="admin-actions"><input aria-label="Nickname" value={tempNick} onChange={e => setTempNick(e.target.value)} /><button disabled={!ready} onClick={() => run(() => saveNickName(d.id))}>Save</button><button onClick={cancelEditNick}>Cancel</button></div> : <button disabled={!ready} onClick={() => startEditNick(d)}>Edit nickname</button>}
-        <div className="admin-actions">
-          <button disabled={!ready || !activeTournament?.id || !d.permissions?.includes("referee")} onClick={() => run(() => setPrimary(d.id))}>Set Primary</button>
-          <button disabled={!ready || d.mode === "primary"} onClick={() => run(() => setActive(d.id))}>Set Active</button>
-          <button disabled={!ready || d.mode === "primary"} onClick={() => run(() => setStandby(d.id))}>Standby</button>
-          <button disabled={!ready || d.mode === "primary"} onClick={() => run(() => setProjector(d.id))}>Projector</button>
-        </div>
-      </article>)}</div>{filtered.length === 0 && <p>No matching devices.</p>}
+      <div className="admin-filters">
+        <label>Search devices<input placeholder="Nickname, device or account ID" value={search} onChange={e => setSearch(e.target.value)} /></label>
+        <label>Device mode<select value={modeFilter} onChange={e => setModeFilter(e.target.value)}>{[["all","All modes"],["primary","Primary"],["active","Active"],["standby","Standby"],["projector","Projector"]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Connection status<select value={onlineFilter} onChange={e => setOnlineFilter(e.target.value)}>{[["all","All statuses"],["online","Recent heartbeat"],["offline","Offline / unverified"]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      </div>
+      <div className="admin-device-grid">{filtered.map(d => <AdminDeviceCard key={d.id}
+        device={d} ready={ready} recentHeartbeat={isOnline(d.lastHeartbeat)} authority={liveData?.authority} tournamentId={activeTournament?.id}
+        editing={editingId === d.id} nickname={tempNick} onNicknameChange={setTempNick} onEdit={() => startEditNick(d)}
+        onSave={() => run(() => saveNickName(d.id))} onCancel={cancelEditNick}
+        onPrimary={() => run(() => setPrimary(d.id))} onActive={() => run(() => setActive(d.id))}
+        onStandby={() => run(() => setStandby(d.id))} onProjector={() => run(() => setProjector(d.id))}
+      />)}</div>{filtered.length === 0 && <p className="admin-empty">{devices.length ? "No devices match the selected filters." : "No registered devices yet."}</p>}
     </>}
-    {tab === "Audio" && <section className="admin-device-card"><h2>Match audio</h2><p>{!liveData ? "Awaiting server confirmation." : assigned ? "Output assigned to " + (audioDevice.nickName || audioDevice.systemName) : "All devices muted"}</p>
-      <p>Enable audio on an eligible device, then initialize playback there. Confirm the previous speaker is silent before transferring.</p>
-      {assigned && !isOnline(audioDevice.lastHeartbeat) && <p role="alert">Selected device heartbeat is stale; playback cannot be verified.</p>}
-      <button disabled={!audioControlsReady} onClick={() => changeAudio(null)}>Disable all audio</button>
-      {devices.filter(d => audioEligible(d, liveData?.authority, activeTournament?.id)).map(d => <div key={d.id} className="admin-audio-row"><span>{d.nickName || d.systemName} ({d.mode})</span><button disabled={!audioControlsReady || !audioScope(liveData?.gameState)} onClick={() => changeAudio(d.id)}>Assign audio</button></div>)}
-      {audioMessage && <p role="status">{audioMessage}</p>}</section>}
+    {tab === "Audio" && <AdminAudioSection state={audioState} isOnline={isOnline} onChange={changeAudio} message={audioMessage} />}
     {tab === "Tournament" && <section className="admin-device-card"><h2>{activeTournament?.name || "No active tournament"}</h2><p>Switching is subject to match and synchronization safety checks.</p><div className="admin-actions"><button onClick={() => navigate("tournaments")}>Manage tournaments</button><button onClick={() => navigate("teams")}>Manage teams</button><button onClick={() => navigate("create-match")}>Manage matches</button></div></section>}
     {tab === "Users" && <UserManagement devices={devices} isOnline={isOnline} authority={liveData?.authority} audio={assignment} ready={ready} />}
     {tab === "Security" && <section className="admin-device-card"><h2>Trusted account authorization</h2><p>Approve registrations and manage eligible accounts in Users. Device modes never grant account privileges. Only an approved Referee assigned Primary can score.</p><p>Current account: {auth.currentUser?.email || auth.currentUser?.uid}</p><p>Use separate authenticated accounts for independent scoring devices. Removing or disabling existing Admin privileges still requires trusted provisioning.</p></section>}

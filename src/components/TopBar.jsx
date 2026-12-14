@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import BackButton from "./BackButton";
 
 export default function TopBar({ showBack, onBack }) {
 
@@ -11,15 +12,11 @@ export default function TopBar({ showBack, onBack }) {
   }, []);
 
   return (
-    <header className="top-bar">
+    <header className={`top-bar${showBack ? " has-back" : ""}`}>
 
       {/* LEFT SIDE */}
       <div className="top-left">
-        {showBack && (
-          <button className="top-back-btn" onClick={onBack}>
-            ⬅
-          </button>
-        )}
+        {showBack && <BackButton onClick={onBack} />}
       </div>
 
       {/* CENTER TITLE */}
@@ -28,9 +25,10 @@ export default function TopBar({ showBack, onBack }) {
       </div>
 
       {/* RIGHT SIDE CLOCK */}
-      <div className="date-time">
-        {time.toLocaleDateString()} • {time.toLocaleTimeString()}
-      </div>
+      <time className="date-time" dateTime={time.toISOString()}>
+        <span>{time.toLocaleDateString()}</span>
+        <span>{time.toLocaleTimeString()}</span>
+      </time>
 
     </header>
   );

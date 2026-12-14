@@ -5,6 +5,8 @@ import { tournamentDataReady } from "../utils/tournamentDataCache";
 import { getMatchLabels, getRoundWinnerTeams, isMatchCompleted, getMatchDisplayLabel, getTournamentMatchRound, getTournamentMatchSequence, getFinalConflict, getFinalParticipants, normalizeRound, sortTournamentMatches } from "../utils/utility";
 import { saveTournamentMatch } from "../firebase/tournamentMatchManagement";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
+import UiIcon from "../components/UiIcon";
+import RoundDisclosure from "../components/RoundDisclosure";
 
 const ROUND_ORDER = ["SUPER32", "PREQF", "QF", "SF", "F"];
 const roundName = round => round === "F" ? "Final" : round === "PREQF" ? "PQF" : round;
@@ -24,6 +26,7 @@ function TournamentMatchCreator({ tournament, canDelete }) {
   const [form, setForm] = useState(() => emptyForm(availableRounds[0]));
   const { cache, data } = useTournamentData(tournament.id);
   const ready = Boolean(tournament._serverVerified && tournamentDataReady(data));
+  const refreshing = Object.values(data).some(item => ["not-loaded", "loading", "refreshing"].includes(item.status));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [openRound, setOpenRound] = useState(form.round);
@@ -66,28 +69,35 @@ function TournamentMatchCreator({ tournament, canDelete }) {
   }
 
   const name = id => teams.find(t => t.id === id)?.teamName || "Unassigned";
-  const teamSelect = (value, field, title) => <select aria-label={title} value={value} disabled={busy || automaticFinal} onChange={e => update({ [field]: e.target.value })}>
+  const teamSelect = (value, field, title) => <label className="management-field">{title}<select aria-label={title} value={value} disabled={busy || automaticFinal} onChange={e => update({ [field]: e.target.value })}>
     <option value="">{title}</option>
     {teamOptions.map(t => <option key={t.id} value={t.id} className={teamUsed(t.id) ? "team-used" : ""}>{t.teamName}</option>)}
     {value && !teamOptions.some(t => t.id === value) && <option value={value}>{name(value)}</option>}
-  </select>;
+  </select></label>;
+  const teamDetails = id => {
+    const team = teams.find(t => t.id === id);
+    const players = Array.isArray(team?.players) ? team.players.join(" / ") : "";
+    return <div className="match-participant"><strong>{name(id)}</strong>{players && players !== team.teamName && <span>{players}</span>}</div>;
+  };
 
   return <div className="match-screen">
     <ActiveTournamentBanner compact />
     <div className="match-form">
-      <h2>{editingId ? "Edit Match" : "Create Match"}</h2>
+      <div className="match-form-heading">
+        <h2>{editingId ? "Edit Match" : "Create Match"}</h2>
+        <button type="button" className="match-refresh" disabled={refreshing || busy} onClick={() => cache.refresh(tournament.id)}><UiIcon name="refresh" />{refreshing ? "Refreshing…" : "Refresh Tournament Data"}</button>
+      </div>
       {error && <div className="round-info" role="alert">{error}</div>}
       {conflict && <div className="round-info" role="alert">{conflict}</div>}
       {!ready && <div className="round-info">{Object.values(data).find(item => item.error)?.error || "Waiting for verified tournament data..."}</div>}
-      <button className="utility-btn" onClick={() => cache.refresh(tournament.id)}>Refresh Tournament Data</button>
-      <select aria-label="Round" value={round} disabled={busy || Boolean(editingId)} onChange={e => changeRound(e.target.value)}>
+      <label className="management-field">Round<select aria-label="Round" value={round} disabled={busy || Boolean(editingId)} onChange={e => changeRound(e.target.value)}>
         {availableRounds.map(r => <option key={r} value={r}>{roundName(r)}</option>)}
-      </select>
-      {final ? <div className="round-info">Match: Final (one per tournament)</div> : <select aria-label="Match number" value={label} disabled={busy || Boolean(editingId)} onChange={e => update({ label: e.target.value })}>
+      </select></label>
+      {final ? <div className="round-info">Match: Final (one per tournament)</div> : <label className="management-field">Match number<select aria-label="Match number" value={label} disabled={busy || Boolean(editingId)} onChange={e => update({ label: e.target.value })}>
         <option value="">Select Match</option>
         {getMatchLabels(round).map(item => <option key={item} value={item} disabled={usedLabels.some(m => getTournamentMatchSequence(m) === getTournamentMatchSequence({ label: item }))}>{item}</option>)}
         {editingId && !getMatchLabels(round).includes(label) && <option value={label}>{label}</option>}
-      </select>}
+      </select></label>}
       {final && finalExists && !conflict && <div className="round-info" role="alert">A Final already exists in this tournament.</div>}
       {automaticFinal && !slots.ready && <div className="round-info">Both Semi Final winners must be confirmed before creating the Final.</div>}
       {!final && winnerEntries.some(entry => !entry.team) && <div className="round-info">A previous-round winner could not be resolved to a unique team.</div>}
@@ -102,23 +112,20 @@ function TournamentMatchCreator({ tournament, canDelete }) {
       <h2>Created Matches</h2>
       {availableRounds.map(r => {
         const roundMatches = sortTournamentMatches(matches.filter(m => getTournamentMatchRound(m) === r));
-        return <div key={r} className="round-group">
-          <h3 className="round-header" onClick={() => setOpenRound(openRound === r ? null : r)}><span className={`round-arrow ${openRound === r ? "open" : ""}`}>â–¸</span>{roundName(r)} ({roundMatches.length})</h3>
-          <div className={`match-grid-wrapper ${openRound === r ? "open" : ""}`}><div className="match-grid">
+        return <RoundDisclosure key={r} id={`created-round-${r}`} title={roundName(r)} count={roundMatches.length} expanded={openRound === r} onToggle={() => setOpenRound(openRound === r ? null : r)}>
             {roundMatches.map(m => {
               const completed = isMatchCompleted(m, results);
               const resolvedFinal = r === "F" && !completed && !conflict && firstRound !== "F";
               return <div key={m.id} className="match-card">
                 <div className="match-label">{getMatchDisplayLabel(m)}{r === "F" && conflict ? ` (${m.label} / ${m.id})` : ""}</div>
-                <div className="match-teams">{name(resolvedFinal ? slots.teamA?.id : m.teamAId)} <span>vs</span> {name(resolvedFinal ? slots.teamB?.id : m.teamBId)}</div>
+                <div className="match-teams">{teamDetails(resolvedFinal ? slots.teamA?.id : m.teamAId)} <span className="match-versus">vs</span> {teamDetails(resolvedFinal ? slots.teamB?.id : m.teamBId)}</div>
                 <div className="team-actions">
                   <button className="edit-btn" disabled={!ready || busy || completed || (r === "F" && Boolean(conflict))} onClick={() => startEdit(m)}>Edit</button>
                   {canDelete && <button className="delete-btn" disabled={!ready || busy || completed} onClick={() => { if (window.confirm("Delete this match?")) mutate("delete", m.id); }}>Delete</button>}
                 </div>
               </div>;
             })}
-          </div></div>
-        </div>;
+        </RoundDisclosure>;
       })}
     </div>
   </div>;

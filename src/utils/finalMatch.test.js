@@ -18,6 +18,17 @@ import * as cacheUtilities from "./tournamentDataCache.js";
 const mockData = Object.fromEntries(cacheUtilities.ALL_TOURNAMENT_DATA.map(kind => [kind, { records: [], status: "not-loaded" }]));
 const mockTournamentData = { useTournamentData: () => ({ cache: {}, data: mockData }) };
 
+// Load the new pure presentation components without starting Vite/Firebase.
+// The existing Final selection assertions still execute the actual Match Creator.
+function presentationModule(name) {
+  const source = readFileSync(new URL(`../components/${name}.jsx`, import.meta.url), "utf8");
+  const code = transformSync(source, { loader: "jsx", jsx: "automatic", format: "cjs" }).code;
+  const module = { exports: {} }, require = createRequire(import.meta.url);
+  new Function("require", "module", "exports", code)(dependency =>
+    dependency === "./UiIcon" ? presentationModule("UiIcon") : require(dependency), module, module.exports);
+  return module.exports;
+}
+
 const sf1 = { id: "sf1", round: "SF", label: "SF1", teamAId: "a", teamBId: "b" };
 const sf2 = { id: "sf2", round: "SF", label: "SF2", teamAId: "c", teamBId: "d" };
 const final = { id: "immutable-final", round: "F", label: "F1", teamAId: "a", teamBId: "c" };
@@ -72,6 +83,7 @@ test("6C actual Match Creator render hides match-number input for Final and rend
       if (name === "../utils/tournamentDataCache") return cacheUtilities;
       if (name === "../firebase/tournamentMatchManagement" || name === "firebase/firestore") return {};
       if (name === "../components/ActiveTournamentBanner") return { default: () => null, __esModule: true };
+      if (name === "../components/UiIcon" || name === "../components/RoundDisclosure") return presentationModule(name.split("/").at(-1));
       return require(name);
     };
     new Function("require", "module", "exports", code)(mockRequire, module, module.exports);
@@ -145,6 +157,7 @@ test("6C Match Creator actual round-change handler restores numbered options", (
     if (name === "../utils/tournamentDataCache") return cacheUtilities;
     if (name === "../firebase/tournamentMatchManagement" || name === "firebase/firestore") return {};
     if (name === "../components/ActiveTournamentBanner") return { default: () => null, __esModule: true };
+    if (name === "../components/UiIcon" || name === "../components/RoundDisclosure") return presentationModule(name.split("/").at(-1));
     return require(name);
   }, module, module.exports);
   const wrapper = module.exports.default();

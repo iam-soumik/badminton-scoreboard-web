@@ -2,24 +2,27 @@ import { signOut } from "firebase/auth";
 import { auth } from "../firebase/auth";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 import { canOpenScreen } from "../utils/rolePolicy";
+import { resolveUserProfile, confirmProfileSignOut } from "../utils/userProfile";
+import UiIcon from "../components/UiIcon";
 const entries = [
-  ["tournaments", "Tournament Management", "tournament"], ["teams", "Team Registration", "teams"],
-  ["create-match", "Create Match", "match"], ["scoreboard", "Scoreboard", "primary"],
-  ["admin", "Admin Panel", "admin"], ["projector", "Projector Display", "projector"],
-  ["results", "Match Results", "results"], ["match-history", "Match History", "history"],
-  ["local-recovery", "Local Recovery", "history"],
+  ["tournaments", "Tournament Management", "tournament", "trophy"], ["teams", "Team Registration", "teams", "users"],
+  ["create-match", "Create Match", "match", "calendar"], ["scoreboard", "Scoreboard", "primary", "scoreboard"],
+  ["admin", "Admin Panel", "admin", "shield"], ["projector", "Projector Display", "projector", "monitor"],
+  ["results", "Match Results", "results", "chart"], ["match-history", "Match History", "history", "history"],
+  ["local-recovery", "Local Recovery", "recovery", "archive"],
 ];
-export default function MainMenu({ navigate, device, permissions }) {
-  return <div className="menu-container"><div className="menu-card">
+export default function MainMenu({ navigate, device, permissions, user, roles, accountDisplayName }) {
+  const profile = resolveUserProfile({ user, accountDisplayName, roles, permissions, device });
+  return <main className="menu-container"><div className="menu-card">
     <ActiveTournamentBanner compact />
-    <h1 className="menu-title">NASIBPUR BRAHMINPARA</h1>
-    <p className="menu-subtitle">Badminton Tournament Control System</p>
-    <div className="menu-buttons">{entries.filter(([screen]) => canOpenScreen(screen, permissions)).map(([screen, label, style]) =>
-      <button key={screen} className={"menu-btn " + style} onClick={() => navigate(screen)}>{label}</button>)}</div>
-    <div className="menu-device-info">
-      <span className={"mode-badge " + device?.mode}>{device?.mode?.toUpperCase()}</span>
-      <span className="role-badge">{[permissions.admin && "ADMIN", permissions.referee && "REFEREE", !permissions.history && "VIEWER"].filter(Boolean).join(" / ")}</span>
-    </div>
-    <button className="menu-btn history" onClick={() => { if (window.confirm("Sign out? Local recovery records remain on this device.")) signOut(auth); }}>Sign out</button>
-  </div></div>;
+    <section className="menu-profile" aria-label="Signed-in account">
+      <div className="profile-identity"><span className="profile-avatar" aria-hidden="true">{profile.initials || <UiIcon name="user" />}</span><strong className="profile-name">{profile.name}</strong></div>
+      <div className="profile-facts"><div><span className="profile-label">Account role</span><div className="profile-roles">{profile.roles.map(role => <span key={role} className="role-badge">{role}</span>)}</div></div>
+        <div><span className="profile-label">Device mode</span><span className={"mode-badge " + (profile.mode || "")}>{profile.mode || "Unknown"}</span></div></div>
+      <button type="button" className="profile-signout" onClick={() => confirmProfileSignOut(message => window.confirm(message), () => signOut(auth))}><UiIcon name="logout" />Sign out</button>
+    </section>
+    <h1 className="menu-title">Tournament menu</h1>
+    <div className="menu-buttons">{entries.filter(([screen]) => canOpenScreen(screen, permissions)).map(([screen, label, style, icon]) =>
+      <button type="button" key={screen} className={"menu-btn " + style} onClick={() => navigate(screen)}><UiIcon name={icon} />{label}</button>)}</div>
+  </div></main>;
 }

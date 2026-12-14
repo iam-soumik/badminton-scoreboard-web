@@ -78,7 +78,11 @@ export default function UserManagement({ devices, isOnline, authority, audio, re
     <div className="admin-metrics">{[["Approved", accounts?.length || 0], ...["enabled","disabled","pending","rejected"].map(s => [s, items.filter(i => status(i) === s).length])].map(([label,count]) => <div key={label}><small>{label}</small><strong>{count}</strong></div>)}</div>
     {!verified.accounts || !verified.requests ? <p role="status">Waiting for server-confirmed user information. <button onClick={() => { setVerified({ accounts: false, requests: false }); setAttempt(n => n + 1); }}>Retry</button></p> : null}
     {message && <p role="status">{message}</p>}
-    <div className="admin-filters"><input aria-label="Search users" placeholder="Search name, email or UID" value={search} onChange={e => setSearch(e.target.value)} /><select aria-label="Account status" value={filter} onChange={e => setFilter(e.target.value)}>{["all","pending","enabled","disabled","rejected"].map(s => <option key={s}>{s}</option>)}</select><select aria-label="Application role" value={role} onChange={e => setRole(e.target.value)}>{["all","admin","referee","viewer"].map(r => <option key={r}>{r}</option>)}</select></div>
+    <div className="admin-filters">
+      <label>Search users<input placeholder="Name, email or UID" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <label>Account status<select value={filter} onChange={e => setFilter(e.target.value)}>{[["all","All statuses"],["pending","Pending"],["enabled","Enabled"],["disabled","Disabled"],["rejected","Rejected"]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label>Application role<select value={role} onChange={e => setRole(e.target.value)}>{[["all","All roles"],["admin","Admin"],["referee","Referee"],["viewer","Viewer"]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+    </div>
     <div className="admin-device-grid">{filtered.map(i => <UserCard key={i.uid + roleLabel(i.account?.roles) + status(i)} item={i} devices={devices} isOnline={isOnline} authority={authority} audio={audio} ready={confirmed} operate={operate} busy={busy} />)}</div>{accounts && requests && !filtered.length && <p>No matching accounts.</p>}
   </section>;
 }

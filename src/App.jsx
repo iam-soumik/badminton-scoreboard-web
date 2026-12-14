@@ -55,11 +55,14 @@ export default function App() {
       const roles = resolveRoles(previous);
       const status = onboardingStatus(previous);
       const refereeRevokedAt = previous?.refereeRevokedAt || null;
+      const displayName = typeof previous?.displayName === "string" ? previous.displayName : "";
       const key = user.uid + ":" + roles.join(",") + ":" + status + ":" + (refereeRevokedAt?.seconds ?? "") + ":" + (refereeRevokedAt?.nanoseconds ?? "");
       if (roleKey.current !== key) {
         roleKey.current = key;
         store.dispatch(reset());
-        setApproval({ uid: user.uid, roles, status, refereeRevokedAt, key });
+        setApproval({ uid: user.uid, roles, status, refereeRevokedAt, key, displayName });
+      } else {
+        setApproval(current => current?.uid === user.uid && current.displayName !== displayName ? { ...current, displayName } : current);
       }
     };
     const fail = error => {
@@ -99,10 +102,10 @@ export default function App() {
   if (approval?.uid !== user.uid) return <p>Verifying account approval (connection required). <button onClick={() => setApprovalAttempt(n => n + 1)}>Retry</button> <button onClick={() => signOut(auth)}>Sign out</button></p>;
   const permissions = permissionsFor(approval.roles);
   if (!permissions.approved) return <PendingApprovalScreen key={user.uid + ":" + approvalAttempt} user={user} approval={approval} retry={() => { roleKey.current = null; setApprovalAttempt(n => n + 1); }} />;
-  return <AuthorizedApp key={approval.key} user={user} roles={approval.roles} permissions={permissions} refereeRevokedAt={approval.refereeRevokedAt} />;
+  return <AuthorizedApp key={approval.key} user={user} roles={approval.roles} permissions={permissions} refereeRevokedAt={approval.refereeRevokedAt} accountDisplayName={approval.displayName} />;
 }
 
-function AuthorizedApp({ user, roles, permissions, refereeRevokedAt }) {
+function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisplayName }) {
   const [attempt, setAttempt] = useState(0);
   const screenKey = "currentScreen:" + JSON.stringify([app.options.projectId, user.uid]);
   const [screen, setScreen] = useState(() => {
@@ -229,7 +232,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt }) {
       return (
         <>
           <TopBar />
-          <MainMenu navigate={setScreen} device={device} permissions={permissions} />
+          <MainMenu navigate={setScreen} device={device} permissions={permissions} user={user} roles={roles} accountDisplayName={accountDisplayName} />
         </>
       );
   } };
