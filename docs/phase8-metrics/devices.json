@@ -1,0 +1,671 @@
+{
+  "populations": [
+    {
+      "n": 1,
+      "elapsedMs": 1398,
+      "convergenceAfterAckMs": 20,
+      "roles": [
+        {
+          "roles": [
+            "admin",
+            "referee"
+          ],
+          "mode": "primary"
+        }
+      ],
+      "listeners": 8,
+      "initialDeliveries": 9,
+      "deliveries": 14,
+      "attempts": 5,
+      "failedOperations": 0
+    },
+    {
+      "n": 5,
+      "elapsedMs": 4248,
+      "convergenceAfterAckMs": 17,
+      "roles": [
+        {
+          "roles": [
+            "admin",
+            "referee"
+          ],
+          "mode": "primary"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "active"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "projector"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "standby"
+        }
+      ],
+      "listeners": 28,
+      "initialDeliveries": 20,
+      "deliveries": 40,
+      "attempts": 9,
+      "failedOperations": 4
+    },
+    {
+      "n": 10,
+      "elapsedMs": 1868,
+      "convergenceAfterAckMs": 11,
+      "roles": [
+        {
+          "roles": [
+            "admin",
+            "referee"
+          ],
+          "mode": "primary"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "active"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "projector"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "admin"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "projector"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "standby"
+        }
+      ],
+      "listeners": 55,
+      "initialDeliveries": 45,
+      "deliveries": 85,
+      "attempts": 10,
+      "failedOperations": 4
+    },
+    {
+      "n": 20,
+      "elapsedMs": 2613,
+      "convergenceAfterAckMs": 30,
+      "roles": [
+        {
+          "roles": [
+            "admin",
+            "referee"
+          ],
+          "mode": "primary"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "active"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "projector"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "admin"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "projector"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "admin"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "projector"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "projector"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "referee"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "projector"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "standby"
+        },
+        {
+          "roles": [
+            "viewer"
+          ],
+          "mode": "projector"
+        }
+      ],
+      "listeners": 107,
+      "initialDeliveries": 90,
+      "deliveries": 194,
+      "attempts": 15,
+      "failedOperations": 4
+    }
+  ],
+  "handover": [
+    {
+      "cycle": 1,
+      "epoch": 2,
+      "ms": 1004,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": true
+    },
+    {
+      "cycle": 2,
+      "epoch": 3,
+      "ms": 959,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 3,
+      "epoch": 4,
+      "ms": 695,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 4,
+      "epoch": 5,
+      "ms": 795,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 5,
+      "epoch": 6,
+      "ms": 1209,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 6,
+      "epoch": 7,
+      "ms": 878,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 7,
+      "epoch": 8,
+      "ms": 650,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 8,
+      "epoch": 9,
+      "ms": 742,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 9,
+      "epoch": 10,
+      "ms": 1002,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 10,
+      "epoch": 11,
+      "ms": 855,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 11,
+      "epoch": 12,
+      "ms": 707,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 12,
+      "epoch": 13,
+      "ms": 717,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 13,
+      "epoch": 14,
+      "ms": 1209,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 14,
+      "epoch": 15,
+      "ms": 835,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 15,
+      "epoch": 16,
+      "ms": 653,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 16,
+      "epoch": 17,
+      "ms": 861,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 17,
+      "epoch": 18,
+      "ms": 810,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 18,
+      "epoch": 19,
+      "ms": 655,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 19,
+      "epoch": 20,
+      "ms": 674,
+      "status": "live",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    },
+    {
+      "cycle": 20,
+      "epoch": 21,
+      "ms": 674,
+      "status": "paused",
+      "staleRejected": "device-not-primary",
+      "offlineOldPrimary": false
+    }
+  ],
+  "securityDenials": 13,
+  "offlineCycles": 3,
+  "rapid": {
+    "localEvents": 10,
+    "scoringRallies": 9,
+    "liveWriteCalls": 2,
+    "localLatencyMs": {
+      "n": 8,
+      "min": 0.476,
+      "median": 0.543,
+      "p95": 1.473,
+      "max": 1.473
+    },
+    "totalConvergenceMs": 694,
+    "modeledMaxSlots": 2,
+    "staleReason": "newer-remote-revision",
+    "retryMs": 243
+  },
+  "idle": {
+    "elapsedMs": 120071,
+    "listeners": 107,
+    "transactionAttempts": 0,
+    "reads": 0,
+    "writes": 0,
+    "deliveries": 0,
+    "cacheEntries": 1,
+    "note": "paused adapter listeners; no browser UI timers exercised"
+  },
+  "memory": [
+    {
+      "at": "idleStart",
+      "rss": 222642176,
+      "heapTotal": 201986048,
+      "heapUsed": 98611032,
+      "external": 6611635,
+      "arrayBuffers": 2129559
+    },
+    {
+      "at": "idleEnd",
+      "rss": 117043200,
+      "heapTotal": 55533568,
+      "heapUsed": 53414456,
+      "external": 5137073,
+      "arrayBuffers": 658223
+    },
+    {
+      "at": "cleanup",
+      "rss": 372023296,
+      "heapTotal": 244596736,
+      "heapUsed": 79470536,
+      "external": 5778511,
+      "arrayBuffers": 1303425
+    }
+  ],
+  "audioTransfers": 9,
+  "heartbeat": {
+    "elapsedMs": 90118,
+    "eligibleDevices": 2,
+    "writes": 2,
+    "modeled": true
+  },
+  "projectorAnnouncements": 2,
+  "retainedAuthorityConflict": true,
+  "concurrentAssignment": {
+    "fulfilled": 1,
+    "rejected": 1,
+    "epochBefore": 21,
+    "epochAfter": 22,
+    "ms": 299
+  },
+  "offlineCompletionRallies": 43,
+  "cacheEntriesAfterRelease": 1,
+  "ackLatencyMs": {
+    "n": 70,
+    "min": 84.154,
+    "median": 200.3,
+    "p95": 341.574,
+    "max": 452.263
+  },
+  "elapsedMs": 254174,
+  "sdk": {
+    "directReads": {
+      "devices": 26,
+      "live": 48,
+      "matchResults": 1
+    },
+    "queryReads": {
+      "tournamentMatches": 1,
+      "matchResults": 1,
+      "devices": 56
+    },
+    "transactionReads": {
+      "devices": 211,
+      "appConfig": 41,
+      "tournaments": 4,
+      "live": 162,
+      "appUsers": 23,
+      "matchManagement": 1,
+      "matchResults": 2
+    },
+    "retryReads": {},
+    "writes": {
+      "devices": 93,
+      "tournaments": 2,
+      "appConfig": 2,
+      "live": 81,
+      "livePublic": 81,
+      "teams": 2,
+      "tournamentMatches": 1,
+      "matchManagement": 1,
+      "matchResults": 1,
+      "resultSummaries": 1
+    },
+    "deletes": {},
+    "deliveries": {
+      "teams": 2,
+      "tournamentMatches": 1,
+      "resultSummaries": 2,
+      "appUsers": 60,
+      "devices": 256,
+      "appConfig": 40,
+      "tournaments": 20,
+      "live": 644,
+      "livePublic": 761
+    },
+    "sizes": {
+      "transaction:tournaments": {
+        "count": 4,
+        "bytes": 1474,
+        "max": 371
+      },
+      "transaction:appConfig": {
+        "count": 40,
+        "bytes": 7760,
+        "max": 194
+      },
+      "transaction:devices": {
+        "count": 191,
+        "bytes": 167419,
+        "max": 947
+      },
+      "transaction:appUsers": {
+        "count": 23,
+        "bytes": 4165,
+        "max": 183
+      },
+      "read:devices": {
+        "count": 26,
+        "bytes": 23300,
+        "max": 940
+      },
+      "read:live": {
+        "count": 48,
+        "bytes": 1376177,
+        "max": 29494
+      },
+      "transaction:live": {
+        "count": 161,
+        "bytes": 4211729,
+        "max": 46914
+      },
+      "delivery:teams": {
+        "count": 2,
+        "bytes": 242,
+        "max": 121
+      },
+      "delivery:tournamentMatches": {
+        "count": 1,
+        "bytes": 251,
+        "max": 251
+      },
+      "delivery:appUsers": {
+        "count": 60,
+        "bytes": 10773,
+        "max": 183
+      },
+      "delivery:devices": {
+        "count": 256,
+        "bytes": 203853,
+        "max": 947
+      },
+      "delivery:appConfig": {
+        "count": 40,
+        "bytes": 7840,
+        "max": 198
+      },
+      "delivery:tournaments": {
+        "count": 20,
+        "bytes": 7320,
+        "max": 366
+      },
+      "delivery:live": {
+        "count": 644,
+        "bytes": 16746274,
+        "max": 46914
+      },
+      "query:devices": {
+        "count": 56,
+        "bytes": 25049,
+        "max": 940
+      },
+      "delivery:livePublic": {
+        "count": 761,
+        "bytes": 1402013,
+        "max": 2012
+      },
+      "delivery:resultSummaries": {
+        "count": 1,
+        "bytes": 742,
+        "max": 742
+      },
+      "read:matchResults": {
+        "count": 1,
+        "bytes": 18672,
+        "max": 18672
+      }
+    },
+    "transactionCalls": 184,
+    "attempts": 184,
+    "failedTransactions": 3,
+    "failedOperations": 13,
+    "listenerStarts": 107,
+    "listenerStops": 107,
+    "listenerErrors": 0,
+    "confirmedCallbacks": 1730,
+    "initialDeliveries": 164,
+    "peakListeners": 107,
+    "activeListeners": 0,
+    "reconnects": 5,
+    "transactionLatencyMs": {
+      "n": 184,
+      "min": 36.232,
+      "median": 151.258,
+      "p95": 345.528,
+      "max": 584.359
+    }
+  }
+}

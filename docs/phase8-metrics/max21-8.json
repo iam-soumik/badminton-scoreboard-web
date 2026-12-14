@@ -1,0 +1,188 @@
+{
+  "id": "p8-max21-mxn3vrv2-8",
+  "teamCount": 8,
+  "expectedMatches": 7,
+  "matches": 7,
+  "scoringEvents": 1241,
+  "effectiveRallies": 1239,
+  "undos": 2,
+  "pauses": 1,
+  "liveWriteCalls": 172,
+  "resultSaves": 8,
+  "resultDeletes": 1,
+  "publicCallbacks": 174,
+  "privateMaxBytes": 191899,
+  "publicMaxBytes": 2093,
+  "privateSteadyPayloadBytes": 120442654,
+  "publicSteadyPayloadBytes": 2099204,
+  "resultMaxBytes": 72935,
+  "summaryMaxBytes": 819,
+  "recoveryMaxBytes": 133925,
+  "historyMaxBytes": 72001,
+  "retainedResultBytes": 510455,
+  "announcements": 22,
+  "localLatencyMs": {
+    "n": 1239,
+    "min": 0.055,
+    "median": 0.869,
+    "p95": 2.001,
+    "max": 16.062
+  },
+  "ackLatencyMs": {
+    "n": 172,
+    "min": 31.608,
+    "median": 242.681,
+    "p95": 493.247,
+    "max": 695.938
+  },
+  "convergenceMs": {
+    "n": 7,
+    "min": 0.075,
+    "median": 0.206,
+    "p95": 0.462,
+    "max": 0.462
+  },
+  "coalescedEnqueues": 1239,
+  "elapsedMs": 48482,
+  "sdkCumulative": {
+    "directReads": {
+      "tournaments": 1,
+      "devices": 1,
+      "live": 1,
+      "matchResults": 7,
+      "resultSummaries": 7
+    },
+    "queryReads": {
+      "tournamentMatches": 22,
+      "matchResults": 25,
+      "teams": 8
+    },
+    "transactionReads": {
+      "devices": 187,
+      "appConfig": 10,
+      "tournaments": 8,
+      "live": 184,
+      "appUsers": 1,
+      "matchManagement": 7,
+      "matchResults": 8,
+      "matchSlots": 1
+    },
+    "retryReads": {},
+    "writes": {
+      "devices": 5,
+      "tournaments": 1,
+      "appConfig": 1,
+      "live": 174,
+      "livePublic": 174,
+      "teams": 8,
+      "tournamentMatches": 7,
+      "matchManagement": 7,
+      "matchResults": 8,
+      "resultSummaries": 8,
+      "matchSlots": 1
+    },
+    "deletes": {
+      "matchResults": 1,
+      "resultSummaries": 1
+    },
+    "deliveries": {
+      "livePublic": 174
+    },
+    "sizes": {
+      "read:tournaments": {
+        "count": 1,
+        "bytes": 347,
+        "max": 347
+      },
+      "transaction:tournaments": {
+        "count": 8,
+        "bytes": 2776,
+        "max": 347
+      },
+      "transaction:appConfig": {
+        "count": 9,
+        "bytes": 1674,
+        "max": 186
+      },
+      "transaction:devices": {
+        "count": 185,
+        "bytes": 139751,
+        "max": 760
+      },
+      "transaction:appUsers": {
+        "count": 1,
+        "bytes": 181,
+        "max": 181
+      },
+      "read:devices": {
+        "count": 1,
+        "bytes": 630,
+        "max": 630
+      },
+      "read:live": {
+        "count": 1,
+        "bytes": 329,
+        "max": 329
+      },
+      "transaction:live": {
+        "count": 183,
+        "bytes": 17004129,
+        "max": 192223
+      },
+      "delivery:livePublic": {
+        "count": 174,
+        "bytes": 323492,
+        "max": 2093
+      },
+      "transaction:matchManagement": {
+        "count": 6,
+        "bytes": 732,
+        "max": 122
+      },
+      "query:tournamentMatches": {
+        "count": 21,
+        "bytes": 5166,
+        "max": 246
+      },
+      "read:matchResults": {
+        "count": 7,
+        "bytes": 510455,
+        "max": 72935
+      },
+      "read:resultSummaries": {
+        "count": 7,
+        "bytes": 5679,
+        "max": 819
+      },
+      "query:matchResults": {
+        "count": 21,
+        "bytes": 1531335,
+        "max": 72935
+      },
+      "query:teams": {
+        "count": 8,
+        "bytes": 992,
+        "max": 124
+      }
+    },
+    "transactionCalls": 194,
+    "attempts": 194,
+    "failedTransactions": 0,
+    "failedOperations": 0,
+    "listenerStarts": 1,
+    "listenerStops": 1,
+    "listenerErrors": 0,
+    "confirmedCallbacks": 174,
+    "initialDeliveries": 1,
+    "peakListeners": 1,
+    "activeListeners": 0,
+    "reconnects": 0,
+    "transactionLatencyMs": {
+      "n": 194,
+      "min": 31.301,
+      "median": 232.95,
+      "p95": 489.945,
+      "max": 681.68
+    }
+  }
+}

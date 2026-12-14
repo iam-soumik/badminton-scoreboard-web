@@ -1,0 +1,198 @@
+{
+  "scenario": "normal21",
+  "format": 21,
+  "defaultFormat": 15,
+  "accelerated": true,
+  "burstSize": 1,
+  "tournaments": [
+    {
+      "id": "p8-normal21-mxn40dmo-8",
+      "teamCount": 8,
+      "expectedMatches": 7,
+      "matches": 7,
+      "scoringEvents": 490,
+      "effectiveRallies": 488,
+      "undos": 2,
+      "pauses": 1,
+      "liveWriteCalls": 524,
+      "resultSaves": 8,
+      "resultDeletes": 1,
+      "publicCallbacks": 526,
+      "privateMaxBytes": 85484,
+      "publicMaxBytes": 2054,
+      "privateSteadyPayloadBytes": 20124812,
+      "publicSteadyPayloadBytes": 844468,
+      "resultMaxBytes": 33613,
+      "summaryMaxBytes": 816,
+      "recoveryMaxBytes": 60359,
+      "historyMaxBytes": 32733,
+      "retainedResultBytes": 206673,
+      "announcements": 83,
+      "localLatencyMs": {
+        "n": 488,
+        "min": 0.077,
+        "median": 0.43,
+        "p95": 0.884,
+        "max": 2.322
+      },
+      "ackLatencyMs": {
+        "n": 524,
+        "min": 31.171,
+        "median": 93.939,
+        "p95": 232.667,
+        "max": 745.917
+      },
+      "convergenceMs": {
+        "n": 7,
+        "min": 0.088,
+        "median": 0.098,
+        "p95": 0.343,
+        "max": 0.343
+      },
+      "coalescedEnqueues": 488,
+      "elapsedMs": 62538
+    }
+  ],
+  "elapsedMs": 68068,
+  "sdk": {
+    "directReads": {
+      "tournaments": 1,
+      "devices": 1,
+      "live": 1,
+      "matchResults": 7,
+      "resultSummaries": 7
+    },
+    "queryReads": {
+      "tournamentMatches": 22,
+      "matchResults": 32,
+      "teams": 8
+    },
+    "transactionReads": {
+      "devices": 539,
+      "appConfig": 10,
+      "tournaments": 8,
+      "live": 536,
+      "appUsers": 1,
+      "matchManagement": 7,
+      "matchResults": 8,
+      "matchSlots": 1
+    },
+    "retryReads": {},
+    "writes": {
+      "devices": 5,
+      "tournaments": 1,
+      "appConfig": 1,
+      "live": 526,
+      "livePublic": 526,
+      "teams": 8,
+      "tournamentMatches": 7,
+      "matchManagement": 7,
+      "matchResults": 8,
+      "resultSummaries": 8,
+      "matchSlots": 1
+    },
+    "deletes": {
+      "matchResults": 1,
+      "resultSummaries": 1
+    },
+    "deliveries": {
+      "livePublic": 526
+    },
+    "sizes": {
+      "read:tournaments": {
+        "count": 1,
+        "bytes": 353,
+        "max": 353
+      },
+      "transaction:tournaments": {
+        "count": 8,
+        "bytes": 2824,
+        "max": 353
+      },
+      "transaction:appConfig": {
+        "count": 9,
+        "bytes": 1701,
+        "max": 189
+      },
+      "transaction:devices": {
+        "count": 537,
+        "bytes": 412098,
+        "max": 769
+      },
+      "transaction:appUsers": {
+        "count": 1,
+        "bytes": 184,
+        "max": 184
+      },
+      "read:devices": {
+        "count": 1,
+        "bytes": 639,
+        "max": 639
+      },
+      "read:live": {
+        "count": 1,
+        "bytes": 341,
+        "max": 341
+      },
+      "transaction:live": {
+        "count": 535,
+        "bytes": 20968530,
+        "max": 85819
+      },
+      "delivery:livePublic": {
+        "count": 526,
+        "bytes": 979618,
+        "max": 2054
+      },
+      "transaction:matchManagement": {
+        "count": 6,
+        "bytes": 750,
+        "max": 125
+      },
+      "query:tournamentMatches": {
+        "count": 21,
+        "bytes": 5229,
+        "max": 249
+      },
+      "read:matchResults": {
+        "count": 7,
+        "bytes": 206673,
+        "max": 33613
+      },
+      "read:resultSummaries": {
+        "count": 7,
+        "bytes": 5421,
+        "max": 816
+      },
+      "query:matchResults": {
+        "count": 28,
+        "bytes": 826666,
+        "max": 33613
+      },
+      "query:teams": {
+        "count": 8,
+        "bytes": 1016,
+        "max": 127
+      }
+    },
+    "transactionCalls": 546,
+    "attempts": 546,
+    "failedTransactions": 0,
+    "failedOperations": 0,
+    "listenerStarts": 1,
+    "listenerStops": 1,
+    "listenerErrors": 0,
+    "confirmedCallbacks": 526,
+    "initialDeliveries": 1,
+    "peakListeners": 1,
+    "activeListeners": 0,
+    "reconnects": 0,
+    "transactionLatencyMs": {
+      "n": 546,
+      "min": 30.75,
+      "median": 91.555,
+      "p95": 232.723,
+      "max": 743.176
+    }
+  }
+}

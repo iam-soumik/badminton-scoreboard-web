@@ -1,0 +1,188 @@
+{
+  "id": "p8-max15-mxn3s2lw-8",
+  "teamCount": 8,
+  "expectedMatches": 7,
+  "matches": 7,
+  "scoringEvents": 863,
+  "effectiveRallies": 861,
+  "undos": 2,
+  "pauses": 1,
+  "liveWriteCalls": 144,
+  "resultSaves": 8,
+  "resultDeletes": 1,
+  "publicCallbacks": 146,
+  "privateMaxBytes": 134119,
+  "publicMaxBytes": 2093,
+  "privateSteadyPayloadBytes": 59475076,
+  "publicSteadyPayloadBytes": 1480821,
+  "resultMaxBytes": 51173,
+  "summaryMaxBytes": 819,
+  "recoveryMaxBytes": 93500,
+  "historyMaxBytes": 50239,
+  "retainedResultBytes": 358121,
+  "announcements": 18,
+  "localLatencyMs": {
+    "n": 861,
+    "min": 0.056,
+    "median": 0.617,
+    "p95": 1.499,
+    "max": 5.997
+  },
+  "ackLatencyMs": {
+    "n": 144,
+    "min": 35.988,
+    "median": 180.397,
+    "p95": 357.642,
+    "max": 426.114
+  },
+  "convergenceMs": {
+    "n": 7,
+    "min": 0.077,
+    "median": 0.124,
+    "p95": 0.418,
+    "max": 0.418
+  },
+  "coalescedEnqueues": 861,
+  "elapsedMs": 31450,
+  "sdkCumulative": {
+    "directReads": {
+      "tournaments": 1,
+      "devices": 1,
+      "live": 1,
+      "matchResults": 7,
+      "resultSummaries": 7
+    },
+    "queryReads": {
+      "tournamentMatches": 22,
+      "matchResults": 25,
+      "teams": 8
+    },
+    "transactionReads": {
+      "devices": 159,
+      "appConfig": 10,
+      "tournaments": 8,
+      "live": 156,
+      "appUsers": 1,
+      "matchManagement": 7,
+      "matchResults": 8,
+      "matchSlots": 1
+    },
+    "retryReads": {},
+    "writes": {
+      "devices": 5,
+      "tournaments": 1,
+      "appConfig": 1,
+      "live": 146,
+      "livePublic": 146,
+      "teams": 8,
+      "tournamentMatches": 7,
+      "matchManagement": 7,
+      "matchResults": 8,
+      "resultSummaries": 8,
+      "matchSlots": 1
+    },
+    "deletes": {
+      "matchResults": 1,
+      "resultSummaries": 1
+    },
+    "deliveries": {
+      "livePublic": 146
+    },
+    "sizes": {
+      "read:tournaments": {
+        "count": 1,
+        "bytes": 347,
+        "max": 347
+      },
+      "transaction:tournaments": {
+        "count": 8,
+        "bytes": 2776,
+        "max": 347
+      },
+      "transaction:appConfig": {
+        "count": 9,
+        "bytes": 1674,
+        "max": 186
+      },
+      "transaction:devices": {
+        "count": 157,
+        "bytes": 118471,
+        "max": 760
+      },
+      "transaction:appUsers": {
+        "count": 1,
+        "bytes": 181,
+        "max": 181
+      },
+      "read:devices": {
+        "count": 1,
+        "bytes": 630,
+        "max": 630
+      },
+      "read:live": {
+        "count": 1,
+        "bytes": 329,
+        "max": 329
+      },
+      "transaction:live": {
+        "count": 155,
+        "bytes": 10684433,
+        "max": 134443
+      },
+      "delivery:livePublic": {
+        "count": 146,
+        "bytes": 271526,
+        "max": 2093
+      },
+      "transaction:matchManagement": {
+        "count": 6,
+        "bytes": 732,
+        "max": 122
+      },
+      "query:tournamentMatches": {
+        "count": 21,
+        "bytes": 5166,
+        "max": 246
+      },
+      "read:matchResults": {
+        "count": 7,
+        "bytes": 358121,
+        "max": 51173
+      },
+      "read:resultSummaries": {
+        "count": 7,
+        "bytes": 5679,
+        "max": 819
+      },
+      "query:matchResults": {
+        "count": 21,
+        "bytes": 1074333,
+        "max": 51173
+      },
+      "query:teams": {
+        "count": 8,
+        "bytes": 992,
+        "max": 124
+      }
+    },
+    "transactionCalls": 166,
+    "attempts": 166,
+    "failedTransactions": 0,
+    "failedOperations": 0,
+    "listenerStarts": 1,
+    "listenerStops": 1,
+    "listenerErrors": 0,
+    "confirmedCallbacks": 146,
+    "initialDeliveries": 1,
+    "peakListeners": 1,
+    "activeListeners": 0,
+    "reconnects": 0,
+    "transactionLatencyMs": {
+      "n": 166,
+      "min": 35.745,
+      "median": 174.569,
+      "p95": 348.208,
+      "max": 610.424
+    }
+  }
+}

@@ -1,0 +1,188 @@
+{
+  "id": "p8-max21-mxn3t9z5-16",
+  "teamCount": 16,
+  "expectedMatches": 15,
+  "matches": 15,
+  "scoringEvents": 2657,
+  "effectiveRallies": 2655,
+  "undos": 2,
+  "pauses": 1,
+  "liveWriteCalls": 364,
+  "resultSaves": 16,
+  "resultDeletes": 1,
+  "publicCallbacks": 366,
+  "privateMaxBytes": 191908,
+  "publicMaxBytes": 2104,
+  "privateSteadyPayloadBytes": 257676077,
+  "publicSteadyPayloadBytes": 4515731,
+  "resultMaxBytes": 72944,
+  "summaryMaxBytes": 827,
+  "recoveryMaxBytes": 133937,
+  "historyMaxBytes": 72002,
+  "retainedResultBytes": 1093989,
+  "announcements": 22,
+  "localLatencyMs": {
+    "n": 2655,
+    "min": 0.052,
+    "median": 0.871,
+    "p95": 2.076,
+    "max": 47.978
+  },
+  "ackLatencyMs": {
+    "n": 364,
+    "min": 26.695,
+    "median": 213.81,
+    "p95": 463.649,
+    "max": 835.999
+  },
+  "convergenceMs": {
+    "n": 15,
+    "min": 0.051,
+    "median": 0.117,
+    "p95": 0.314,
+    "max": 0.314
+  },
+  "coalescedEnqueues": 2655,
+  "elapsedMs": 90262,
+  "sdkCumulative": {
+    "directReads": {
+      "tournaments": 1,
+      "devices": 1,
+      "live": 1,
+      "matchResults": 15,
+      "resultSummaries": 15
+    },
+    "queryReads": {
+      "tournamentMatches": 106,
+      "matchResults": 93,
+      "teams": 16
+    },
+    "transactionReads": {
+      "devices": 387,
+      "appConfig": 18,
+      "tournaments": 16,
+      "live": 384,
+      "appUsers": 1,
+      "matchManagement": 15,
+      "matchResults": 16,
+      "matchSlots": 1
+    },
+    "retryReads": {},
+    "writes": {
+      "devices": 5,
+      "tournaments": 1,
+      "appConfig": 1,
+      "live": 366,
+      "livePublic": 366,
+      "teams": 16,
+      "tournamentMatches": 15,
+      "matchManagement": 15,
+      "matchResults": 16,
+      "resultSummaries": 16,
+      "matchSlots": 1
+    },
+    "deletes": {
+      "matchResults": 1,
+      "resultSummaries": 1
+    },
+    "deliveries": {
+      "livePublic": 366
+    },
+    "sizes": {
+      "read:tournaments": {
+        "count": 1,
+        "bytes": 352,
+        "max": 352
+      },
+      "transaction:tournaments": {
+        "count": 16,
+        "bytes": 5632,
+        "max": 352
+      },
+      "transaction:appConfig": {
+        "count": 17,
+        "bytes": 3179,
+        "max": 187
+      },
+      "transaction:devices": {
+        "count": 385,
+        "bytes": 292134,
+        "max": 761
+      },
+      "transaction:appUsers": {
+        "count": 1,
+        "bytes": 181,
+        "max": 181
+      },
+      "read:devices": {
+        "count": 1,
+        "bytes": 631,
+        "max": 631
+      },
+      "read:live": {
+        "count": 1,
+        "bytes": 332,
+        "max": 332
+      },
+      "transaction:live": {
+        "count": 383,
+        "bytes": 35557768,
+        "max": 192237
+      },
+      "delivery:livePublic": {
+        "count": 366,
+        "bytes": 683571,
+        "max": 2104
+      },
+      "transaction:matchManagement": {
+        "count": 14,
+        "bytes": 1722,
+        "max": 123
+      },
+      "query:tournamentMatches": {
+        "count": 105,
+        "bytes": 26424,
+        "max": 254
+      },
+      "read:matchResults": {
+        "count": 15,
+        "bytes": 1093989,
+        "max": 72944
+      },
+      "read:resultSummaries": {
+        "count": 15,
+        "bytes": 12287,
+        "max": 827
+      },
+      "query:matchResults": {
+        "count": 85,
+        "bytes": 6199453,
+        "max": 72944
+      },
+      "query:teams": {
+        "count": 16,
+        "bytes": 2028,
+        "max": 129
+      }
+    },
+    "transactionCalls": 402,
+    "attempts": 402,
+    "failedTransactions": 0,
+    "failedOperations": 0,
+    "listenerStarts": 1,
+    "listenerStops": 1,
+    "listenerErrors": 0,
+    "confirmedCallbacks": 366,
+    "initialDeliveries": 1,
+    "peakListeners": 1,
+    "activeListeners": 0,
+    "reconnects": 0,
+    "transactionLatencyMs": {
+      "n": 402,
+      "min": 26.467,
+      "median": 201.061,
+      "p95": 447.559,
+      "max": 827.945
+    }
+  }
+}

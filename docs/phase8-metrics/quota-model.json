@@ -1,0 +1,1411 @@
+{
+  "limits": {
+    "reads": 50000,
+    "writes": 20000,
+    "deletes": 20000,
+    "storage": 1073741824,
+    "monthlyOutbound": 10737418240
+  },
+  "reserve": {
+    "reads": 2500,
+    "writes": 1000,
+    "deletes": 100,
+    "monthlyOutbound": 1073741824,
+    "storage": 107374182.4
+  },
+  "missing": [],
+  "rows": [
+    {
+      "scenario": "normal15",
+      "devices": 1,
+      "outdoor": {
+        "commits": 902,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 320,
+        "privateClients": 1,
+        "publicClients": 0,
+        "administrators": 1,
+        "reads": 17022,
+        "writes": 2212,
+        "deletes": 2,
+        "outbound": 75823244,
+        "inbound": 34955171,
+        "retained": 378501,
+        "sdk": {
+          "reads": 2006,
+          "writes": 1738,
+          "deletes": 2,
+          "deliveries": 826,
+          "liveWrites": 826,
+          "nonLiveBytes": 2889551,
+          "actualPayloadBytes": 28618622
+        }
+      },
+      "semiIndoor": {
+        "commits": 436,
+        "otherReads": 133,
+        "otherWrites": 43,
+        "heartbeats": 200,
+        "privateClients": 1,
+        "publicClients": 0,
+        "administrators": 1,
+        "reads": 8428,
+        "writes": 1117,
+        "deletes": 2,
+        "outbound": 36692574,
+        "inbound": 17160792,
+        "retained": 184789,
+        "sdk": {
+          "reads": 917,
+          "writes": 831,
+          "deletes": 2,
+          "deliveries": 394,
+          "liveWrites": 394,
+          "nonLiveBytes": 944126,
+          "actualPayloadBytes": 13361642
+        }
+      },
+      "together": {
+        "reads": 25450,
+        "writes": 3329,
+        "deletes": 4,
+        "outbound": 112515818,
+        "inbound": 52115963,
+        "retained": 563290
+      },
+      "extended": {
+        "reads": 26990,
+        "writes": 3609,
+        "deletes": 4,
+        "outbound": 113272758,
+        "inbound": 52460027,
+        "retained": 563290
+      },
+      "peakDaily": 0.39044,
+      "outdoorRisk": {
+        "utilization": 0.39044,
+        "band": "HEADROOM"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.21856,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 0.559,
+        "band": "HEADROOM"
+      },
+      "extendedRisk": {
+        "utilization": 0.5898,
+        "band": "HEADROOM"
+      },
+      "monthlyTransferUtilization": 0.11047885213047266,
+      "storageUtilizationAt4x": 0.10209841877222062
+    },
+    {
+      "scenario": "normal15",
+      "devices": 5,
+      "outdoor": {
+        "commits": 902,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 2,
+        "publicClients": 3,
+        "administrators": 1,
+        "reads": 27116,
+        "writes": 2540,
+        "deletes": 2,
+        "outbound": 118748220,
+        "inbound": 35348387,
+        "retained": 386693,
+        "sdk": {
+          "reads": 2006,
+          "writes": 1738,
+          "deletes": 2,
+          "deliveries": 826,
+          "liveWrites": 826,
+          "nonLiveBytes": 2889551,
+          "actualPayloadBytes": 28618622
+        }
+      },
+      "semiIndoor": {
+        "commits": 436,
+        "otherReads": 133,
+        "otherWrites": 43,
+        "heartbeats": 400,
+        "privateClients": 2,
+        "publicClients": 3,
+        "administrators": 1,
+        "reads": 13655,
+        "writes": 1325,
+        "deletes": 2,
+        "outbound": 57971965,
+        "inbound": 17406552,
+        "retained": 192981,
+        "sdk": {
+          "reads": 917,
+          "writes": 831,
+          "deletes": 2,
+          "deliveries": 394,
+          "liveWrites": 394,
+          "nonLiveBytes": 944126,
+          "actualPayloadBytes": 13361642
+        }
+      },
+      "together": {
+        "reads": 40771,
+        "writes": 3865,
+        "deletes": 4,
+        "outbound": 176720185,
+        "inbound": 52754939,
+        "retained": 579674
+      },
+      "extended": {
+        "reads": 43851,
+        "writes": 4425,
+        "deletes": 4,
+        "outbound": 178234067,
+        "inbound": 53443067,
+        "retained": 579674
+      },
+      "peakDaily": 0.59232,
+      "outdoorRisk": {
+        "utilization": 0.59232,
+        "band": "HEADROOM"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.3231,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 0.86542,
+        "band": "CAUTION"
+      },
+      "extendedRisk": {
+        "utilization": 0.92702,
+        "band": "CAUTION"
+      },
+      "monthlyTransferUtilization": 0.11645834976807237,
+      "storageUtilizationAt4x": 0.10215945392847062
+    },
+    {
+      "scenario": "normal15",
+      "devices": 10,
+      "outdoor": {
+        "commits": 902,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 4,
+        "publicClients": 6,
+        "administrators": 2,
+        "reads": 38962,
+        "writes": 2550,
+        "deletes": 2,
+        "outbound": 197288429,
+        "inbound": 35348387,
+        "retained": 396933,
+        "sdk": {
+          "reads": 2006,
+          "writes": 1738,
+          "deletes": 2,
+          "deliveries": 826,
+          "liveWrites": 826,
+          "nonLiveBytes": 2889551,
+          "actualPayloadBytes": 28618622
+        }
+      },
+      "semiIndoor": {
+        "commits": 436,
+        "otherReads": 133,
+        "otherWrites": 43,
+        "heartbeats": 400,
+        "privateClients": 4,
+        "publicClients": 6,
+        "administrators": 2,
+        "reads": 19716,
+        "writes": 1335,
+        "deletes": 2,
+        "outbound": 96747438,
+        "inbound": 17406552,
+        "retained": 203221,
+        "sdk": {
+          "reads": 917,
+          "writes": 831,
+          "deletes": 2,
+          "deliveries": 394,
+          "liveWrites": 394,
+          "nonLiveBytes": 944126,
+          "actualPayloadBytes": 13361642
+        }
+      },
+      "together": {
+        "reads": 58678,
+        "writes": 3885,
+        "deletes": 4,
+        "outbound": 294035867,
+        "inbound": 52754939,
+        "retained": 600154
+      },
+      "extended": {
+        "reads": 62990,
+        "writes": 4445,
+        "deletes": 4,
+        "outbound": 296306689,
+        "inbound": 53443067,
+        "retained": 600154
+      },
+      "peakDaily": 0.82924,
+      "outdoorRisk": {
+        "utilization": 0.82924,
+        "band": "CAUTION"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.44432,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 1.22356,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 1.3098,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.12738422406837344,
+      "storageUtilizationAt4x": 0.10223574787378312
+    },
+    {
+      "scenario": "normal15",
+      "devices": 20,
+      "outdoor": {
+        "commits": 902,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 8,
+        "publicClients": 12,
+        "administrators": 2,
+        "reads": 59819,
+        "writes": 2570,
+        "deletes": 2,
+        "outbound": 352638699,
+        "inbound": 35348387,
+        "retained": 417413,
+        "sdk": {
+          "reads": 2006,
+          "writes": 1738,
+          "deletes": 2,
+          "deliveries": 826,
+          "liveWrites": 826,
+          "nonLiveBytes": 2889551,
+          "actualPayloadBytes": 28618622
+        }
+      },
+      "semiIndoor": {
+        "commits": 436,
+        "otherReads": 133,
+        "otherWrites": 43,
+        "heartbeats": 400,
+        "privateClients": 8,
+        "publicClients": 12,
+        "administrators": 2,
+        "reads": 30056,
+        "writes": 1355,
+        "deletes": 2,
+        "outbound": 173217039,
+        "inbound": 17406552,
+        "retained": 223701,
+        "sdk": {
+          "reads": 917,
+          "writes": 831,
+          "deletes": 2,
+          "deliveries": 394,
+          "liveWrites": 394,
+          "nonLiveBytes": 944126,
+          "actualPayloadBytes": 13361642
+        }
+      },
+      "together": {
+        "reads": 89875,
+        "writes": 3925,
+        "deletes": 4,
+        "outbound": 525855738,
+        "inbound": 52754939,
+        "retained": 641114
+      },
+      "extended": {
+        "reads": 94187,
+        "writes": 4485,
+        "deletes": 4,
+        "outbound": 528126560,
+        "inbound": 53443067,
+        "retained": 641114
+      },
+      "peakDaily": 1.24638,
+      "outdoorRisk": {
+        "utilization": 1.24638,
+        "band": "EXCEEDS"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.65112,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 1.8475,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 1.93374,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.14897413197904824,
+      "storageUtilizationAt4x": 0.10238833576440812
+    },
+    {
+      "scenario": "max15",
+      "devices": 1,
+      "outdoor": {
+        "commits": 1997,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 320,
+        "privateClients": 1,
+        "publicClients": 0,
+        "administrators": 1,
+        "reads": 33885,
+        "writes": 4402,
+        "deletes": 2,
+        "outbound": 377599182,
+        "inbound": 173472440,
+        "retained": 821948,
+        "sdk": {
+          "reads": 966,
+          "writes": 698,
+          "deletes": 2,
+          "deliveries": 306,
+          "liveWrites": 306,
+          "nonLiveBytes": 5416484,
+          "actualPayloadBytes": 28267937
+        }
+      },
+      "semiIndoor": {
+        "commits": 941,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 200,
+        "privateClients": 1,
+        "publicClients": 0,
+        "administrators": 1,
+        "reads": 16223,
+        "writes": 2130,
+        "deletes": 2,
+        "outbound": 177207132,
+        "inbound": 81972435,
+        "retained": 389454,
+        "sdk": {
+          "reads": 422,
+          "writes": 338,
+          "deletes": 2,
+          "deliveries": 146,
+          "liveWrites": 146,
+          "nonLiveBytes": 1569431,
+          "actualPayloadBytes": 12525390
+        }
+      },
+      "together": {
+        "reads": 50108,
+        "writes": 6532,
+        "deletes": 4,
+        "outbound": 554806314,
+        "inbound": 255444875,
+        "retained": 1211402
+      },
+      "extended": {
+        "reads": 51648,
+        "writes": 6812,
+        "deletes": 4,
+        "outbound": 555563255,
+        "inbound": 255788939,
+        "retained": 1211402
+      },
+      "peakDaily": 0.7277,
+      "outdoorRisk": {
+        "utilization": 0.7277,
+        "band": "CAUTION"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.37446,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 1.05216,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 1.08296,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.15167036447674037,
+      "storageUtilizationAt4x": 0.10451282411813737
+    },
+    {
+      "scenario": "max15",
+      "devices": 5,
+      "outdoor": {
+        "commits": 1997,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 2,
+        "publicClients": 3,
+        "administrators": 1,
+        "reads": 53615,
+        "writes": 4730,
+        "deletes": 2,
+        "outbound": 577434350,
+        "inbound": 173865656,
+        "retained": 830140,
+        "sdk": {
+          "reads": 966,
+          "writes": 698,
+          "deletes": 2,
+          "deliveries": 306,
+          "liveWrites": 306,
+          "nonLiveBytes": 5416484,
+          "actualPayloadBytes": 28267937
+        }
+      },
+      "semiIndoor": {
+        "commits": 941,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 400,
+        "privateClients": 2,
+        "publicClients": 3,
+        "administrators": 1,
+        "reads": 25895,
+        "writes": 2338,
+        "deletes": 2,
+        "outbound": 271865397,
+        "inbound": 82218195,
+        "retained": 397646,
+        "sdk": {
+          "reads": 422,
+          "writes": 338,
+          "deletes": 2,
+          "deliveries": 146,
+          "liveWrites": 146,
+          "nonLiveBytes": 1569431,
+          "actualPayloadBytes": 12525390
+        }
+      },
+      "together": {
+        "reads": 79510,
+        "writes": 7068,
+        "deletes": 4,
+        "outbound": 849299747,
+        "inbound": 256083851,
+        "retained": 1227786
+      },
+      "extended": {
+        "reads": 82590,
+        "writes": 7628,
+        "deletes": 4,
+        "outbound": 850813629,
+        "inbound": 256771979,
+        "retained": 1227786
+      },
+      "peakDaily": 1.1223,
+      "outdoorRisk": {
+        "utilization": 1.1223,
+        "band": "EXCEEDS"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.5679,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 1.6402,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 1.7018,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.17909720269963145,
+      "storageUtilizationAt4x": 0.10457385927438737
+    },
+    {
+      "scenario": "max15",
+      "devices": 10,
+      "outdoor": {
+        "commits": 1997,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 4,
+        "publicClients": 6,
+        "administrators": 2,
+        "reads": 77506,
+        "writes": 4740,
+        "deletes": 2,
+        "outbound": 962104946,
+        "inbound": 173865656,
+        "retained": 840380,
+        "sdk": {
+          "reads": 966,
+          "writes": 698,
+          "deletes": 2,
+          "deliveries": 306,
+          "liveWrites": 306,
+          "nonLiveBytes": 5416484,
+          "actualPayloadBytes": 28267937
+        }
+      },
+      "semiIndoor": {
+        "commits": 941,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 400,
+        "privateClients": 4,
+        "publicClients": 6,
+        "administrators": 2,
+        "reads": 37510,
+        "writes": 2348,
+        "deletes": 2,
+        "outbound": 453864322,
+        "inbound": 82218195,
+        "retained": 407886,
+        "sdk": {
+          "reads": 422,
+          "writes": 338,
+          "deletes": 2,
+          "deliveries": 146,
+          "liveWrites": 146,
+          "nonLiveBytes": 1569431,
+          "actualPayloadBytes": 12525390
+        }
+      },
+      "together": {
+        "reads": 115016,
+        "writes": 7088,
+        "deletes": 4,
+        "outbound": 1415969268,
+        "inbound": 256083851,
+        "retained": 1248266
+      },
+      "extended": {
+        "reads": 119328,
+        "writes": 7648,
+        "deletes": 4,
+        "outbound": 1418240090,
+        "inbound": 256771979,
+        "retained": 1248266
+      },
+      "peakDaily": 1.60012,
+      "outdoorRisk": {
+        "utilization": 1.60012,
+        "band": "EXCEEDS"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.8002,
+        "band": "CAUTION"
+      },
+      "combinedRisk": {
+        "utilization": 2.35032,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 2.43656,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.23187241442501544,
+      "storageUtilizationAt4x": 0.10465015321969987
+    },
+    {
+      "scenario": "max15",
+      "devices": 20,
+      "outdoor": {
+        "commits": 1997,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 8,
+        "publicClients": 12,
+        "administrators": 2,
+        "reads": 122453,
+        "writes": 4760,
+        "deletes": 2,
+        "outbound": 1729715987,
+        "inbound": 173865656,
+        "retained": 860860,
+        "sdk": {
+          "reads": 966,
+          "writes": 698,
+          "deletes": 2,
+          "deliveries": 306,
+          "liveWrites": 306,
+          "nonLiveBytes": 5416484,
+          "actualPayloadBytes": 28267937
+        }
+      },
+      "semiIndoor": {
+        "commits": 941,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 400,
+        "privateClients": 8,
+        "publicClients": 12,
+        "administrators": 2,
+        "reads": 58961,
+        "writes": 2368,
+        "deletes": 2,
+        "outbound": 816780826,
+        "inbound": 82218195,
+        "retained": 428366,
+        "sdk": {
+          "reads": 422,
+          "writes": 338,
+          "deletes": 2,
+          "deliveries": 146,
+          "liveWrites": 146,
+          "nonLiveBytes": 1569431,
+          "actualPayloadBytes": 12525390
+        }
+      },
+      "together": {
+        "reads": 181414,
+        "writes": 7128,
+        "deletes": 4,
+        "outbound": 2546496813,
+        "inbound": 256083851,
+        "retained": 1289226
+      },
+      "extended": {
+        "reads": 185726,
+        "writes": 7688,
+        "deletes": 4,
+        "outbound": 2548767636,
+        "inbound": 256771979,
+        "retained": 1289226
+      },
+      "peakDaily": 2.49906,
+      "outdoorRisk": {
+        "utilization": 2.49906,
+        "band": "EXCEEDS"
+      },
+      "semiIndoorRisk": {
+        "utilization": 1.22922,
+        "band": "EXCEEDS"
+      },
+      "combinedRisk": {
+        "utilization": 3.67828,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 3.76452,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.33716099681332706,
+      "storageUtilizationAt4x": 0.10480274111032487
+    },
+    {
+      "scenario": "normal21",
+      "devices": 1,
+      "outdoor": {
+        "commits": 1172,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 320,
+        "privateClients": 1,
+        "publicClients": 0,
+        "administrators": 1,
+        "reads": 21180,
+        "writes": 2752,
+        "deletes": 2,
+        "outbound": 130064399,
+        "inbound": 59722995,
+        "retained": 487311,
+        "sdk": {
+          "reads": 2546,
+          "writes": 2278,
+          "deletes": 2,
+          "deliveries": 1096,
+          "liveWrites": 1096,
+          "nonLiveBytes": 3834941,
+          "actualPayloadBytes": 48692136
+        }
+      },
+      "semiIndoor": {
+        "commits": 568,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 200,
+        "privateClients": 1,
+        "publicClients": 0,
+        "administrators": 1,
+        "reads": 10479,
+        "writes": 1384,
+        "deletes": 2,
+        "outbound": 63694536,
+        "inbound": 29577672,
+        "retained": 237985,
+        "sdk": {
+          "reads": 1182,
+          "writes": 1098,
+          "deletes": 2,
+          "deliveries": 526,
+          "liveWrites": 526,
+          "nonLiveBytes": 1257222,
+          "actualPayloadBytes": 23205370
+        }
+      },
+      "together": {
+        "reads": 31659,
+        "writes": 4136,
+        "deletes": 4,
+        "outbound": 193758935,
+        "inbound": 89300667,
+        "retained": 725296
+      },
+      "extended": {
+        "reads": 33199,
+        "writes": 4416,
+        "deletes": 4,
+        "outbound": 194515875,
+        "inbound": 89644731,
+        "retained": 725296
+      },
+      "peakDaily": 0.4736,
+      "outdoorRisk": {
+        "utilization": 0.4736,
+        "band": "HEADROOM"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.25958,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 0.68318,
+        "band": "HEADROOM"
+      },
+      "extendedRisk": {
+        "utilization": 0.71398,
+        "band": "CAUTION"
+      },
+      "monthlyTransferUtilization": 0.11804520701989532,
+      "storageUtilizationAt4x": 0.10270193815231324
+    },
+    {
+      "scenario": "normal21",
+      "devices": 5,
+      "outdoor": {
+        "commits": 1172,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 2,
+        "publicClients": 3,
+        "administrators": 1,
+        "reads": 33649,
+        "writes": 3080,
+        "deletes": 2,
+        "outbound": 201299065,
+        "inbound": 60116211,
+        "retained": 495503,
+        "sdk": {
+          "reads": 2546,
+          "writes": 2278,
+          "deletes": 2,
+          "deliveries": 1096,
+          "liveWrites": 1096,
+          "nonLiveBytes": 3834941,
+          "actualPayloadBytes": 48692136
+        }
+      },
+      "semiIndoor": {
+        "commits": 568,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 400,
+        "privateClients": 2,
+        "publicClients": 3,
+        "administrators": 1,
+        "reads": 16868,
+        "writes": 1592,
+        "deletes": 2,
+        "outbound": 99150300,
+        "inbound": 29823432,
+        "retained": 246177,
+        "sdk": {
+          "reads": 1182,
+          "writes": 1098,
+          "deletes": 2,
+          "deliveries": 526,
+          "liveWrites": 526,
+          "nonLiveBytes": 1257222,
+          "actualPayloadBytes": 23205370
+        }
+      },
+      "together": {
+        "reads": 50517,
+        "writes": 4672,
+        "deletes": 4,
+        "outbound": 300449365,
+        "inbound": 89939643,
+        "retained": 741680
+      },
+      "extended": {
+        "reads": 53597,
+        "writes": 5232,
+        "deletes": 4,
+        "outbound": 301963246,
+        "inbound": 90627771,
+        "retained": 741680
+      },
+      "peakDaily": 0.72298,
+      "outdoorRisk": {
+        "utilization": 0.72298,
+        "band": "CAUTION"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.38736,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 1.06034,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 1.12194,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.12798152761533857,
+      "storageUtilizationAt4x": 0.10276297330856324
+    },
+    {
+      "scenario": "normal21",
+      "devices": 10,
+      "outdoor": {
+        "commits": 1172,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 4,
+        "publicClients": 6,
+        "administrators": 2,
+        "reads": 48467,
+        "writes": 3090,
+        "deletes": 2,
+        "outbound": 334645585,
+        "inbound": 60116211,
+        "retained": 505743,
+        "sdk": {
+          "reads": 2546,
+          "writes": 2278,
+          "deletes": 2,
+          "deliveries": 1096,
+          "liveWrites": 1096,
+          "nonLiveBytes": 3834941,
+          "actualPayloadBytes": 48692136
+        }
+      },
+      "semiIndoor": {
+        "commits": 568,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 400,
+        "privateClients": 4,
+        "publicClients": 6,
+        "administrators": 2,
+        "reads": 24381,
+        "writes": 1602,
+        "deletes": 2,
+        "outbound": 165396482,
+        "inbound": 29823432,
+        "retained": 256417,
+        "sdk": {
+          "reads": 1182,
+          "writes": 1098,
+          "deletes": 2,
+          "deliveries": 526,
+          "liveWrites": 526,
+          "nonLiveBytes": 1257222,
+          "actualPayloadBytes": 23205370
+        }
+      },
+      "together": {
+        "reads": 72848,
+        "writes": 4692,
+        "deletes": 4,
+        "outbound": 500042067,
+        "inbound": 89939643,
+        "retained": 762160
+      },
+      "extended": {
+        "reads": 77160,
+        "writes": 5252,
+        "deletes": 4,
+        "outbound": 502312890,
+        "inbound": 90627771,
+        "retained": 762160
+      },
+      "peakDaily": 1.01934,
+      "outdoorRisk": {
+        "utilization": 1.01934,
+        "band": "EXCEEDS"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.53762,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 1.50696,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 1.5932,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.14657004652544856,
+      "storageUtilizationAt4x": 0.10283926725387574
+    },
+    {
+      "scenario": "normal21",
+      "devices": 20,
+      "outdoor": {
+        "commits": 1172,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 8,
+        "publicClients": 12,
+        "administrators": 2,
+        "reads": 75262,
+        "writes": 3110,
+        "deletes": 2,
+        "outbound": 599608475,
+        "inbound": 60116211,
+        "retained": 526223,
+        "sdk": {
+          "reads": 2546,
+          "writes": 2278,
+          "deletes": 2,
+          "deliveries": 1096,
+          "liveWrites": 1096,
+          "nonLiveBytes": 3834941,
+          "actualPayloadBytes": 48692136
+        }
+      },
+      "semiIndoor": {
+        "commits": 568,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 400,
+        "privateClients": 8,
+        "publicClients": 12,
+        "administrators": 2,
+        "reads": 37625,
+        "writes": 1622,
+        "deletes": 2,
+        "outbound": 296807504,
+        "inbound": 29823432,
+        "retained": 276897,
+        "sdk": {
+          "reads": 1182,
+          "writes": 1098,
+          "deletes": 2,
+          "deliveries": 526,
+          "liveWrites": 526,
+          "nonLiveBytes": 1257222,
+          "actualPayloadBytes": 23205370
+        }
+      },
+      "together": {
+        "reads": 112887,
+        "writes": 4732,
+        "deletes": 4,
+        "outbound": 896415979,
+        "inbound": 89939643,
+        "retained": 803120
+      },
+      "extended": {
+        "reads": 117199,
+        "writes": 5292,
+        "deletes": 4,
+        "outbound": 898686800,
+        "inbound": 90627771,
+        "retained": 803120
+      },
+      "peakDaily": 1.55524,
+      "outdoorRisk": {
+        "utilization": 1.55524,
+        "band": "EXCEEDS"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.8025,
+        "band": "CAUTION"
+      },
+      "combinedRisk": {
+        "utilization": 2.30774,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 2.39398,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.18348524374887348,
+      "storageUtilizationAt4x": 0.10299185514450074
+    },
+    {
+      "scenario": "max21",
+      "devices": 1,
+      "outdoor": {
+        "commits": 2807,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 320,
+        "privateClients": 1,
+        "publicClients": 0,
+        "administrators": 1,
+        "reads": 46359,
+        "writes": 6022,
+        "deletes": 2,
+        "outbound": 749516183,
+        "inbound": 343262259,
+        "retained": 1148378,
+        "sdk": {
+          "reads": 1086,
+          "writes": 818,
+          "deletes": 2,
+          "deliveries": 366,
+          "liveWrites": 366,
+          "nonLiveBytes": 7638344,
+          "actualPayloadBytes": 43879683
+        }
+      },
+      "semiIndoor": {
+        "commits": 1319,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 200,
+        "privateClients": 1,
+        "publicClients": 0,
+        "administrators": 1,
+        "reads": 22044,
+        "writes": 2886,
+        "deletes": 2,
+        "outbound": 351100796,
+        "inbound": 161598021,
+        "retained": 541788,
+        "sdk": {
+          "reads": 478,
+          "writes": 394,
+          "deletes": 2,
+          "deliveries": 174,
+          "liveWrites": 174,
+          "nonLiveBytes": 2200047,
+          "actualPayloadBytes": 19527668
+        }
+      },
+      "together": {
+        "reads": 68403,
+        "writes": 8908,
+        "deletes": 4,
+        "outbound": 1100616979,
+        "inbound": 504860280,
+        "retained": 1690166
+      },
+      "extended": {
+        "reads": 69944,
+        "writes": 9188,
+        "deletes": 4,
+        "outbound": 1101373920,
+        "inbound": 505204344,
+        "retained": 1690166
+      },
+      "peakDaily": 0.97718,
+      "outdoorRisk": {
+        "utilization": 0.97718,
+        "band": "CAUTION"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.49088,
+        "band": "HEADROOM"
+      },
+      "combinedRisk": {
+        "utilization": 1.41806,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 1.44888,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.20250294385477902,
+      "storageUtilizationAt4x": 0.10629635900259018
+    },
+    {
+      "scenario": "max21",
+      "devices": 5,
+      "outdoor": {
+        "commits": 2807,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 2,
+        "publicClients": 3,
+        "administrators": 1,
+        "reads": 73216,
+        "writes": 6350,
+        "deletes": 2,
+        "outbound": 1139380946,
+        "inbound": 343655475,
+        "retained": 1156570,
+        "sdk": {
+          "reads": 1086,
+          "writes": 818,
+          "deletes": 2,
+          "deliveries": 366,
+          "liveWrites": 366,
+          "nonLiveBytes": 7638344,
+          "actualPayloadBytes": 43879683
+        }
+      },
+      "semiIndoor": {
+        "commits": 1319,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 400,
+        "privateClients": 2,
+        "publicClients": 3,
+        "administrators": 1,
+        "reads": 35042,
+        "writes": 3094,
+        "deletes": 2,
+        "outbound": 534859002,
+        "inbound": 161843781,
+        "retained": 549980,
+        "sdk": {
+          "reads": 478,
+          "writes": 394,
+          "deletes": 2,
+          "deliveries": 174,
+          "liveWrites": 174,
+          "nonLiveBytes": 2200047,
+          "actualPayloadBytes": 19527668
+        }
+      },
+      "together": {
+        "reads": 108258,
+        "writes": 9444,
+        "deletes": 4,
+        "outbound": 1674239948,
+        "inbound": 505499256,
+        "retained": 1706550
+      },
+      "extended": {
+        "reads": 111338,
+        "writes": 10004,
+        "deletes": 4,
+        "outbound": 1675753829,
+        "inbound": 506187384,
+        "retained": 1706550
+      },
+      "peakDaily": 1.51432,
+      "outdoorRisk": {
+        "utilization": 1.51432,
+        "band": "EXCEEDS"
+      },
+      "semiIndoorRisk": {
+        "utilization": 0.75084,
+        "band": "CAUTION"
+      },
+      "combinedRisk": {
+        "utilization": 2.21516,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 2.27676,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.2559257458895445,
+      "storageUtilizationAt4x": 0.10635739415884018
+    },
+    {
+      "scenario": "max21",
+      "devices": 10,
+      "outdoor": {
+        "commits": 2807,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 4,
+        "publicClients": 6,
+        "administrators": 2,
+        "reads": 106019,
+        "writes": 6360,
+        "deletes": 2,
+        "outbound": 1898573209,
+        "inbound": 343655475,
+        "retained": 1166810,
+        "sdk": {
+          "reads": 1086,
+          "writes": 818,
+          "deletes": 2,
+          "deliveries": 366,
+          "liveWrites": 366,
+          "nonLiveBytes": 7638344,
+          "actualPayloadBytes": 43879683
+        }
+      },
+      "semiIndoor": {
+        "commits": 1319,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 400,
+        "privateClients": 4,
+        "publicClients": 6,
+        "administrators": 2,
+        "reads": 50816,
+        "writes": 3104,
+        "deletes": 2,
+        "outbound": 892488492,
+        "inbound": 161843781,
+        "retained": 560220,
+        "sdk": {
+          "reads": 478,
+          "writes": 394,
+          "deletes": 2,
+          "deliveries": 174,
+          "liveWrites": 174,
+          "nonLiveBytes": 2200047,
+          "actualPayloadBytes": 19527668
+        }
+      },
+      "together": {
+        "reads": 156835,
+        "writes": 9464,
+        "deletes": 4,
+        "outbound": 2791061701,
+        "inbound": 505499256,
+        "retained": 1727030
+      },
+      "extended": {
+        "reads": 161147,
+        "writes": 10024,
+        "deletes": 4,
+        "outbound": 2793332524,
+        "inbound": 506187384,
+        "retained": 1727030
+      },
+      "peakDaily": 2.17038,
+      "outdoorRisk": {
+        "utilization": 2.17038,
+        "band": "EXCEEDS"
+      },
+      "semiIndoorRisk": {
+        "utilization": 1.06632,
+        "band": "EXCEEDS"
+      },
+      "combinedRisk": {
+        "utilization": 3.1867,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 3.27294,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.3599378769285977,
+      "storageUtilizationAt4x": 0.10643368810415268
+    },
+    {
+      "scenario": "max21",
+      "devices": 20,
+      "outdoor": {
+        "commits": 2807,
+        "otherReads": 358,
+        "otherWrites": 86,
+        "heartbeats": 640,
+        "privateClients": 8,
+        "publicClients": 12,
+        "administrators": 2,
+        "reads": 168784,
+        "writes": 6380,
+        "deletes": 2,
+        "outbound": 3415227586,
+        "inbound": 343655475,
+        "retained": 1187290,
+        "sdk": {
+          "reads": 1086,
+          "writes": 818,
+          "deletes": 2,
+          "deliveries": 366,
+          "liveWrites": 366,
+          "nonLiveBytes": 7638344,
+          "actualPayloadBytes": 43879683
+        }
+      },
+      "semiIndoor": {
+        "commits": 1319,
+        "otherReads": 134,
+        "otherWrites": 46,
+        "heartbeats": 400,
+        "privateClients": 8,
+        "publicClients": 12,
+        "administrators": 2,
+        "reads": 80582,
+        "writes": 3124,
+        "deletes": 2,
+        "outbound": 1606666128,
+        "inbound": 161843781,
+        "retained": 580700,
+        "sdk": {
+          "reads": 478,
+          "writes": 394,
+          "deletes": 2,
+          "deliveries": 174,
+          "liveWrites": 174,
+          "nonLiveBytes": 2200047,
+          "actualPayloadBytes": 19527668
+        }
+      },
+      "together": {
+        "reads": 249366,
+        "writes": 9504,
+        "deletes": 4,
+        "outbound": 5021893714,
+        "inbound": 505499256,
+        "retained": 1767990
+      },
+      "extended": {
+        "reads": 253678,
+        "writes": 10064,
+        "deletes": 4,
+        "outbound": 5024164536,
+        "inbound": 506187384,
+        "retained": 1767990
+      },
+      "peakDaily": 3.42568,
+      "outdoorRisk": {
+        "utilization": 3.42568,
+        "band": "EXCEEDS"
+      },
+      "semiIndoorRisk": {
+        "utilization": 1.66164,
+        "band": "EXCEEDS"
+      },
+      "combinedRisk": {
+        "utilization": 5.03732,
+        "band": "EXCEEDS"
+      },
+      "extendedRisk": {
+        "utilization": 5.12356,
+        "band": "EXCEEDS"
+      },
+      "monthlyTransferUtilization": 0.5677002983167767,
+      "storageUtilizationAt4x": 0.10658627599477768
+    }
+  ]
+}
