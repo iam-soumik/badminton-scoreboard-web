@@ -11,12 +11,14 @@ import MainMenu from "./pages/MainMenu";
 import AdminPanel from "./pages/AdminPanel";
 import TopBar from "./components/TopBar";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { onSnapshot } from "firebase/firestore";
+import { runTransaction, onSnapshot } from "firebase/firestore";
 import { resolveRoles, permissionsFor, canOpenScreen } from "./utils/rolePolicy";
 import { store } from "./redux/store";
 import { reset } from "./redux/gameSlice";
 import { auth } from "./firebase/auth";
 import LoginScreen from "./pages/LoginScreen";
+import PendingApprovalScreen from "./pages/PendingApprovalScreen";
+import { onboardingStatus, assignmentAfterRevocation, acceptAccountSnapshot } from "./utils/accountPolicy";
 import ResultsScreen from "./pages/ResultsScreen";
 import TeamRegistrationScreen from "./pages/TeamRegistrationScreen";
 import MatchCreatorScreen from "./pages/MatchCreatorScreen";
@@ -30,6 +32,7 @@ export default function App() {
   const [user, setUser] = useState(undefined);
   const [approval, setApproval] = useState(null);
   const roleKey = useRef(null);
+  const [approvalAttempt, setApprovalAttempt] = useState(0);
   useEffect(() => onAuthStateChanged(auth, next => {
     if (next) bindDeviceToUser(next.uid, localStorage, () => crypto.randomUUID(), app.options.projectId);
     else clearDeviceBinding();
@@ -41,35 +44,64 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    const unsubscribe = onSnapshot(doc(db, "appUsers", user.uid), { includeMetadataChanges: true }, snap => {
-      if (cancelled || auth.currentUser?.uid !== user.uid) return;
-      if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
-        const roles = resolveRoles(snap.data());
-        const key = user.uid + ":" + roles.join(",");
-        if (roleKey.current !== key) {
-          roleKey.current = key;
-          store.dispatch(reset());
-          setApproval({ uid: user.uid, roles });
-        }
-      }
-    }, error => {
-      if (!cancelled && auth.currentUser?.uid === user.uid) {
-        roleKey.current = null;
+    let previous = null, generation = 0, checking = false, followup = false;
+    const accountRef = doc(db, "appUsers", user.uid);
+    const stillCurrent = () => !cancelled && auth.currentUser?.uid === user.uid;
+    const apply = snap => {
+      if (!stillCurrent() || !acceptAccountSnapshot({ data: snap.data(), metadata: snap.metadata, previous })) return;
+      generation++;
+      previous = snap.data() || null;
+      const roles = resolveRoles(previous);
+      const status = onboardingStatus(previous);
+      const refereeRevokedAt = previous?.refereeRevokedAt || null;
+      const key = user.uid + ":" + roles.join(",") + ":" + status + ":" + (refereeRevokedAt?.seconds ?? "") + ":" + (refereeRevokedAt?.nanoseconds ?? "");
+      if (roleKey.current !== key) {
+        roleKey.current = key;
         store.dispatch(reset());
-        setApproval({ uid: user.uid, roles: [], error: error.message });
+        setApproval({ uid: user.uid, roles, status, refereeRevokedAt, key });
       }
-    });
-    return () => { cancelled = true; unsubscribe(); };
-  }, [user]);
+    };
+    const fail = error => {
+      if (!stillCurrent()) return;
+      generation++;
+      roleKey.current = null;
+      store.dispatch(reset());
+      setApproval({ uid: user.uid, roles: [], error: error.message });
+    };
+    const unsubscribe = onSnapshot(accountRef, { includeMetadataChanges: true }, apply, fail);
+    // Reconcile once when returning to an account session or reconnecting.
+    // No polling, no additional permanent listener and no document writes. A newer watch
+    // update takes precedence over a delayed one-shot response.
+    const reconcile = async () => {
+      if (!stillCurrent() || !navigator.onLine || !roleKey.current) return;
+      if (checking) { followup = true; return; }
+      checking = true;
+      const started = generation;
+      try {
+        const snap = await runTransaction(db, tx => tx.get(accountRef), { maxAttempts: 1 });
+        if (generation === started) apply(snap);
+      } catch (error) {
+        if (generation === started && ["permission-denied", "unauthenticated"].includes(error.code)) fail(error);
+      } finally {
+        checking = false;
+        if (followup) { followup = false; void reconcile(); }
+      }
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") void reconcile(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", reconcile);
+    window.addEventListener("online", reconcile);
+    return () => { cancelled = true; unsubscribe(); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", reconcile); window.removeEventListener("online", reconcile); };
+  }, [user, approvalAttempt]);
   if (user === undefined) return <p>Checking authentication...</p>;
   if (!user) return <LoginScreen />;
-  if (approval?.uid !== user.uid) return <p>Verifying account approval (connection required). <button onClick={() => signOut(auth)}>Sign out</button></p>;
+  if (approval?.uid !== user.uid) return <p>Verifying account approval (connection required). <button onClick={() => setApprovalAttempt(n => n + 1)}>Retry</button> <button onClick={() => signOut(auth)}>Sign out</button></p>;
   const permissions = permissionsFor(approval.roles);
-  if (!permissions.approved) return <div role="alert">Account not approved. Contact the tournament administrator. {approval.error}<button onClick={() => signOut(auth)}>Sign out</button></div>;
-  return <AuthorizedApp key={user.uid + ":" + approval.roles.join(",")} user={user} roles={approval.roles} permissions={permissions} />;
+  if (!permissions.approved) return <PendingApprovalScreen key={user.uid + ":" + approvalAttempt} user={user} approval={approval} retry={() => { roleKey.current = null; setApprovalAttempt(n => n + 1); }} />;
+  return <AuthorizedApp key={approval.key} user={user} roles={approval.roles} permissions={permissions} refereeRevokedAt={approval.refereeRevokedAt} />;
 }
 
-function AuthorizedApp({ user, roles, permissions }) {
+function AuthorizedApp({ user, roles, permissions, refereeRevokedAt }) {
   const [attempt, setAttempt] = useState(0);
   const screenKey = "currentScreen:" + JSON.stringify([app.options.projectId, user.uid]);
   const [screen, setScreen] = useState(() => {
@@ -81,7 +113,11 @@ function AuthorizedApp({ user, roles, permissions }) {
   const initialization = useDeviceStatus({ uid: user.uid, roles, deviceId, attempt, tabGranted });
   const registeredDevice = initialization.device;
   const deviceReady = initialization.status === "ready";
-  const device = useMemo(() => registeredDevice?.userId === user.uid ? { ...registeredDevice, permissions: roles, role: permissions.admin ? "admin" : permissions.referee ? "referee" : "viewer" } : null, [registeredDevice, roles, user.uid, permissions.admin, permissions.referee]);
+  const device = useMemo(() => {
+    if (registeredDevice?.userId !== user.uid) return null;
+    const revokedPrimary = registeredDevice.mode === "primary" && (!permissions.referee || !assignmentAfterRevocation(registeredDevice.authorityClaimedAt, refereeRevokedAt));
+    return { ...registeredDevice, ...(revokedPrimary ? { mode: "standby", requiresManualPull: true, manualPullConfirmedEpoch: null } : {}), permissions: roles, role: permissions.admin ? "admin" : permissions.referee ? "referee" : "viewer" };
+  }, [registeredDevice, roles, user.uid, permissions.admin, permissions.referee, refereeRevokedAt]);
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);

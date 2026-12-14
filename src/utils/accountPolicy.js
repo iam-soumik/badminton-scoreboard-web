@@ -1,0 +1,46 @@
+export const ROLE_CHOICES = [["referee"], ["viewer"], ["admin"], ["admin", "referee"]];
+export function validAccountRoles(roles) {
+  return Array.isArray(roles) && ROLE_CHOICES.some(choice => roles.length === choice.length && choice.every(role => roles.includes(role)));
+}
+export function validateRegistration({ name, email, password, confirmation }) {
+  if (!name.trim() || name.trim().length > 100) return "Enter a full name (1–100 characters).";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 254) return "Enter a valid email address.";
+  if (password.length < 6) return "Password must contain at least 6 characters and meet the Firebase password policy.";
+  if (password !== confirmation) return "Passwords do not match.";
+  return "";
+}
+export function accountChangeBlock({ actorUid, uid, previous, roles, disabled, devices = [], authority, audio }) {
+  if (actorUid === uid) return "You cannot change your own authorization.";
+  if (!validAccountRoles(roles)) return "Select a supported role combination.";
+  if (previous?.roles?.includes("admin") && (disabled || !roles.includes("admin"))) return "Existing Admin access can only be removed by trusted provisioning.";
+  const losesReferee = previous?.roles?.includes("referee") && !roles.includes("referee");
+  if (previous && (disabled || losesReferee) && devices.some(d => d.userId === uid && (d.mode === "primary" || d.id === authority?.deviceId))) return "Transfer Primary authority safely before revoking this account.";
+  if (disabled && devices.some(d => d.userId === uid && d.id === audio?.deviceId)) return "Disable the user's audio assignment before disabling access.";
+  return "";
+}
+export function onboardingStatus(data) {
+  return data?.disabled === true ? "disabled" : "unapproved";
+}
+
+// Compare Firestore timestamps without rounding to milliseconds: a reassignment
+// must be strictly newer than revocation, including within the same millisecond.
+export function assignmentAfterRevocation(claimedAt, revokedAt) {
+  if (!revokedAt) return true;
+  if (!claimedAt || !Number.isFinite(claimedAt.seconds) || !Number.isFinite(revokedAt.seconds)) return false;
+  return claimedAt.seconds > revokedAt.seconds || (claimedAt.seconds === revokedAt.seconds && claimedAt.nanoseconds > revokedAt.nanoseconds);
+}
+
+// A cache-only snapshot can never grant a role. A newer, acknowledged-looking
+// restrictive account document may revoke previously confirmed access while
+// Firestore is recovering its watch stream. Missing cache data is not proof
+// of revocation (important for offline scoring).
+export function acceptAccountSnapshot({ data, metadata, previous }) {
+  if (metadata.hasPendingWrites) return false;
+  // A delayed watch response must not undo a newer server reconciliation.
+  if (data && previous?.updatedAt && (!data.updatedAt || assignmentAfterRevocation(previous.updatedAt, data.updatedAt))) return false;
+  if (!metadata.fromCache) return true;
+  if (!previous || !data?.updatedAt || !assignmentAfterRevocation(data.updatedAt, previous.updatedAt)) return false;
+  if (data.disabled === true) return previous.disabled !== true;
+  if (previous.disabled === true || !Array.isArray(data.roles) || !Array.isArray(previous.roles)) return false;
+  return previous.roles.some(role => !data.roles.includes(role)) && data.roles.every(role => previous.roles.includes(role));
+}

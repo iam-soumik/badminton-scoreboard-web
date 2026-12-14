@@ -39,13 +39,13 @@ service cloud.firestore {
         confirmedOwner(get(devicePath(a.deviceId)).data,a,t);
     }
     function confirmedOwner(d,a,t) {
-      return d.userId == request.auth.uid && confirmed(d,a,t,a.deviceId);
+      return d.userId == request.auth.uid && confirmed(d,a,t,a.deviceId) && assignmentNotRevoked(d.userId,d);
     }
     function changed(old,next,fields) { return next.diff(old).affectedKeys().hasOnly(fields); }
     function targetPrimary(t,a) {
       let d = getAfter(devicePath(a.deviceId)).data;
       return deviceMatches(d,a,t,a.deviceId) && d.requiresManualPull == true &&
-        d.manualPullConfirmedEpoch == null && roles(d.userId).hasAny(['referee']);
+        d.manualPullConfirmedEpoch == null && hasRole(afterRoles(d.userId),'referee') && assignmentNotRevokedAfter(d.userId,d);
     }
     function preservedOldPrimary(old,next) {
       return old.get('deviceId',null) == null || old.deviceId == next.deviceId ||
@@ -202,11 +202,11 @@ service cloud.firestore {
       return approved() && owner(old) && (
         (changed(old,next,['lastHeartbeat','permissions']) && next.lastHeartbeat == request.time &&
           next.get('permissions',roles(request.auth.uid)).toSet() == roles(request.auth.uid).toSet()) ||
-        (referee() && old.mode == 'primary' &&
+        (referee() && old.mode == 'primary' && assignmentNotRevoked(request.auth.uid,old) &&
           changed(old,next,['requiresManualPull','lastPulledAuthorityEpoch','manualPullConfirmedEpoch','manualPullConfirmedAt','authorityTournamentId']) &&
           active(next.authorityTournamentId) && confirmed(next,authOf(liveData(next.authorityTournamentId)),next.authorityTournamentId,id) &&
           next.manualPullConfirmedAt == request.time) ||
-        (referee() && old.mode == 'primary' && changed(old,next,['authorityEpoch','authorityTournamentId','primaryAssignmentEpoch','requiresManualPull','manualPullConfirmedEpoch']) &&
+        (referee() && old.mode == 'primary' && assignmentNotRevoked(request.auth.uid,old) && changed(old,next,['authorityEpoch','authorityTournamentId','primaryAssignmentEpoch','requiresManualPull','manualPullConfirmedEpoch']) &&
           active(next.authorityTournamentId) && authOf(liveData(next.authorityTournamentId)).get('deviceId',null) == null &&
           deviceMatches(next,authOf(getAfter(livePath(next.authorityTournamentId)).data),next.authorityTournamentId,id) &&
           next.requiresManualPull == true && next.manualPullConfirmedEpoch == null));
@@ -258,10 +258,81 @@ service cloud.firestore {
         (g.get('matchStatus','idle') != 'finished' || (identity(g) != null && exists(resultPath(t,identity(g)))));
     }
 
+    // Phase 4B: onboarding does not grant any application role. Existing Admin
+    // access cannot be removed or disabled by a browser, even concurrently.
+    function registrationPath(uid) { return /databases/$(database)/documents/userRegistrationRequests/$(uid); }
+    function auditPath(id) { return /databases/$(database)/documents/accountManagementAudit/$(id); }
+    function afterRoles(uid) { let u = getAfter(userPath(uid)).data; return u.get('disabled',false) ? [] : u.get('roles',[]); }
+    function assignmentNotRevoked(uid,d) {
+      let revoked = get(userPath(uid)).data.get('refereeRevokedAt',null);
+      return revoked == null || (d.get('authorityClaimedAt',null) is timestamp && d.authorityClaimedAt > revoked);
+    }
+    function assignmentNotRevokedAfter(uid,d) {
+      let revoked = getAfter(userPath(uid)).data.get('refereeRevokedAt',null);
+      return revoked == null || (d.get('authorityClaimedAt',null) is timestamp && d.authorityClaimedAt > revoked);
+    }
+    function managedRoles(r) {
+      return r is list && (r == ['admin'] || r == ['referee'] || r == ['viewer'] || r == ['admin','referee'] || r == ['referee','admin']);
+    }
+    function managementActor(uid) { return admin() && request.auth.uid != uid; }
+    function reviewFields(d) { return d.reviewedAt == request.time && d.reviewedBy == request.auth.uid; }
+    function approvalMetadata(d) { return d.updatedAt == request.time && d.updatedBy == request.auth.uid && d.lastAuditId is string && d.lastAuditId.size() <= 100; }
+    function matchingAudit(uid,old,next,action) {
+      let a = getAfter(auditPath(next.lastAuditId)).data;
+      return !exists(auditPath(next.lastAuditId)) && a.uid == uid && a.actorUid == request.auth.uid && a.action == action &&
+        a.previousRoles == old.get('roles',[]) && a.previousDisabled == old.get('disabled',false) &&
+        a.roles == next.roles && a.disabled == next.disabled && a.at == request.time;
+    }
+    function assignedTo(uid,id) { return id != null && get(devicePath(id)).data.userId == uid; }
+    function revocationSafe(uid,t,lose,disable) {
+      let l = t == null ? {} : liveData(t);
+      return (!lose || !assignedTo(uid,authOf(l).get('deviceId',null))) && (!disable || !assignedTo(uid,audio(l).get('deviceId',null)));
+    }
+    function safeAccountUpdate(uid,old,next) {
+      let lose = next.disabled || (old.roles.hasAny(['referee']) && !next.roles.hasAny(['referee']));
+      let t = exists(pointerPath()) ? get(pointerPath()).data.get('tournamentId',null) : null;
+      let n = existsAfter(pointerPath()) ? getAfter(pointerPath()).data.get('tournamentId',null) : null;
+      return (!old.roles.hasAny(['admin']) || (!next.disabled && next.roles.hasAny(['admin']))) &&
+        (lose ? next.refereeRevokedAt == request.time : next.refereeRevokedAt == old.get('refereeRevokedAt',null)) &&
+        revocationSafe(uid,t,lose,next.disabled) && (n == t || revocationSafe(uid,n,lose,next.disabled));
+    }
+    function newApproval(uid,d) {
+      let r = get(registrationPath(uid)).data;
+      let n = getAfter(registrationPath(uid)).data;
+      return d.keys().hasOnly(['roles','disabled','displayName','email','requestedAt','approvedAt','approvedBy','updatedAt','updatedBy','lastAuditId','refereeRevokedAt']) &&
+        r.status == 'pending' && n.status == 'approved' && reviewFields(n) &&
+        d.displayName == r.displayName && d.email == r.email && d.requestedAt == r.requestedAt &&
+        d.approvedAt == request.time && d.approvedBy == request.auth.uid && d.disabled == false && d.refereeRevokedAt == null;
+    }
+    match /userRegistrationRequests/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || admin());
+      allow list: if admin();
+      allow create: if signedIn() && request.auth.uid == uid && request.auth.token.email_verified == true && !exists(userPath(uid)) &&
+        request.resource.data.keys().hasOnly(['uid','email','displayName','status','requestedAt']) &&
+        request.resource.data.uid == uid && request.resource.data.email == request.auth.token.email &&
+        request.resource.data.email is string && request.resource.data.email.size() <= 254 &&
+        request.resource.data.displayName is string && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 100 &&
+        request.resource.data.status == 'pending' && request.resource.data.requestedAt == request.time;
+      allow update: if managementActor(uid) && resource.data.status == 'pending' &&
+        changed(resource.data,request.resource.data,['status','reviewedAt','reviewedBy']) && reviewFields(request.resource.data) &&
+        !exists(userPath(uid)) && (request.resource.data.status == 'rejected' ? !existsAfter(userPath(uid)) :
+        request.resource.data.status == 'approved' && existsAfter(userPath(uid)) && getAfter(userPath(uid)).data.approvedAt == request.time);
+    }
     match /appUsers/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || admin());
       allow list: if admin();
-      allow write: if false;
+      allow create: if managementActor(uid) && managedRoles(request.resource.data.roles) && approvalMetadata(request.resource.data) &&
+        newApproval(uid,request.resource.data) && matchingAudit(uid,{},request.resource.data,'approve');
+      allow update: if managementActor(uid) && managedRoles(request.resource.data.roles) && request.resource.data.disabled is bool &&
+        changed(resource.data,request.resource.data,['roles','disabled','updatedAt','updatedBy','lastAuditId','refereeRevokedAt']) && approvalMetadata(request.resource.data) &&
+        safeAccountUpdate(uid,resource.data,request.resource.data) && matchingAudit(uid,resource.data,request.resource.data,'update');
+    }
+    match /accountManagementAudit/{id} {
+      allow read: if admin();
+      allow create: if admin() && request.resource.data.keys().hasOnly(['uid','actorUid','action','previousRoles','previousDisabled','roles','disabled','at']) &&
+        request.resource.data.uid is string && request.resource.data.uid != request.auth.uid && request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.at == request.time && request.resource.data.action in ['approve','update'] &&
+        getAfter(userPath(request.resource.data.uid)).data.lastAuditId == id && getAfter(userPath(request.resource.data.uid)).data.updatedAt == request.time;
     }
     match /devices/{id} {
       allow get: if approved() && (resource == null || owner(resource.data) || admin());

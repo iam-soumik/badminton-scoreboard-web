@@ -9,7 +9,7 @@
     "test": "node --test",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:rules": "firebase emulators:exec --config firebase.test.json --only auth,firestore --project demo-badminton-security-tests \"node --test --test-concurrency=1 security-tests/device.bootstrap.spec.mjs security-tests/firestore.rules.spec.mjs\"",
+    "test:rules": "firebase emulators:exec --config firebase.test.json --only auth,firestore --project demo-badminton-security-tests \"node --test --test-concurrency=1 security-tests/device.bootstrap.spec.mjs security-tests/firestore.rules.spec.mjs security-tests/user.management.spec.mjs\"",
     "test:lifecycle": "firebase emulators:exec --config firebase.test.json --only auth,firestore --project demo-badminton-security-tests \"node --test security-tests/tournament.lifecycle.spec.mjs\""
   },
   "dependencies": {

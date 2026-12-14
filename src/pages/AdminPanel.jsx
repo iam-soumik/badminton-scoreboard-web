@@ -1,9 +1,11 @@
 import { writeProjectedLive } from "../utils/publicProjections";
 import "./AdminPanel.css";
+import UserManagement from "./UserManagement";
 import { useEffect, useState } from "react";
 import { db } from "../firebase/firebase";
 import { collection, doc, onSnapshot, updateDoc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { tournamentLiveDoc, useActiveTournament, ACTIVE_TOURNAMENT_DOC } from "../utils/tournament";
+import { assignmentAfterRevocation } from "../utils/accountPolicy";
 import { nextAuthorityEpoch } from "../utils/deviceAuthority";
 import { getPrimaryHandoverWarning } from "../utils/primaryHandover";
 import { audioEligible, audioScope, authorizedAdmin, revokeAudio, revokeOnModeChange, revokeOnPrimaryHandover, verifiedTournamentLiveData } from "../utils/audioManagement";
@@ -140,7 +142,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
       const currentAuthority = liveSnap?.data()?.authority;
       const audio = liveSnap?.data()?.audioAssignment;
       const targetIsPrimary = targetSnap.data().mode === "primary";
-      if (targetIsPrimary && currentPrimaries.length === 0 && currentAuthority?.deviceId === deviceId && targetSnap.data().authorityEpoch === currentAuthority.epoch && targetSnap.data().authorityTournamentId === activeTournament.id) return;
+      if (targetIsPrimary && assignmentAfterRevocation(targetSnap.data().authorityClaimedAt, targetRoles.data()?.refereeRevokedAt) && currentPrimaries.length === 0 && currentAuthority?.deviceId === deviceId && targetSnap.data().authorityEpoch === currentAuthority.epoch && targetSnap.data().authorityTournamentId === activeTournament.id) return;
       const nextEpoch = nextAuthorityEpoch({ epoch: Math.max(Number(currentAuthority?.epoch) || 0, Number(targetSnap.data().authorityEpoch) || 0, ...devices.map(device => Number(device.authorityEpoch) || 0)) });
       const revoke = revokeOnPrimaryHandover(audio, deviceId, nextEpoch);
 
@@ -241,7 +243,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
     {tabGranted !== true && <p role="status">Device controls are read-only until this tab holds the recovery lock. Close the other scoring tab and refresh.</p>}
     <header><div><span className="admin-eyebrow">TOURNAMENT CONTROL</span><h1>Admin Panel</h1><p>Manage devices, audio and tournament operations.</p></div><span className="admin-pill">{syncStatus}</span></header>
     <div className="admin-metrics">{[["Devices", devices.length], ["Online (heartbeat)", devices.filter(d => isOnline(d.lastHeartbeat)).length], ["Primary", primary?.nickName || primary?.systemName || "Unassigned"], ["Audio", assigned ? audioDevice.nickName || audioDevice.systemName : "Muted"]].map(([label,value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-    <nav className="admin-tabs" aria-label="Admin sections">{["Devices","Audio","Tournament","Security"].map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
+    <nav className="admin-tabs" aria-label="Admin sections">{["Devices","Audio","Tournament","Users","Security"].map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
     {syncStatus !== "connected" && <p role="status">Device information is not server confirmed. Changes are unavailable.</p>}
     {operationMessage && <p role="status">{operationMessage}</p>}
     {tab === "Devices" && <>
@@ -270,7 +272,8 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
       {devices.filter(d => audioEligible(d, liveData?.authority, activeTournament?.id)).map(d => <div key={d.id} className="admin-audio-row"><span>{d.nickName || d.systemName} ({d.mode})</span><button disabled={!audioControlsReady || !audioScope(liveData?.gameState)} onClick={() => changeAudio(d.id)}>Assign audio</button></div>)}
       {audioMessage && <p role="status">{audioMessage}</p>}</section>}
     {tab === "Tournament" && <section className="admin-device-card"><h2>{activeTournament?.name || "No active tournament"}</h2><p>Switching is subject to match and synchronization safety checks.</p><div className="admin-actions"><button onClick={() => navigate("tournaments")}>Manage tournaments</button><button onClick={() => navigate("teams")}>Manage teams</button><button onClick={() => navigate("create-match")}>Manage matches</button></div></section>}
-    {tab === "Security" && <section className="admin-device-card"><h2>Trusted account authorization</h2><p>Account roles are provisioned outside this application. Device modes never grant account privileges. Only an approved Referee assigned Primary can score.</p><p>Current account: {auth.currentUser?.email || auth.currentUser?.uid}</p><p>Use separate authenticated accounts for independent scoring devices. Role changes require a trusted administrator in Firebase Console.</p></section>}
+    {tab === "Users" && <UserManagement devices={devices} isOnline={isOnline} authority={liveData?.authority} audio={assignment} ready={ready} />}
+    {tab === "Security" && <section className="admin-device-card"><h2>Trusted account authorization</h2><p>Approve registrations and manage eligible accounts in Users. Device modes never grant account privileges. Only an approved Referee assigned Primary can score.</p><p>Current account: {auth.currentUser?.email || auth.currentUser?.uid}</p><p>Use separate authenticated accounts for independent scoring devices. Removing or disabling existing Admin privileges still requires trusted provisioning.</p></section>}
   </main>;
 }
 export default AdminPanel;
