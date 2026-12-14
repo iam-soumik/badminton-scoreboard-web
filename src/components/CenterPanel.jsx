@@ -144,7 +144,7 @@ export default function CenterPanel({
 
             <button className="utility-btn"
               disabled={
-                  deviceMode === "standby" ||
+                  !canControl ||
                   game.matchStatus !== "live"
               }
               onClick={manualSync}

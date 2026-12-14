@@ -13,6 +13,7 @@ import TopBar from "./components/TopBar";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { runTransaction, onSnapshot } from "firebase/firestore";
 import { resolveRoles, permissionsFor, canOpenScreen } from "./utils/rolePolicy";
+import { scoreboardViewFor } from "./utils/scoreboardView";
 import { store } from "./redux/store";
 import { reset } from "./redux/gameSlice";
 import { auth } from "./firebase/auth";
@@ -156,7 +157,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt }) {
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          {permissions.referee ? <ScoreboardScreen device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} /> : <ProjectorView device={device} tabGranted={tabGranted} />}
+          {scoreboardViewFor(permissions, "scoreboard") === "scoring" ? <ScoreboardScreen device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} /> : <ProjectorView device={device} tabGranted={tabGranted} projectorView={false} />}
         </>
       );
 

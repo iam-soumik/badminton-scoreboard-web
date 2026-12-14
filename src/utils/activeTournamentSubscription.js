@@ -12,12 +12,16 @@ export function watchActiveTournament({ watchPointer, watchConfig, onChange, onE
     const id = snap.data()?.tournamentId || null;
     pointerVerified = verified(snap);
     if (activeId && !pointerVerified && id !== activeId) { publish(); return; }
-    if (id === activeId) { publish(); return; }
+    if (id === activeId) {
+      if (!id) onChange(pointerVerified ? null : undefined);
+      else publish();
+      return;
+    }
     generation++;
     stopConfig?.(); stopConfig = null;
     config = null;
     activeId = id;
-    if (!id) { onChange(null); return; }
+    if (!id) { onChange(pointerVerified ? null : undefined); return; }
     // Hide obsolete data before the newly selected configuration arrives.
     onChange(undefined);
     const current = generation;
@@ -32,12 +36,13 @@ export function watchActiveTournament({ watchPointer, watchConfig, onChange, onE
     }, error => {
       if (closed || current !== generation) return;
       if (config) { config.verified = false; publish(); }
-      else onError?.(error);
+      onError?.(error);
     });
   }, error => {
     if (closed) return;
     pointerVerified = false;
-    if (config) publish(); else onError?.(error);
+    if (config) publish();
+    onError?.(error);
   });
   return () => { closed = true; generation++; stopConfig?.(); stopPointer(); };
 }

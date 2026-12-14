@@ -22,7 +22,7 @@ import { clearLastSetResult } from '../redux/gameSlice';
 
 import MatchHistoryView from '../components/MatchHistoryView';
 import { createLatestStateSync } from '../utils/latestStateSync';
-import { tournamentLiveDoc, tournamentSubDoc, useActiveTournament } from "../utils/tournament";
+import { tournamentLiveDoc, tournamentSubDoc, useActiveTournament, useActiveTournamentError } from "../utils/tournament";
 import { getLegacyResultDocumentId, getResultDocumentId, getResultKey, getTournamentMatchIdentity } from "../utils/resultIdentity";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 import { initializeTournamentAuthority } from "../utils/primaryAuthority";
@@ -36,6 +36,7 @@ import { isObsoleteRemoteMatch } from "../utils/primaryHandover";
 import { useTournamentData } from "../utils/useTournamentData";
 import { ALL_TOURNAMENT_DATA, compactResult } from "../utils/tournamentDataCache";
 import { hasConflictingRallyRevision } from "../utils/rallyHistory";
+import { hasDisplayedMatch, liveConnectionMessage, liveErrorStatus, liveSnapshotStatus, readOnlyDescription, readOnlyWaitingMessage, tournamentWaitingMessage } from "../utils/scoreboardView";
 
 import { getRecoveryJournal, recoveryKey, inspectRecovery, unresolved, stateToken, resultIntent } from "../utils/durableRecovery";
 export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) {
@@ -43,6 +44,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   const dispatch = useDispatch();
   const game = useSelector(state => state.game);
   const activeTournament = useActiveTournament();
+  const tournamentError = useActiveTournamentError();
 
   const [setPopup, setSetPopup] = useState(null);
   const [hydrated, setHydrated] = useState(false);
@@ -56,6 +58,8 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   const [pullDetails, setPullDetails] = useState(null);
   const [staleLocalWarning, setStaleLocalWarning] = useState("");
   const [liveAuthority, setLiveAuthority] = useState(null);
+  const [liveRead, setLiveRead] = useState(null);
+  const [authorityInitError, setAuthorityInitError] = useState(null);
   const [verifiedLiveTournament, setVerifiedLiveTournament] = useState(null);
   const savedResultKeyRef = useRef(null);
   const resultWritePromiseRef = useRef(null);
@@ -75,6 +79,8 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   useEffect(() => { deviceRef.current = device; }, [device]);
   const deviceId = getDeviceId();
   const tournamentId = activeTournament?.id;
+  const liveReadStatus = liveRead && liveRead.tournamentId === tournamentId ? liveRead.status : "connecting";
+  const authorityInitializationError = authorityInitError?.tournamentId === tournamentId && authorityInitError?.message;
   const recoveryKeyValue = tournamentId && recoveryScope ? recoveryKey({ ...recoveryScope, tournamentId }) : null;
   const journalRef = useRef(null);
   const recoveryStageRef = useRef("loading");
@@ -230,7 +236,10 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     let cancelled = false;
     initializeTournamentAuthority({ deviceId: getDeviceId(), tournamentId: activeTournament.id })
       .catch((error) => {
-        if (!cancelled) console.error("Tournament authority initialization failed:", error);
+        if (!cancelled) {
+          console.error("Tournament authority initialization failed:", error);
+          setAuthorityInitError({ tournamentId: activeTournament.id, message: error.message || "Unable to initialize Primary authority" });
+        }
       });
     return () => { cancelled = true; };
   }, [device?.mode, activeTournament?.id, tabGranted]);
@@ -367,6 +376,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
         if (cancelled) return;
         const currentDevice = deviceRef.current;
         receiveAudio(snap, activeTournament.id);
+        setLiveRead({ tournamentId: activeTournament.id, status: liveSnapshotStatus(snap) });
         setVerifiedLiveTournament(!snap.metadata.fromCache && !snap.metadata.hasPendingWrites ? activeTournament.id : null);
         const remoteGame = snap.data()?.gameState;
         const remoteKey = JSON.stringify(remoteGame || null);
@@ -494,6 +504,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
         setVerifiedLiveTournament(null);
         console.error("Live match listener failed:", error);
         if (!cancelled) {
+          setLiveRead({ tournamentId: activeTournament.id, status: liveErrorStatus(error) });
           setSyncStatus("failed");
           setHydrated(true);
         }
@@ -942,18 +953,24 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     }
   }
 
-  if (activeTournament === undefined) return <div>Loading active tournament...</div>;
-  if (!activeTournament) return <div className="round-info">Create and activate a tournament before scoring.</div>;
+  const tournamentMessage = tournamentWaitingMessage(activeTournament, tournamentError, device?.permissions?.includes("admin"));
+  if (!activeTournament) return <div className="round-info" role={tournamentError ? "alert" : "status"}>{tournamentMessage}</div>;
   if (!hydrated) {
-    return <div>Restoring match...</div>
+    return <div role="status">{liveConnectionMessage(liveReadStatus) || "Verifying local recovery and restoring match state…"}</div>
   }
+  const readOnlyDevice = device?.mode !== "primary";
+  const restriction = readOnlyDescription(device);
+  const waiting = readOnlyDevice ? readOnlyWaitingMessage(liveReadStatus, liveAuthority, game) : liveConnectionMessage(liveReadStatus, hasDisplayedMatch(game));
+  const showCourt = !readOnlyDevice || hasDisplayedMatch(game);
 
   return (
     <div className="app-root">
       <ActiveTournamentBanner compact />
       <AudioPlaybackStatus audio={audio} />
+      {tournamentError && <div className="primary-pull-panel error" role="alert">{tournamentMessage}</div>}
+      {waiting && <div className="primary-pull-panel info" role={["error", "permission-denied"].includes(liveReadStatus) ? "alert" : "status"}>{waiting}</div>}
       {tabGranted !== true && <div role="alert">Scoring is read-only in this tab. Close the other scoring tab and reload. A supported browser lock is required.</div>}
-      {tabGranted && device?.mode === "primary" && recoveryView.stage === "clean" && <div role="status">Waiting for server-verified device, active tournament and live state.</div>}
+      {tabGranted && device?.mode === "primary" && recoveryView.stage === "clean" && !primaryAssignmentPending && <div role="status">Waiting for server-verified device, active tournament and live state.</div>}
       {tabGranted && <div role="status">Local recovery: {localSaveStatus} · Cloud: {localRecord?.pendingLive ? "pending local state" : syncStatus}{localRecord?.resultOperation ? " · Pending result " + localRecord.resultOperation.type : ""}</div>}
       {localSaveStatus === "failed" && <div role="alert">Local recovery could not be saved. Do not close or refresh. <button onClick={() => journalRef.current?.flush().catch(console.error)}>Retry local storage</button></div>}
       {blockedRecovery && <div className="primary-pull-panel warning" role="alert">
@@ -980,7 +997,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       )}
       {primaryPullStage === "confirm" && (
         <div className="primary-pull-panel" role="alert">
-          <span>{pullDetails?.hasLiveMatch ? "Latest match state restored from the server." : "Server confirmed that no live match exists."}</span>
+          <span>{pullDetails?.hasLiveMatch ? "Latest match state restored from the server." : "Server confirmed that no live match exists."} Operator confirmation required.</span>
           <button className="utility-btn" onClick={confirmPulledState} disabled={tabGranted !== true || pullStatus === "confirming"}>
             {pullStatus === "confirming" ? "Confirming…" : "Confirm Restored State"}
           </button>
@@ -990,19 +1007,22 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       {primaryPullStage === "ready" && primaryReady && (
         <div className="primary-pull-panel success" role="status">Primary ready for scoring.</div>
       )}
-      {authorityConflict && (
+      {authorityConflict && authorityInitializationError && (
+        <div className="primary-pull-panel error" role="alert">Primary authority initialization failed: {authorityInitializationError}. Check the connection or ask Admin to verify the assignment.</div>
+      )}
+      {authorityConflict && verifiedLiveTournament === activeTournament.id && (
         <div className="primary-pull-panel error" role="alert">
-          Primary authority changed. This device is read-only until Admin assigns it again.
+          {liveAuthority?.deviceId ? "Primary authority does not match this device. Verify the assignment with Admin." : "No Primary authority for this tournament yet. Wait for initialization or ask Admin to verify the assignment."}
         </div>
       )}
       {!authorityConflict && device?.mode && device.mode !== "primary" && (
         <div className="primary-pull-panel info" role="status">
-          {device.mode === "standby" ? "Standby device. Match controls are read-only." : `${device.mode[0].toUpperCase()}${device.mode.slice(1)} device. Match controls are read-only.`}
+          <strong>{restriction.title}</strong> {restriction.guidance}
         </div>
       )}
       {staleLocalWarning && <div className="primary-pull-panel warning" role="alert">{staleLocalWarning}</div>}
 
-        {!blockedRecovery && <ScoreboardLayout
+        {!blockedRecovery && showCourt && <ScoreboardLayout
           game={game}
           device={device}
           canScore={canScore}

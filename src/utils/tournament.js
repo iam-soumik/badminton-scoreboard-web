@@ -14,6 +14,7 @@ import { getTournamentSwitchBlockReason } from "./tournamentSwitchValidation";
 import { writeProjectedLive } from "./publicProjections";
 import { revokeAudio } from "./audioManagement";
 import { watchActiveTournament } from "./activeTournamentSubscription";
+import { liveErrorStatus } from "./scoreboardView";
 
 export const ACTIVE_TOURNAMENT_DOC = ["appConfig", "activeTournament"];
 
@@ -118,17 +119,24 @@ export function useActiveTournament() {
 }
 
 export const ActiveTournamentContext = createContext(null);
+const ActiveTournamentErrorContext = createContext(null);
+export function useActiveTournamentError() {
+  return useContext(ActiveTournamentErrorContext);
+}
 
 export function ActiveTournamentProvider({ children }) {
   const [tournament, setTournament] = useState(undefined);
+  const [error, setError] = useState(null);
   useEffect(() => {
     const unsubscribe = subscribeActiveTournament((nextTournament) => {
       setTournament(nextTournament);
-    }, () => setTournament(null));
+      setError(null);
+    }, failure => { setError(liveErrorStatus(failure)); setTournament(previous => previous ?? null); });
     return () => {
       unsubscribe();
     };
   }, []);
-  return createElement(ActiveTournamentContext.Provider, { value: tournament }, children);
+  return createElement(ActiveTournamentContext.Provider, { value: tournament },
+    createElement(ActiveTournamentErrorContext.Provider, { value: error }, children));
 }
 
