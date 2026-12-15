@@ -122,6 +122,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 
 .team.left {
   background: linear-gradient(180deg, #064e3b, #022c22);
+  padding: 4px;
 }
 
 .team.right {
@@ -606,6 +607,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   }
 }
 
+/* The second visual court panel follows the first in the stacked layout,
+   regardless of which logical team occupies it after a court change. */
+@media (max-width: 920px) and (orientation: portrait) {
+  .scoreboard-control-grid > .team:last-child {
+    flex-direction: column-reverse;
+  }
+
+  .scoreboard-control-grid > .team:last-child > .team-footer {
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    border-top: 0;
+    border-bottom: 1px solid rgba(255,255,255,0.3);
+    padding-top: 6px;
+  }
+
+  .scoreboard-control-grid > .team:last-child > .team-footer > .score-btn {
+    margin: 0 0 20px;
+  }
+}
+
 @media (max-width: 520px) {
   .court {
     padding: 10px;
@@ -832,7 +853,7 @@ button:hover {
 .profile-roles { display: flex; flex-wrap: wrap; gap: 4px; }
 .menu-profile .role-badge { text-transform: capitalize; background: #d2dbe9; color: #24364c; border-radius: 5px; font-size: 12px; }
 .menu-profile .mode-badge { text-transform: capitalize; min-width: 0; }
-.profile-signout { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; padding: 8px 13px; border: 1px solid transparent; border-radius: 8px; background: #D6A9AE; color: #362123; font: inherit; font-size: 14px; font-weight: 700; margin: 0; cursor: pointer; }
+.profile-signout { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; padding: 8px 13px; border: 1px solid transparent; border-radius: 8px; background: #E87979; color: #362123; font: inherit; font-size: 14px; font-weight: 700; margin: 0; cursor: pointer; }
 @media (max-width: 420px) {
   .menu-buttons .menu-btn { flex-direction: column; gap: 5px; min-height: 80px; }
   .profile-signout { flex: 1 1 100%; }

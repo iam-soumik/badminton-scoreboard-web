@@ -33,6 +33,9 @@ export default function ScoreboardLayout({
   onRetryResult,
   onRetryResultDelete,
   readOnly = false,
+  // Scoreboard navigation is independent of account/device scoring authority.
+  // The dedicated Projector route keeps its original display presentation.
+  scoreboardRoute = false,
   setShowHistory,
 }) {
   const [time, setTime] = useState(0);
@@ -75,7 +78,7 @@ export default function ScoreboardLayout({
             </div>
         )}
 
-      <div className="scoreboard-main-grid">
+      <div className={`scoreboard-main-grid${scoreboardRoute ? " scoreboard-control-grid" : ""}`}>
         <LeftTeamPanel
           game={game}
           score={readOnly ? () => {} : score}

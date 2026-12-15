@@ -1093,6 +1093,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
         {!blockedRecovery && showCourt && <ScoreboardLayout
           game={game}
           device={device}
+          scoreboardRoute
           canScore={canScore}
           canPrepareMatch={canScore && device?._serverVerified && verifiedLiveTournament === activeTournament.id}
           tournamentData={tournamentData}

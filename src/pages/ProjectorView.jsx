@@ -77,6 +77,7 @@ function TournamentProjector({ activeTournament, tournamentError, device, tabGra
       {showGame && <ScoreboardLayout
         game={game}
         device={{ mode: "projector" }}
+        scoreboardRoute={!projectorView}
         canScore={false}
         isServingPlayer={(team, player) =>
           game.server.team === team &&
