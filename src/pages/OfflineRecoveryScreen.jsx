@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import GuideHelp from "../components/GuideHelp.js";
 import { listRecoveryRecords, getRecoveryJournal, unresolved } from "../utils/durableRecovery";
 import MatchHistoryView from "../components/MatchHistoryView";
 import { protectUpdateOperation } from "../utils/useUpdateGate";
@@ -17,6 +18,7 @@ export default function OfflineRecoveryScreen({ scope, canDiscard = false, onlin
   }, [projectId, userId, deviceId]);
   return <div className="app-root">
     <h2>Local recovery — read only</h2>
+    <GuideHelp sectionId="local-recovery" label="Local recovery help" />
     <p>Local records are not confirmed cloud scores. Open the active scoreboard while connected to validate recovery before scoring.</p>
     {error && <p role="alert">{error}</p>}
     {navigator.storage?.persist && <button onClick={async () => {

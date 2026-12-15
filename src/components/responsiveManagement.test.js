@@ -69,6 +69,7 @@ test("home preserves every role's allowed menu but does not repeat tournament br
     assert.match(markup, /8 teams/);
     assert.match(markup, /15-point games/);
     assert.match(markup, /Scoreboard<\/button>/);
+    assert.match(markup, /How to Use<\/button>/);
     assert.match(markup, /Sign out<\/button>/);
     assert.equal(markup.includes("Admin Panel</button>"), roles.includes("admin"));
     assert.equal(markup.includes("Create Match</button>"), roles.includes("admin") || roles.includes("referee"));
@@ -93,10 +94,10 @@ test("home menu has distinct styles and icons while retaining each permitted nav
   const root = menu.default(props);
   const grid = root.props.children.props.children.find(child => child.props?.className === "menu-buttons");
   const buttons = grid.props.children;
-  assert.equal(buttons.length, 9);
-  assert.equal(new Set(buttons.map(b => b.props.className)).size, 9);
+  assert.equal(buttons.length, 10);
+  assert.equal(new Set(buttons.map(b => b.props.className)).size, 10);
   for (const b of buttons) { assert.equal(b.props.children[0].type, icon.default); b.props.onClick(); }
-  assert.deepEqual(destinations, ["tournaments", "teams", "create-match", "scoreboard", "admin", "projector", "results", "match-history", "local-recovery"]);
+  assert.deepEqual(destinations, ["tournaments", "teams", "create-match", "scoreboard", "admin", "projector", "results", "match-history", "local-recovery", "guide"]);
 });
 
 test("home pastel palette and sign out retain strong dark-text contrast", () => {
@@ -106,8 +107,8 @@ test("home pastel palette and sign out retain strong dark-text contrast", () => 
     return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
   };
   const foreground = css.match(/\.menu-buttons \.menu-btn\s*\{[^}]*color:\s*#([a-f0-9]{6})/i)[1];
-  const colors = ["tournament", "teams", "match", "primary", "admin", "projector", "results", "history", "recovery"].map(style => css.match(new RegExp(`\\.menu-buttons \\.${style}\\s*\\{[^}]*background:\\s*#([a-f0-9]{6})`, "i"))[1]);
-  assert.equal(new Set(colors.map(color => color.toLowerCase())).size, 9);
+  const colors = ["tournament", "teams", "match", "primary", "admin", "projector", "results", "history", "recovery", "guide"].map(style => css.match(new RegExp(`\\.menu-buttons \\.${style}\\s*\\{[^}]*background:\\s*#([a-f0-9]{6})`, "i"))[1]);
+  assert.equal(new Set(colors.map(color => color.toLowerCase())).size, 10);
   for (const color of colors) assert.ok((luminance(color) + .05) / (luminance(foreground) + .05) >= 4.5, `${color} contrast`);
   const signOut = css.match(/\.profile-signout\s*\{[^}]*background:\s*#([a-f0-9]{6});\s*color:\s*#([a-f0-9]{6})/i);
   assert.ok((luminance(signOut[1]) + .05) / (luminance(signOut[2]) + .05) >= 4.5);

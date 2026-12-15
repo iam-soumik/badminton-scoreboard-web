@@ -215,6 +215,7 @@ test("7 actual Prematch handlers select from the cache, reject stale Start and n
     if(name==="../utils/utility") return utility;
     if(name==="../utils/tournamentDataCache") return cacheUtils;
     if(name==="../utils/prematchData") return prematchUtils;
+    if(name==="./GuideHelp.js") return require("../components/GuideHelp.js");
     if(name.startsWith("firebase")) throw new Error("Unexpected Firestore dependency in Prematch");
     return require(name);
   };

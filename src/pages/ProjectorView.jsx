@@ -5,6 +5,7 @@ import { tournamentLiveDoc, useActiveTournament, useActiveTournamentError } from
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 import { useMatchAudio } from "../utils/useMatchAudio";
 import AudioPlaybackStatus from "../components/AudioPlaybackStatus";
+import GuideHelp from "../components/GuideHelp.js";
 import { displaySnapshotUpdate, hasDisplayedMatch, liveErrorStatus, readOnlyDescription, readOnlyWaitingMessage, tournamentWaitingMessage } from "../utils/scoreboardView";
 import { useUpdateGuard } from "../utils/useUpdateGate";
 import { displayUpdateReason } from "../utils/updateSafety";
@@ -66,7 +67,9 @@ function TournamentProjector({ activeTournament, tournamentError, device, tabGra
   return (
     <div className="app-root">
       <ActiveTournamentBanner compact />
+      <GuideHelp sectionId="projector" label="Display help" />
       <AudioPlaybackStatus audio={audio} />
+      <GuideHelp sectionId="projector-audio" label="Audio playback help" />
       <div className="primary-pull-panel info" role="status">
         <strong>{restriction.title}</strong> {restriction.guidance}
       </div>

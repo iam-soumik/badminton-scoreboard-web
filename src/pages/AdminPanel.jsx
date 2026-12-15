@@ -4,6 +4,7 @@ import "./AdminPanel.css";
 import UserManagement from "./UserManagement";
 import AdminDeviceCard from "../components/AdminDeviceCard";
 import AdminAudioSection from "../components/AdminAudioSection";
+import GuideHelp from "../components/GuideHelp.js";
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { db } from "../firebase/firebase";
 import { collection, doc, onSnapshot, updateDoc, runTransaction, serverTimestamp, getDocFromServer } from "firebase/firestore";
@@ -276,6 +277,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
     {operationMessage && <p role="status">{operationMessage}</p>}
     {(tab === "Devices" || tab === "Audio") && !accountDirectory.verified && <p role="status">{accountDirectory.error === "permission-denied" ? "Permission denied loading account identities." : accountDirectory.error ? "Unable to load account identities." : "Waiting for server-confirmed account identities."} Check device IDs under Device details in the Devices tab. {accountDirectory.error && <button onClick={accountDirectory.retry}>Retry</button>}</p>}
     {tab === "Devices" && <>
+      <GuideHelp sectionId="devices" label="Device assignment help" />
       <div className="admin-filters">
         <label>Search devices<input placeholder="Name, email, nickname, system, device ID or UID" value={search} onChange={e => setSearch(e.target.value)} /></label>
         <label>Device mode<select value={modeFilter} onChange={e => setModeFilter(e.target.value)}>{[["all","All modes"],["primary","Primary"],["active","Active"],["standby","Standby"],["projector","Projector"]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>

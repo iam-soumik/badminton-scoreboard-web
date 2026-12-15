@@ -11,6 +11,7 @@ const entries = [
   ["admin", "Admin Panel", "admin", "shield"], ["projector", "Projector Display", "projector", "monitor"],
   ["results", "Match Results", "results", "chart"], ["match-history", "Match History", "history", "history"],
   ["local-recovery", "Local Recovery", "recovery", "archive"],
+  ["guide", "How to Use", "guide", "book"],
 ];
 export default function MainMenu({ navigate, device, permissions, user, roles, accountDisplayName, footer }) {
   const profile = resolveUserProfile({ user, accountDisplayName, roles, permissions, device });

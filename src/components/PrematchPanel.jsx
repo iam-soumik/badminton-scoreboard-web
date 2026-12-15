@@ -1,4 +1,5 @@
 import { useState } from "react";
+import GuideHelp from "./GuideHelp.js";
 import { useDispatch, useStore } from "react-redux";
 import { useActiveTournament } from "../utils/tournament";
 import { loadPrematch, setFirstServerTeam, startMatch, swapTeams } from "../redux/gameSlice";
@@ -54,6 +55,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
     <>
       <div className="prematch-panel">
         <h2 className="prematch-title">Prematch Setup</h2>
+        <GuideHelp sectionId="prematch" label="Prematch setup help" />
         {game.matchStatus === "idle" && (
           <div className="prematch-controls">
             <div className="prematch-field prematch-match-field">

@@ -31,6 +31,10 @@ import { TournamentDataProvider } from "./utils/useTournamentData";
 import ApplicationVersion from "./components/ApplicationVersion";
 import { useUpdateGuard, protectUpdateOperation } from "./utils/useUpdateGate";
 import { deviceUpdatePolicy } from "./utils/updateSafety";
+import UserGuideScreen from "./pages/UserGuideScreen";
+import { GuideAccessContext } from "./utils/guideContext.js";
+import { createGuideAccess } from "./utils/guideAccess.js";
+import { VersionNoticeOutlet } from "./utils/versionContext.js";
 
 export default function App() {
   const [user, setUser] = useState(undefined);
@@ -101,11 +105,11 @@ export default function App() {
     window.addEventListener("online", reconcile);
     return () => { cancelled = true; unsubscribe(); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", reconcile); window.removeEventListener("online", reconcile); };
   }, [user, approvalAttempt]);
-  if (user === undefined) return <p>Checking authentication...</p>;
-  if (!user) return <LoginScreen footer={<ApplicationVersion />} />;
-  if (approval?.uid !== user.uid) return <p>Verifying account approval (connection required). <button onClick={() => setApprovalAttempt(n => n + 1)}>Retry</button> <button onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign out</button></p>;
+  if (user === undefined) return <><VersionNoticeOutlet /><p>Checking authentication...</p></>;
+  if (!user) return <><VersionNoticeOutlet /><LoginScreen footer={<ApplicationVersion />} /></>;
+  if (approval?.uid !== user.uid) return <><VersionNoticeOutlet /><p>Verifying account approval (connection required). <button onClick={() => setApprovalAttempt(n => n + 1)}>Retry</button> <button onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign out</button></p></>;
   const permissions = permissionsFor(approval.roles);
-  if (!permissions.approved) return <PendingApprovalScreen key={user.uid + ":" + approvalAttempt} user={user} approval={approval} retry={() => { roleKey.current = null; setApprovalAttempt(n => n + 1); }} />;
+  if (!permissions.approved) return <><VersionNoticeOutlet /><PendingApprovalScreen key={user.uid + ":" + approvalAttempt} user={user} approval={approval} retry={() => { roleKey.current = null; setApprovalAttempt(n => n + 1); }} /></>;
   return <AuthorizedApp key={approval.key} user={user} roles={approval.roles} permissions={permissions} refereeRevokedAt={approval.refereeRevokedAt} accountDisplayName={approval.displayName} />;
 }
 
@@ -126,6 +130,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
     const revokedPrimary = registeredDevice.mode === "primary" && (!permissions.referee || !assignmentAfterRevocation(registeredDevice.authorityClaimedAt, refereeRevokedAt));
     return { ...registeredDevice, ...(revokedPrimary ? { mode: "standby", requiresManualPull: true, manualPullConfirmedEpoch: null } : {}), permissions: roles, role: permissions.admin ? "admin" : permissions.referee ? "referee" : "viewer" };
   }, [registeredDevice, roles, user.uid, permissions.admin, permissions.referee, refereeRevokedAt]);
+  const guideAccess = useMemo(() => createGuideAccess(roles, deviceReady ? device?.mode : null), [roles, deviceReady, device?.mode]);
   const [online, setOnline] = useState(navigator.onLine);
   useUpdateGuard("device", () => {
     if (initialization.readLatest() !== initialization.committedState) return { reason: "Device assignment is changing. Wait for confirmation." };
@@ -142,24 +147,30 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
   }, [screen, screenKey]);
 
   if (!user) {
-    return <LoginScreen />;
+    return <><VersionNoticeOutlet /><LoginScreen /></>;
   }
 
+  const authorizedView = children => <GuideAccessContext.Provider value={guideAccess}><VersionNoticeOutlet />{children}</GuideAccessContext.Provider>;
   if (!deviceReady) {
     const status = initialization.status;
     const busy = status === "initializing" || status === "registering";
     const titles = { initializing: "Initializing device...", registering: "Registering device...", "ownership-mismatch": "Device ownership mismatch", "permission-denied": "Permission denied", "connection-failed": "Temporary connection failure", failed: "Device registration failed" };
-    return <div className="menu-container"><div className="menu-card" role={busy ? "status" : "alert"}>
+    if (screen === "guide" && canOpenScreen(screen, permissions)) return authorizedView(<><TopBar showBack onBack={() => setScreen("menu")} /><UserGuideScreen /></>);
+    return authorizedView(<div className="menu-container"><div className="menu-card" role={busy ? "status" : "alert"}>
       <h2>{!online ? "Device registration requires a connection" : titles[status]}</h2>
       <p>{initialization.message || "Verifying this browser and its device registration with Firebase."}</p>
       {!busy && <button className="menu-btn primary" onClick={() => setAttempt(value => value + 1)}>Retry</button>}
+      <button className="menu-btn" onClick={() => setScreen("guide")}>How to Use</button>
       <button className="menu-btn history" onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign out</button>
       {!online && permissions.referee && <OfflineRecoveryScreen scope={recoveryScope} />}
-    </div></div>;
+    </div></div>);
   }
 
   /* 🧭 Navigation Controller */
   const renderScreen = () => { switch (canOpenScreen(screen, permissions) ? screen : "menu") {
+
+    case "guide":
+      return <><TopBar showBack onBack={() => setScreen("menu")} /><UserGuideScreen /></>;
 
     case "local-recovery":
       return <><TopBar showBack onBack={() => setScreen("menu")} /><OfflineRecoveryScreen scope={recoveryScope} canDiscard={tabGranted} online={online} /></>;
@@ -244,5 +255,5 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
         </>
       );
   } };
-  return <ActiveTournamentProvider key={user.uid}><TournamentDataProvider>{renderScreen()}</TournamentDataProvider></ActiveTournamentProvider>;
+  return authorizedView(<ActiveTournamentProvider key={user.uid}><TournamentDataProvider>{renderScreen()}</TournamentDataProvider></ActiveTournamentProvider>);
 }

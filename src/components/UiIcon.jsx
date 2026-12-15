@@ -16,6 +16,7 @@ export default function UiIcon({ name, className = "" }) {
     chart: <><path d="M4 4v16h16M8 16v-4m5 4V7m5 9V4" /></>,
     history: <><path d="M3 12a9 9 0 1 1 3 7M3 5v7h7m2-5v5l4 2" /></>,
     archive: <><rect x="3" y="3" width="18" height="5" rx="1" /><path d="M5 8v13h14V8m-9 4h4" /></>,
+    book: <><path d="M12 5v15M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z" /><path d="M5 8h4m6 0h4M5 12h4m6 0h4" /></>,
     user: <><circle cx="12" cy="7" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></>,
     logout: <><path d="M10 4H5v16h5m3-12 4 4-4 4m-3-4h11" /></>,
   };

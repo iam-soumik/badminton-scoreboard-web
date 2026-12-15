@@ -4,6 +4,7 @@ import { createVersionChecker, confirmUpdate, UPDATE_INTERVAL_MS } from "../util
 import { updateGate } from "../utils/useUpdateGate.js";
 import { inspectRecoveryForUpdate } from "../utils/durableRecovery.js";
 import { VersionContext } from "../utils/versionContext.js";
+import GuideHelp from "./GuideHelp.js";
 
 export function VersionNotice({ candidate, current, dismissed, assetError, reason, busy, message, onUpdate, onDismiss }) {
   const visible = (candidate && candidate.buildId !== dismissed) || assetError;
@@ -13,6 +14,7 @@ export function VersionNotice({ candidate, current, dismissed, assetError, reaso
       <span>{candidate ? `Current ${formatBuild(current)} · Available ${formatBuild(candidate)}` : "Keep this session open. Retry the verified application only when safe."}</span>
       {reason && <span>{reason}</span>}
       {message && <span>{message}</span>}
+      <GuideHelp sectionId="safe-updates" label="Safe update help" />
     </div><div className="version-notice-actions">
       <button type="button" disabled={Boolean(reason) || busy} onClick={onUpdate}>{busy ? "Verifying…" : candidate ? "Update now" : "Retry application"}</button>
       <button type="button" disabled={busy} onClick={onDismiss}>Later</button>
@@ -75,9 +77,9 @@ export default function VersionManager({ children }) {
     if (!result.updated) { setActionMessage(result.reason); setManualMessage(result.reason); setRecheck(n => n + 1); updating.current = false; setBusy(false); }
   }
   const reason = gateReason || (localCheck.build === candidateId ? localCheck.reason : "Checking durable local recovery…");
-  return <VersionContext.Provider value={{ status: state.status, manualMessage, manualCheck }}>
-    {enabled && <VersionNotice candidate={state.candidate} current={APP_BUILD} dismissed={dismissed} assetError={assetError}
-      reason={reason} busy={busy} message={actionMessage} onUpdate={updateNow} onDismiss={() => { setDismissed(state.candidate?.buildId || null); setAssetError(false); setActionMessage(""); }} />}
+  const notice = enabled ? <VersionNotice candidate={state.candidate} current={APP_BUILD} dismissed={dismissed} assetError={assetError}
+    reason={reason} busy={busy} message={actionMessage} onUpdate={updateNow} onDismiss={() => { setDismissed(state.candidate?.buildId || null); setAssetError(false); setActionMessage(""); }} /> : null;
+  return <VersionContext.Provider value={{ status: state.status, manualMessage, manualCheck, notice }}>
     {children}
   </VersionContext.Provider>;
 }

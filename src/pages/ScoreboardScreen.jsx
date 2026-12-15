@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { useMatchAudio } from '../utils/useMatchAudio';
 import { audioScope } from '../utils/audioManagement';
 import AudioPlaybackStatus from '../components/AudioPlaybackStatus';
+import GuideHelp from '../components/GuideHelp.js';
 import { store, subscribeGameMutations } from '../redux/store';
 import { getDeviceId } from "../utils/device";
 import { pushMatchState } from "../firebase/matchSync";
@@ -1009,7 +1010,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   }
 
   const tournamentMessage = tournamentWaitingMessage(activeTournament, tournamentError, device?.permissions?.includes("admin"));
-  if (!activeTournament) return <div className="round-info" role={tournamentError ? "alert" : "status"}>{tournamentMessage}</div>;
+  if (!activeTournament) return <div className="round-info" role={tournamentError ? "alert" : "status"}>{tournamentMessage}<GuideHelp sectionId="display-connection" label="Troubleshoot tournament connection" /></div>;
   if (!hydrated && device?.mode !== "standby") {
     return <div role="status">{liveConnectionMessage(liveReadStatus) || "Verifying local recovery and restoring match state…"}</div>
   }
@@ -1021,6 +1022,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   return (
     <div className="app-root">
       <ActiveTournamentBanner compact />
+      <GuideHelp sectionId={device?.mode === "primary" ? "scoring" : device?.mode === "standby" ? "standby-referee" : device?.mode === "active" ? "active-mode" : "projector"} label="Scoreboard help" />
       {device?.mode === "standby" && <section className="primary-pull-panel info" role="status">
         <h2>Standby Mode</h2>
         <p>{device?._serverVerified && activeTournament?._serverVerified ? "Device and tournament server confirmed." : "Waiting for device and tournament server verification."}</p>
@@ -1029,6 +1031,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
         {!recoveryLoaded && tabGranted === true && <p>Checking local recovery storage.</p>}
       </section>}
       <AudioPlaybackStatus audio={audio} />
+      <GuideHelp sectionId="primary-audio" label="Audio playback help" />
       {tournamentError && <div className="primary-pull-panel error" role="alert">{tournamentMessage}</div>}
       {waiting && <div className="primary-pull-panel info" role={["error", "permission-denied"].includes(liveReadStatus) ? "alert" : "status"}>{waiting}</div>}
       {tabGranted !== true && <div role="alert">Scoring is read-only in this tab. Close the other scoring tab and reload. A supported browser lock is required.</div>}
@@ -1037,6 +1040,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       {localSaveStatus === "failed" && <div role="alert">Local recovery could not be saved. Do not close or refresh. <button onClick={() => journalRef.current?.flush().catch(console.error)}>Retry local storage</button></div>}
       {blockedRecovery && <div className="primary-pull-panel warning" role="alert">
         <strong>Local recovery: {recoveryView.stage}. Scoring and publishing are locked.</strong>
+        <GuideHelp sectionId="recovery-conflict" label="Recovery conflict help" />
         <p>{recoveryView.stage === "authority-conflict" ? "Primary ownership, epoch or mandatory Pull no longer matches the local copy." :
           recoveryView.stage === "conflict" ? "The server match/session or revision differs from the recorded lineage. Automatic merging is unsafe." :
           recoveryView.stage === "waiting" ? "Awaiting fresh server confirmation." :
@@ -1051,6 +1055,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       {primaryPullStage === "pull" && (
         <div className="primary-pull-panel" role="alert">
           <strong>Primary device assigned. Pull the latest match state before continuing.</strong>
+          <GuideHelp sectionId="primary-pull" label="Mandatory Pull help" />
           <button className="utility-btn" onClick={handlePullLatestMatch} disabled={tabGranted !== true || unresolved(localRecord) || pullStatus === "pulling" || pullStatus === "confirming"}>
             {pullStatus === "pulling" ? "Pulling…" : pullStatus === "confirming" ? "Confirming…" : "Pull Latest Match State"}
           </button>
@@ -1060,6 +1065,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       {primaryPullStage === "confirm" && (
         <div className="primary-pull-panel" role="alert">
           <span>{pullDetails?.hasLiveMatch ? "Latest match state restored from the server." : "Server confirmed that no live match exists."} Operator confirmation required.</span>
+          <GuideHelp sectionId="primary-pull" label="Restored-state confirmation help" />
           <button className="utility-btn" onClick={confirmPulledState} disabled={tabGranted !== true || pullStatus === "confirming"}>
             {pullStatus === "confirming" ? "Confirming…" : "Confirm Restored State"}
           </button>

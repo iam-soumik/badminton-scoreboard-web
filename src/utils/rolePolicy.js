@@ -12,5 +12,5 @@ export function canOpenScreen(screen, permissions) {
   if (["admin", "teams", "tournaments", "tournament-setup"].includes(screen)) return permissions.admin;
   if (["match-history", "create-match"].includes(screen)) return permissions.history;
   if (screen === "local-recovery") return permissions.referee;
-  return ["menu", "scoreboard", "projector", "results"].includes(screen);
+  return ["menu", "scoreboard", "projector", "results", "guide"].includes(screen);
 }
