@@ -118,6 +118,7 @@ export function createRecoveryJournal(scope, { storage = recoveryStorage, onStat
     async load() { await flush(); record = (await storage.get(key)) || null; return record; },
     setStatusListener(listener) { statusListener = listener; notify(); },
     get: () => record, generation: () => generation, flush,
+    updateBlocked: () => Boolean(dirty || running || failure || unresolved(record) || record?.inFlight),
     initialize(game, epoch, remote = game, clean = false) {
       generation++;
       change({ schema: RECOVERY_SCHEMA, key, scope, epoch: Number(epoch), game,
@@ -152,4 +153,16 @@ export async function listRecoveryRecords(scope, { includePreviousDevices = fals
   }
   return (await recoveryStorage.all()).filter(r => r.scope?.projectId === scope.projectId &&
     r.scope?.userId === scope.userId && (includePreviousDevices || r.scope?.deviceId === scope.deviceId));
+}
+
+// Read-only, browser-origin-wide check for version updates. Never flush, clear,
+// merge or export another account's records; report only an aggregate reason.
+export function inMemoryRecoveryUpdateReason() {
+  return [...journals.values()].some(journal => journal.updateBlocked()) ? "Unresolved or unsaved local recovery exists. Resolve it before updating." : "";
+}
+export async function inspectRecoveryForUpdate(storage = recoveryStorage, memoryReason = inMemoryRecoveryUpdateReason) {
+  const initial = memoryReason(); if (initial) return initial;
+  const records = await storage.all();
+  if (records.some(record => unresolved(record) || record?.inFlight)) return "Unresolved durable recovery exists on this browser. Resolve it before updating.";
+  return memoryReason();
 }

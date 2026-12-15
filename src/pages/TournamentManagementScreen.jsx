@@ -1,3 +1,4 @@
+import { protectUpdateOperation } from "../utils/useUpdateGate";
 import { useEffect, useState } from "react";
 import { createTournament, useActiveTournament, listTournaments, setActiveTournament, updateTournament } from "../utils/tournament";
 
@@ -24,6 +25,7 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
   const reset = () => { setEditingId(null); setForm(initial); };
 
   async function save(event) {
+    return protectUpdateOperation("tournament configuration", async () => {
     event.preventDefault();
     if (!form.name.trim()) return setMessage("Tournament name is required");
     setBusy(true); setMessage("");
@@ -34,9 +36,12 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
       reset(); await refresh(); setMessage("Tournament saved");
     } catch (error) { setMessage(error.message || "Unable to save tournament"); }
     finally { setBusy(false); }
+
+    });
   }
 
   async function makeActive(id) {
+    return protectUpdateOperation("tournament switching", async () => {
     if (device?.role !== "admin") {
       setMessage("Tournament switching requires an authorized Admin device.");
       return;
@@ -51,6 +56,8 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
       setMessage(error.message || "Unable to switch tournament");
     }
     finally { setBusy(false); }
+
+    });
   }
 
   return <div className="tournament-screen">

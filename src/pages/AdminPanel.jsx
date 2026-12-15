@@ -1,3 +1,4 @@
+import { protectUpdateOperation } from "../utils/useUpdateGate";
 import { writeProjectedLive } from "../utils/publicProjections";
 import "./AdminPanel.css";
 import UserManagement from "./UserManagement";
@@ -18,6 +19,7 @@ import { auth } from "../firebase/auth";
 import { useAdminAccounts } from "../utils/useAdminAccounts";
 import { adminAccountDirectoryUid, matchesDeviceSearch, resolveDeviceAccount } from "../utils/deviceAccountIdentity";
 import { adminAuthoritySignature, audioAssignmentRevision, createAdminLiveVerifier } from "../utils/adminLiveVerification";
+import ApplicationVersion from "../components/ApplicationVersion";
 
 const HEARTBEAT_TIMEOUT_MS = 120000;
 
@@ -71,6 +73,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
   }, [canVerify, tournamentId, refreshLive, verifier, authoritySignature, tab]);
 
   async function changeAudio(targetId) {
+    return protectUpdateOperation("audio assignment", async () => {
     if (targetId ? !audioState.rows.find(row => row.device.id === targetId)?.canAssign : !audioState.canDisable) return;
     setAudioBusy(true); setAudioMessage("");
     try {
@@ -85,6 +88,8 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
       setAudioMessage(targetId ? "Audio assignment acknowledged. Initialize playback on the selected device." : "All audio disabled on the server.");
     } catch (error) { setAudioMessage(error.message || "Audio assignment failed."); }
     finally { if (verificationScope.current === tournamentId) await refreshLive(); setAudioBusy(false); }
+
+    });
   }
 
   useEffect(() => {
@@ -246,11 +251,14 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
   };
 
   async function run(action, verify = true) {
+    return protectUpdateOperation("administrative mutation", async () => {
     if (busy || !adminAllowed) return;
     setBusy(true); setOperationMessage("");
     try { await action(); setOperationMessage("Operation finished. Device state follows server confirmation."); }
     catch (error) { setOperationMessage(error.message || "Operation failed."); }
     finally { if (verify && verificationScope.current === tournamentId) await refreshLive(); setBusy(false); }
+
+    });
   }
   const filtered = devices.filter(d => (modeFilter === "all" || d.mode === modeFilter) &&
     (onlineFilter === "all" || isOnline(d.lastHeartbeat) === (onlineFilter === "online")) &&
@@ -285,6 +293,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
     {tab === "Tournament" && <section className="admin-device-card"><h2>{activeTournament?.name || "No active tournament"}</h2><p>Switching is subject to match and synchronization safety checks.</p><div className="admin-actions"><button onClick={() => navigate("tournaments")}>Manage tournaments</button><button onClick={() => navigate("teams")}>Manage teams</button><button onClick={() => navigate("create-match")}>Manage matches</button></div></section>}
     {tab === "Users" && <UserManagement accountDirectory={accountDirectory} devices={devices} isOnline={isOnline} authority={liveData?.authority} audio={assignment} ready={ready && (!tournamentId || Boolean(liveData))} onChanged={refreshLive} />}
     {tab === "Security" && <section className="admin-device-card"><h2>Trusted account authorization</h2><p>Approve registrations and manage eligible accounts in Users. Device modes never grant account privileges. Only an approved Referee assigned Primary can score.</p><p>Current account: {auth.currentUser?.email || auth.currentUser?.uid}</p><p>Use separate authenticated accounts for independent scoring devices. Removing or disabling existing Admin privileges still requires trusted provisioning.</p></section>}
+    <ApplicationVersion detailed />
   </main>;
 }
 export default AdminPanel;

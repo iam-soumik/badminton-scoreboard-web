@@ -21,7 +21,7 @@ const ROOT = new URL("./", self.location.href);
 const SHELL = new URL("index.html", ROOT).href;
 const ASSETS = new Set(${JSON.stringify(files)}.map(file => new URL(file, ROOT).href));
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([...ASSETS])));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([...ASSETS].map(url => new Request(url, { cache: "reload" })))));
 });
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key =>
@@ -30,9 +30,18 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET" || new URL(request.url).origin !== ROOT.origin) return;
-  if (request.mode === "navigate" && (request.url === ROOT.href || request.url === SHELL)) {
-    // Keep the shell paired with its own hashed assets until the worker updates.
-    event.respondWith(caches.open(CACHE).then(cache => cache.match(SHELL)).then(response => response || fetch(request)));
+  const url = new URL(request.url);
+  // The manifest is deliberately outside the offline allowlist, even when a
+  // stale worker controls the page. Never force activation of a waiting worker.
+  if (url.pathname.endsWith("/version.json") || url.pathname.endsWith("/recovery-sw.js")) return;
+  if (request.mode === "navigate" && url.pathname.startsWith(ROOT.pathname)) {
+    // Online navigation revalidates Hosting; offline navigation uses an intact
+    // versioned shell. Explicit application update requests bypass old workers'
+    // exact-root cache-first rule by including a build-specific query string.
+    event.respondWith(fetch(request, { cache: "no-store" }).then(response => {
+      if (!response.ok) throw new Error("Navigation unavailable");
+      return response;
+    }).catch(() => caches.open(CACHE).then(cache => cache.match(SHELL)).then(response => response || Response.error())));
   } else if (ASSETS.has(request.url)) {
     event.respondWith(caches.open(CACHE).then(cache => cache.match(request)).then(response => response || fetch(request)));
   }

@@ -1,10 +1,11 @@
+import { protectUpdateOperation } from "../utils/useUpdateGate";
 import { useRef, useState } from "react";
 import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase/auth";
 import { registerAccount } from "../firebase/accountRegistration";
 import "./AccountScreens.css";
 
-export default function LoginScreen() {
+export default function LoginScreen({ footer } = {}) {
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -16,6 +17,7 @@ export default function LoginScreen() {
   const lock = useRef(false);
   function change(next) { setMode(next); setPassword(""); setConfirmation(""); setShow(false); setMessage(""); }
   async function submit(e) {
+    return protectUpdateOperation("authentication request", async () => {
     e.preventDefault();
     if (lock.current) return;
     lock.current = true; setBusy(true); setMessage("");
@@ -32,6 +34,8 @@ export default function LoginScreen() {
       const messages = { "auth/email-already-in-use": "Unable to register. Try signing in or resetting your password.", "auth/invalid-credential": "Sign-in failed. Check your email and password.", "auth/network-request-failed": "Connection failed. Check your network and try again.", "auth/too-many-requests": "Too many requests. Please try later.", "auth/invalid-email": "Enter a valid email address." };
       setMessage(messages[error.code] || (error.code ? "Authentication request failed. Please try again." : error.message));
     } finally { lock.current = false; setBusy(false); }
+
+    });
   }
   return <main className="account-shell"><form className="account-card" onSubmit={submit}>
     <h1>{mode === "register" ? "Register account" : mode === "reset" ? "Reset password" : "Tournament Login"}</h1>
@@ -43,5 +47,5 @@ export default function LoginScreen() {
     <button disabled={busy} type="submit">{busy ? "Please wait…" : mode === "register" ? "Register" : mode === "reset" ? "Send reset instructions" : "Sign In"}</button>
     {message && <p role="status">{message}</p>}
     {mode === "login" ? <div className="account-actions"><button type="button" disabled={busy} onClick={() => change("register")}>Register</button><button type="button" disabled={busy} onClick={() => change("reset")}>Forgot Password</button></div> : <button type="button" disabled={busy} onClick={() => change("login")}>Back to Login</button>}
-  </form></main>;
+  {footer}</form></main>;
 }

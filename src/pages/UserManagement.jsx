@@ -1,3 +1,4 @@
+import { protectUpdateOperation } from "../utils/useUpdateGate";
 import { useEffect, useRef, useState } from "react";
 import { collection, onSnapshot, query, where, getDocsFromServer } from "firebase/firestore";
 import { db } from "../firebase/firebase";
@@ -62,11 +63,14 @@ export default function UserManagement({ accountDirectory, devices, isOnline, au
     return () => { active = false; stop(); };
   }, [attempt]);
   async function operate(uid, operation) {
+    return protectUpdateOperation("account management", async () => {
     if (lock.current || !ready || !accountsVerified || !requestsVerified) return;
     lock.current = true; setBusy(true); setMessage("");
     try { setMessage(await manageAccount(db, auth.currentUser?.uid, uid, operation)); }
     catch (error) { setMessage(error.code === "permission-denied" ? "Server rejected the operation. Check authority, account status and permissions." : error.message || "Operation failed."); }
     finally { await onChanged?.(); lock.current = false; setBusy(false); }
+
+    });
   }
   const requestMap = new Map((requests || []).map(r => [r.uid, r]));
   const items = (accounts || []).map(a => ({ uid: a.uid, account: a, request: requestMap.get(a.uid) }));

@@ -1,0 +1,36 @@
+{
+  "matches": 22,
+  "scoringRallies": 754,
+  "liveWriteCalls": 845,
+  "resultSaves": 23,
+  "resultDeletes": 1,
+  "publicSnapshots": 848,
+  "pointerEvents": 4,
+  "maxPrivateBytes": 133656,
+  "maxPublicBytes": 2055,
+  "maxResultBytes": 51040,
+  "maxSummaryBytes": 819,
+  "publicSnapshotEstimatedBytes": 1450035,
+  "perTournament": [
+    {
+      "id": "lifecycle-outdoor",
+      "matches": 15,
+      "rallies": 544,
+      "liveWriteCalls": 607,
+      "resultSaves": 16,
+      "resultDeletes": 1,
+      "publicSnapshots": 609,
+      "publicEstimatedBytes": 1087601
+    },
+    {
+      "id": "lifecycle-indoor",
+      "matches": 7,
+      "rallies": 210,
+      "liveWriteCalls": 238,
+      "resultSaves": 7,
+      "resultDeletes": 0,
+      "publicSnapshots": 239,
+      "publicEstimatedBytes": 362434
+    }
+  ]
+}

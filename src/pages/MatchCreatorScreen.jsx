@@ -1,3 +1,4 @@
+import { protectUpdateOperation } from "../utils/useUpdateGate";
 import { useState } from "react";
 import { useActiveTournament } from "../utils/tournament";
 import { useTournamentData } from "../utils/useTournamentData";
@@ -52,6 +53,7 @@ function TournamentMatchCreator({ tournament, canDelete }) {
   const changeRound = next => { setForm(emptyForm(next)); setOpenRound(next); setError(""); };
 
   async function mutate(operation, matchId) {
+    return protectUpdateOperation("match management", async () => {
     if ((operation === "delete" && !canDelete) || busy || !ready || !tournamentDataReady(cache.read(tournament.id)) || (operation !== "delete" && !canSave)) return;
     setBusy(true); setError("");
     try {
@@ -60,6 +62,8 @@ function TournamentMatchCreator({ tournament, canDelete }) {
       setForm(emptyForm(round));
     } catch (err) { setError(err.message || "Unable to save match."); }
     finally { setBusy(false); }
+
+    });
   }
 
   function startEdit(match) {

@@ -16,6 +16,8 @@ import * as recovery from "./durableRecovery.js";
 import * as deviceAuthority from "./deviceAuthority.js";
 import * as pullStage from "./pullStage.js";
 import * as scoreboardView from "./scoreboardView.js";
+import * as updateHooks from "./useUpdateGate.js";
+import * as updateSafety from "./updateSafety.js";
 
 test("ordinary passive Standby never registers live listener; recovery exception and Active/Primary do", () => {
   let calls = 0, stops = 0, deliveries = 0, deliver;
@@ -110,6 +112,7 @@ test("actual ScoreboardScreen renders passive Standby instead of stale court and
     "../utils/device":{getDeviceId:()=>"standby-device"},"../utils/useMatchAudio":{useMatchAudio:()=>({selected:false,receive(){},invalidate(){}})},
     "../utils/liveMatchListener":listenerPolicy,"../utils/tournamentDataCache":cacheUtils,"../utils/durableRecovery":recovery,
     "../utils/deviceAuthority":deviceAuthority,"../utils/pullStage":pullStage,"../utils/scoreboardView":scoreboardView,
+    "../utils/useUpdateGate":updateHooks,"../utils/updateSafety":updateSafety,
     "../utils/useTournamentData":{useTournamentData:(id,kinds,enabled)=>{leases.push({id,kinds,enabled});return {data:{},cache:{}};}},
     "../components/ActiveTournamentBanner":{default:()=>react.createElement("p",null,"Outdoor")},
     "../components/ScoreboardLayout":{default:()=>{throw Error("Stale court must not be rendered on Standby");}},

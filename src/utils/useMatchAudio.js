@@ -1,3 +1,4 @@
+import { protectUpdateOperation, updateGate } from "./useUpdateGate.js";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { getDocFromServer } from "firebase/firestore";
 import { tournamentLiveDoc } from "./tournament";
@@ -16,7 +17,7 @@ export function useMatchAudio({ tournamentId, device, blocked = false, expectedS
   const [initialized, setInitialized] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [error, setError] = useState("");
-  const [output] = useState(() => createSpeechOutput({ onError: setError }));
+  const [output] = useState(() => createSpeechOutput({ onError: setError, onActivity: updateGate.notify }));
   const [controller] = useState(() => createAudioController(output));
   const latest = useRef(null);
   const activeRequest = useRef(0);
@@ -64,6 +65,7 @@ export function useMatchAudio({ tournamentId, device, blocked = false, expectedS
   }, [controller, data, verified, pendingOnly, online, initialized, device, tournamentId, scopeBlocked, expectedScope]);
 
   async function manual(text, initialize = false) {
+    return protectUpdateOperation("audio initialization or announcement", async () => {
     if (!selected || !navigator.onLine) return;
     if (initialize) {
       if (!window.speechSynthesis || !globalThis.SpeechSynthesisUtterance) {
@@ -96,6 +98,8 @@ export function useMatchAudio({ tournamentId, device, blocked = false, expectedS
         setError("Audio verification failed. Reconnect and try again.");
       }
     } finally { clearTimeout(timer); }
+
+    });
   }
   return { receive, invalidate, selected, initialized, error, initialize: () => manual("Audio playback ready.", true), announce: text => manual(text) };
 }

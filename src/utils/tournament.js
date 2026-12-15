@@ -1,5 +1,5 @@
 import { db } from "../firebase/firebase";
-import { useEffect, useState, createContext, useContext, createElement } from "react";
+import { useEffect, useState, useRef, createContext, useContext, createElement } from "react";
 import {
   collection,
   doc,
@@ -15,6 +15,7 @@ import { writeProjectedLive } from "./publicProjections";
 import { revokeAudio } from "./audioManagement";
 import { watchActiveTournament } from "./activeTournamentSubscription";
 import { liveErrorStatus } from "./scoreboardView";
+import { useUpdateGuard } from "./useUpdateGate.js";
 
 export const ACTIVE_TOURNAMENT_DOC = ["appConfig", "activeTournament"];
 
@@ -127,11 +128,16 @@ export function useActiveTournamentError() {
 export function ActiveTournamentProvider({ children }) {
   const [tournament, setTournament] = useState(undefined);
   const [error, setError] = useState(null);
+  // The update interlock also sees an incoming scope change before React commits
+  // it. This uses the existing subscription, not another tournament watch.
+  const latest = useRef({ tournament: undefined, error: null });
+  useUpdateGuard("tournament", () => latest.current.error || error || latest.current.tournament !== tournament || tournament === undefined || (tournament && !tournament._serverVerified) ? "Active tournament is changing or not server verified." : "");
   useEffect(() => {
     const unsubscribe = subscribeActiveTournament((nextTournament) => {
+      latest.current = { tournament: nextTournament, error: null };
       setTournament(nextTournament);
       setError(null);
-    }, failure => { setError(liveErrorStatus(failure)); setTournament(previous => previous ?? null); });
+    }, failure => { latest.current = { ...latest.current, error: liveErrorStatus(failure) }; setError(liveErrorStatus(failure)); setTournament(previous => previous ?? null); });
     return () => {
       unsubscribe();
     };

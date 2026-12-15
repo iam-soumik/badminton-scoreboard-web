@@ -406,15 +406,17 @@ test("7A production worker precaches only built shell assets and bypasses all Fi
       async match(url) { return "cached:" + (url.url || url); },
     };
     const location = { href: "https://app.example.test/recovery-sw.js" };
+    let networkResponse, fetchOptions;
     vm.runInNewContext(source, {
-      URL, Set, Promise, self: { location, addEventListener: (name, callback) => { listeners[name] = callback; } },
+      URL, Set, Promise, Request, self: { location, addEventListener: (name, callback) => { listeners[name] = callback; } },
       caches: { open: async () => cache, keys: async () => ["badminton-shell-old", "unrelated"], delete: async key => { deleted.push(key); } },
-      fetch: () => { throw Error("offline"); },
+      fetch: async (_, options) => { fetchOptions = options; if (!networkResponse) throw Error("offline"); return networkResponse; },
     });
     let work;
     listeners.install({ waitUntil: promise => { work = promise; } });
     await work;
-    assert.deepEqual(added.sort(), ["https://app.example.test/assets/app-abc.js", "https://app.example.test/index.html"].sort());
+    assert.deepEqual(added.map(request => request.url).sort(), ["https://app.example.test/assets/app-abc.js", "https://app.example.test/index.html"].sort());
+    assert.ok(added.every(request => request.cache === "reload"));
     listeners.activate({ waitUntil: promise => { work = promise; } });
     await work;
     assert.deepEqual(deleted, ["badminton-shell-old"]);
@@ -422,12 +424,20 @@ test("7A production worker precaches only built shell assets and bypasses all Fi
       { url: "https://firestore.googleapis.com/v1/projects/test", method: "GET", mode: "cors" },
       { url: "https://app.example.test/api/commit", method: "POST", mode: "cors" },
       { url: "https://app.example.test/api/documents", method: "GET", mode: "cors" },
+      { url: "https://app.example.test/version.json?check=1", method: "GET", mode: "cors" },
+      { url: "https://app.example.test/recovery-sw.js", method: "GET", mode: "cors" },
     ]) {
       let handled = false;
       listeners.fetch({ request, respondWith: () => { handled = true; } });
       assert.equal(handled, false);
     }
     listeners.fetch({ request: { url: "https://app.example.test/", method: "GET", mode: "navigate" }, respondWith: promise => { work = promise; } });
+    assert.equal(await work, "cached:https://app.example.test/index.html");
+    networkResponse = { ok: true, html: "new deployment" };
+    listeners.fetch({ request: { url: "https://app.example.test/?appUpdate=build-id", method: "GET", mode: "navigate" }, respondWith: promise => { work = promise; } });
+    assert.equal(await work, networkResponse); assert.equal(fetchOptions.cache, "no-store");
+    networkResponse = { ok: false };
+    listeners.fetch({ request: { url: "https://app.example.test/?appUpdate=build-id", method: "GET", mode: "navigate" }, respondWith: promise => { work = promise; } });
     assert.equal(await work, "cached:https://app.example.test/index.html");
     assert.ok(!source.includes("skipWaiting"));
     assert.ok(!source.includes("clients.claim"));

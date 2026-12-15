@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { onSnapshot } from "firebase/firestore";
 import ScoreboardLayout from "../components/ScoreboardLayout";
 import { tournamentLiveDoc, useActiveTournament, useActiveTournamentError } from "../utils/tournament";
@@ -6,6 +6,8 @@ import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 import { useMatchAudio } from "../utils/useMatchAudio";
 import AudioPlaybackStatus from "../components/AudioPlaybackStatus";
 import { displaySnapshotUpdate, hasDisplayedMatch, liveErrorStatus, readOnlyDescription, readOnlyWaitingMessage, tournamentWaitingMessage } from "../utils/scoreboardView";
+import { useUpdateGuard } from "../utils/useUpdateGate";
+import { displayUpdateReason } from "../utils/updateSafety";
 
 export default function ProjectorView({ device, tabGranted, projectorView = true }) {
   const activeTournament = useActiveTournament();
@@ -17,8 +19,11 @@ function TournamentProjector({ activeTournament, tournamentError, device, tabGra
   const [game, setGame] = useState(null);
   const [syncStatus, setSyncStatus] = useState("connecting");
   const [authority, setAuthority] = useState(null);
+  const latest = useRef(null);
   const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, blocked: tabGranted !== true || (device?.mode !== "projector" && !device?.permissions?.includes("referee")), publicView: true });
   const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
+  useUpdateGuard("match", () => displayUpdateReason({ activeTournament, tournamentError, syncStatus: latest.current?.status || syncStatus, game: latest.current?.game ?? game,
+    audioBusy: Boolean(globalThis.speechSynthesis?.speaking || globalThis.speechSynthesis?.pending) }));
 
   useEffect(() => {
     if (!activeTournament?.id) return undefined;
@@ -31,6 +36,7 @@ function TournamentProjector({ activeTournament, tournamentError, device, tabGra
         if (closed) return;
         receiveAudio(snap, activeTournament.id);
         const update = displaySnapshotUpdate(snap);
+        latest.current = update;
         // An authority-only or missing confirmed document is normal before
         // match start. A cached miss is not proof that no match exists.
         // Do not use revision alone: the next match can reuse a revision.
@@ -43,6 +49,7 @@ function TournamentProjector({ activeTournament, tournamentError, device, tabGra
       (error) => {
         if (closed) return;
         invalidateAudio();
+        latest.current = { status: liveErrorStatus(error), game: null };
         console.error("Projector live-match listener failed:", error);
         // Retain last received score. No extra listener or polling.
         setSyncStatus(liveErrorStatus(error));

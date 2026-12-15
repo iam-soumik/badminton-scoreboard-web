@@ -1,3 +1,4 @@
+import { protectUpdateOperation } from "./useUpdateGate.js";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { resolveRoles } from "./rolePolicy.js";
 
@@ -15,6 +16,7 @@ export function describeBootstrapError(error) {
 // The transaction is server-confirmed, and a concurrent create is re-read
 // before any update. Never replace mode, ownership or authority on refresh.
 export async function registerApprovedDevice({ db, uid, roles, deviceId, systemName, isCurrent = () => true, onRegistering = () => {}, refreshExisting = () => true }) {
+    return protectUpdateOperation("device registration", async () => {
   if (!uid || !deviceId || !resolveRoles({ roles }).length) throw bootstrapError("permission-denied", "Approved account required");
   const checkCurrent = () => { if (!isCurrent()) throw bootstrapError("aborted", "Registration cancelled"); };
   checkCurrent();
@@ -35,7 +37,9 @@ export async function registerApprovedDevice({ db, uid, roles, deviceId, systemN
     onRegistering();
     tx.set(ref, { deviceId, userId: uid, permissions: roles, mode: "standby", systemName, nickName: "", createdAt: serverTimestamp(), lastHeartbeat: serverTimestamp() });
   }, { maxAttempts: 3 });
-}
+
+    });
+  }
 
 // Shared by React and integration tests. Only one explicit attempt per mount
 // or Retry, one listener after successful registration, and bounded waiting.

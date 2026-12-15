@@ -1,3 +1,4 @@
+import { protectUpdateOperation } from "../utils/useUpdateGate";
 import { useEffect, useRef, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { reload, sendEmailVerification, signOut } from "firebase/auth";
@@ -24,6 +25,7 @@ export default function PendingApprovalScreen({ user, approval, retry }) {
     return () => { active = false; stop(); };
   }, [user.uid, disabled, approval.error]);
   async function run(action) {
+    return protectUpdateOperation("account approval request", async () => {
     if (lock.current) return;
     lock.current = true; setBusy(true); setMessage("");
     try {
@@ -35,6 +37,8 @@ export default function PendingApprovalScreen({ user, approval, retry }) {
       }
     } catch { setMessage("The request could not be confirmed. Check your connection or verification status and retry."); }
     finally { lock.current = false; setBusy(false); }
+
+    });
   }
   const status = disabled ? "Account disabled" : approval.error ? "Authorization unavailable" : request?.status === "rejected" ? "Registration rejected" : request?.status === "pending" || request?.status === "approved" ? "Pending approval" : "Complete registration";
   return <main className="account-shell"><section className="account-card" aria-label="Account approval">
@@ -42,6 +46,6 @@ export default function PendingApprovalScreen({ user, approval, retry }) {
     {!disabled && !approval.error && request !== undefined && !request && <>{!verified ? <><p>Email verification required. Check the verification link, then check status.</p><button disabled={busy || cooldown} onClick={() => run("resend")}>Send verification email</button></> : <><label>Full name<input value={name} maxLength={100} onChange={e => setName(e.target.value)} /></label><button disabled={busy || !name.trim()} onClick={() => run("submit")}>Submit registration request</button></>}</>}
     {request?.status === "pending" && <p>Registration received. Waiting for administrator review.</p>}
     {message && <p role="status">{message}</p>}
-    <button disabled={busy} onClick={() => run("check")}>Check Approval Status</button><button onClick={() => signOut(auth)}>Sign Out</button>
+    <button disabled={busy} onClick={() => run("check")}>Check Approval Status</button><button onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign Out</button>
   </section></main>;
 }

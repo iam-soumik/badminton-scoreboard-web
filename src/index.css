@@ -1651,3 +1651,18 @@ button:hover {
   .match-form .match-refresh { min-height: 44px; }
   .round-toggle { padding-inline: 10px; }
 }
+.application-version {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: .5rem .8rem; font-size: .78rem; color: #aeb8c6; padding: .8rem .25rem;
+  overflow-wrap: anywhere; width: 100%;
+}
+.application-version button, .version-notice button { font: inherit; padding: .5rem .75rem; border-radius: .5rem; cursor: pointer; }
+.application-version button { color: #d9e4f1; background: #283545; border: 1px solid #64788e; }
+.application-version-details { justify-content: flex-start; background: #1d2834; border-radius: .65rem; padding: .9rem; }
+.application-version-details h2 { width: 100%; font-size: 1rem; margin: 0; color: #e2e8f0; }
+.version-notice { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .65rem 1rem; background: #253243; color: #e2e8f0; border-bottom: 1px solid #74899d; font-size: .85rem; }
+.version-notice > div:first-child { display: flex; flex-direction: column; gap: .2rem; flex: 1 1 230px; overflow-wrap: anywhere; }
+.version-notice-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.version-notice button { background: #a8c9b4; color: #152b22; border: 1px solid #a8c9b4; }
+.version-notice button:last-child { background: #344459; color: #e2e8f0; border-color: #74899d; }
+.version-notice button:disabled, .application-version button:disabled { opacity: .62; cursor: not-allowed; }

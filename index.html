@@ -7,7 +7,18 @@
     <title>badminton-scoreboard</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p id="application-loading" role="status">Loading application. If it does not load, keep this session open and contact the tournament administrator. Do not clear browser data.</p></div>
+    <script>
+      // This fallback also works when the entry asset itself is unavailable.
+      // Without the running application's safety gate, never reload here.
+      window.addEventListener("error", function (event) {
+        var target = event.target;
+        var message = document.getElementById("application-loading");
+        if (message && target && (target.tagName === "SCRIPT" || target.tagName === "LINK")) {
+          message.textContent = "Application files could not load. Keep this session open and contact the tournament administrator before retrying. Do not clear browser data.";
+        }
+      }, true);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

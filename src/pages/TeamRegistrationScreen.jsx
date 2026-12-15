@@ -1,3 +1,4 @@
+import { protectUpdateOperation } from "../utils/useUpdateGate";
 import { useState } from "react";
 
 import { addDoc, serverTimestamp, deleteDoc, updateDoc } from "firebase/firestore";
@@ -47,6 +48,7 @@ function TournamentTeams({ tournament }) {
     clearForm();
   }
   async function saveTeam() {
+    return protectUpdateOperation("team registration", async () => {
 
     if (!ready || busy || !tournamentDataReady(cache.read(tournament.id), TEAM_DATA)) return;
 
@@ -99,9 +101,12 @@ function TournamentTeams({ tournament }) {
       clearForm();
     } catch (err) { setError(err.message || "Unable to save team."); }
     finally { setBusy(false); }
+
+    });
   }
 
   async function deleteTeam(id) {
+    return protectUpdateOperation("team deletion", async () => {
     if (!ready || busy || !tournamentDataReady(cache.read(tournament.id), TEAM_DATA)) return;
     if (!window.confirm("Delete this team?")) return;
     setBusy(true); setError("");
@@ -111,6 +116,8 @@ function TournamentTeams({ tournament }) {
       if (editingId === id) clearForm();
     } catch (err) { setError(err.message || "Unable to delete team."); }
     finally { setBusy(false); }
+
+    });
   }
 
   return (

@@ -28,12 +28,16 @@ import MatchHistoryScreen from "./pages/MatchHistoryScreen";
 import TournamentManagementScreen from "./pages/TournamentManagementScreen";
 import { ActiveTournamentProvider } from "./utils/tournament";
 import { TournamentDataProvider } from "./utils/useTournamentData";
+import ApplicationVersion from "./components/ApplicationVersion";
+import { useUpdateGuard, protectUpdateOperation } from "./utils/useUpdateGate";
+import { deviceUpdatePolicy } from "./utils/updateSafety";
 
 export default function App() {
   const [user, setUser] = useState(undefined);
   const [approval, setApproval] = useState(null);
   const roleKey = useRef(null);
   const [approvalAttempt, setApprovalAttempt] = useState(0);
+  useUpdateGuard("auth", () => user === null ? (auth.currentUser ? "blocked" : "login") : user && approval?.uid === user.uid && roleKey.current === approval.key && auth.currentUser?.uid === user.uid && permissionsFor(approval.roles).approved ? "authorized" : "blocked");
   useEffect(() => onAuthStateChanged(auth, next => {
     if (next) bindDeviceToUser(next.uid, localStorage, () => crypto.randomUUID(), app.options.projectId);
     else clearDeviceBinding();
@@ -98,8 +102,8 @@ export default function App() {
     return () => { cancelled = true; unsubscribe(); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", reconcile); window.removeEventListener("online", reconcile); };
   }, [user, approvalAttempt]);
   if (user === undefined) return <p>Checking authentication...</p>;
-  if (!user) return <LoginScreen />;
-  if (approval?.uid !== user.uid) return <p>Verifying account approval (connection required). <button onClick={() => setApprovalAttempt(n => n + 1)}>Retry</button> <button onClick={() => signOut(auth)}>Sign out</button></p>;
+  if (!user) return <LoginScreen footer={<ApplicationVersion />} />;
+  if (approval?.uid !== user.uid) return <p>Verifying account approval (connection required). <button onClick={() => setApprovalAttempt(n => n + 1)}>Retry</button> <button onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign out</button></p>;
   const permissions = permissionsFor(approval.roles);
   if (!permissions.approved) return <PendingApprovalScreen key={user.uid + ":" + approvalAttempt} user={user} approval={approval} retry={() => { roleKey.current = null; setApprovalAttempt(n => n + 1); }} />;
   return <AuthorizedApp key={approval.key} user={user} roles={approval.roles} permissions={permissions} refereeRevokedAt={approval.refereeRevokedAt} accountDisplayName={approval.displayName} />;
@@ -123,6 +127,10 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
     return { ...registeredDevice, ...(revokedPrimary ? { mode: "standby", requiresManualPull: true, manualPullConfirmedEpoch: null } : {}), permissions: roles, role: permissions.admin ? "admin" : permissions.referee ? "referee" : "viewer" };
   }, [registeredDevice, roles, user.uid, permissions.admin, permissions.referee, refereeRevokedAt]);
   const [online, setOnline] = useState(navigator.onLine);
+  useUpdateGuard("device", () => {
+    if (initialization.readLatest() !== initialization.committedState) return { reason: "Device assignment is changing. Wait for confirmation." };
+    return deviceUpdatePolicy({ device, deviceReady, tabGranted, screen: canOpenScreen(screen, permissions) ? screen : "menu", online: navigator.onLine });
+  });
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener("online", update); window.addEventListener("offline", update);
@@ -145,7 +153,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       <h2>{!online ? "Device registration requires a connection" : titles[status]}</h2>
       <p>{initialization.message || "Verifying this browser and its device registration with Firebase."}</p>
       {!busy && <button className="menu-btn primary" onClick={() => setAttempt(value => value + 1)}>Retry</button>}
-      <button className="menu-btn history" onClick={() => signOut(auth)}>Sign out</button>
+      <button className="menu-btn history" onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign out</button>
       {!online && permissions.referee && <OfflineRecoveryScreen scope={recoveryScope} />}
     </div></div>;
   }
@@ -232,7 +240,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       return (
         <>
           <TopBar />
-          <MainMenu navigate={setScreen} device={device} permissions={permissions} user={user} roles={roles} accountDisplayName={accountDisplayName} />
+          <MainMenu navigate={setScreen} device={device} permissions={permissions} user={user} roles={roles} accountDisplayName={accountDisplayName} footer={<ApplicationVersion />} />
         </>
       );
   } };

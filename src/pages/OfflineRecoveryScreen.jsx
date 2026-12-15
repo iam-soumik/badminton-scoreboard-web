@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listRecoveryRecords, getRecoveryJournal, unresolved } from "../utils/durableRecovery";
 import MatchHistoryView from "../components/MatchHistoryView";
+import { protectUpdateOperation } from "../utils/useUpdateGate";
 
 export default function OfflineRecoveryScreen({ scope, canDiscard = false, online = false }) {
   const [records, setRecords] = useState([]);
@@ -28,7 +29,7 @@ export default function OfflineRecoveryScreen({ scope, canDiscard = false, onlin
     {selected && <><p>Tournament: {selected.scope.tournamentId} · Authority epoch: {selected.epoch} · {unresolved(selected) ? "Unresolved" : "Acknowledged"}</p>
       {selected.resultOperation && <p>Pending result: {selected.resultOperation.type} ({selected.resultOperation.id})</p>}
       {selected.scope.deviceId !== deviceId && <p role="status">Previous browser identity: read-only recovery record. It cannot be automatically restored or discarded from this identity.</p>}
-      {online && canDiscard && selected.scope.deviceId === deviceId && <button onClick={async () => {
+      {online && canDiscard && selected.scope.deviceId === deviceId && <button onClick={() => protectUpdateOperation("local recovery resolution", async () => {
         if (!window.confirm("Permanently discard this local copy, including any pending points or result operations?")) return;
         try {
           const journal = getRecoveryJournal(selected.scope, () => {});
@@ -37,7 +38,7 @@ export default function OfflineRecoveryScreen({ scope, canDiscard = false, onlin
           setRecords(items => items.filter(item => item.key !== selected.key));
           setSelected(null);
         } catch (e) { setError(e.message); }
-      }}>Discard local copy</button>}
+      })}>Discard local copy</button>}
       <h3>{selected.game?.teamInfo?.teamA} {selected.game?.score?.teamA} – {selected.game?.score?.teamB} {selected.game?.teamInfo?.teamB}</h3>
       <p>Game {selected.game?.gameNumber} · Status {selected.game?.matchStatus} · Games won {selected.game?.gamesWon?.teamA}–{selected.game?.gamesWon?.teamB}</p>
       {["teamA", "teamB"].map(team => <div key={team}>
