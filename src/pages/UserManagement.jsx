@@ -44,7 +44,7 @@ function UserCard({ item, devices, isOnline, authority, audio, ready, operate, b
     <button disabled={!ready || auditBusy} onClick={history}>View account activity</button>{typeof audit === "string" ? <p>{audit}</p> : audit && <ul>{audit.length === 0 && <li>No recorded authorization changes.</li>}{audit.map((a,i) => <li key={i}>{dateLabel(a.at)} · {a.action} · {roleLabel(a.previousRoles)} → {roleLabel(a.roles)} · {a.disabled ? "Disabled" : "Enabled"} · Admin {a.actorUid}</li>)}</ul>}
   </article>;
 }
-export default function UserManagement({ accountDirectory, devices, isOnline, authority, audio, ready }) {
+export default function UserManagement({ accountDirectory, devices, isOnline, authority, audio, ready, onChanged }) {
   const { accounts, verified: accountsVerified, error: accountError, retry: retryAccounts } = accountDirectory;
   const [requests, setRequests] = useState(null);
   const [requestsVerified, setRequestsVerified] = useState(false);
@@ -66,7 +66,7 @@ export default function UserManagement({ accountDirectory, devices, isOnline, au
     lock.current = true; setBusy(true); setMessage("");
     try { setMessage(await manageAccount(db, auth.currentUser?.uid, uid, operation)); }
     catch (error) { setMessage(error.code === "permission-denied" ? "Server rejected the operation. Check authority, account status and permissions." : error.message || "Operation failed."); }
-    finally { lock.current = false; setBusy(false); }
+    finally { await onChanged?.(); lock.current = false; setBusy(false); }
   }
   const requestMap = new Map((requests || []).map(r => [r.uid, r]));
   const items = (accounts || []).map(a => ({ uid: a.uid, account: a, request: requestMap.get(a.uid) }));

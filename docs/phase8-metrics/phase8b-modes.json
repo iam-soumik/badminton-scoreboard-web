@@ -1,0 +1,149 @@
+{
+  "handover": 2,
+  "adminReads": 6,
+  "standbyOrdinaryCallbacks": 0,
+  "activeCallbacks": 2,
+  "primaryCallbacks": 23,
+  "exceptionCallbacks": 2,
+  "rallyWindow": {
+    "private": 6,
+    "public": 6,
+    "adminReads": 0,
+    "standbyReads": 0
+  },
+  "concurrentPrimary": {
+    "fulfilled": 1,
+    "primary": 1
+  },
+  "revocationConfirmed": true,
+  "sdk": {
+    "directReads": {
+      "live": 10,
+      "devices": 2,
+      "matchResults": 1
+    },
+    "queryReads": {
+      "tournamentMatches": 1,
+      "matchResults": 1,
+      "devices": 4
+    },
+    "transactionReads": {
+      "devices": 62,
+      "appConfig": 18,
+      "tournaments": 4,
+      "live": 37,
+      "appUsers": 8,
+      "matchManagement": 1,
+      "matchResults": 2,
+      "userRegistrationRequests": 1
+    },
+    "retryReads": {},
+    "writes": {
+      "devices": 19,
+      "tournaments": 2,
+      "appConfig": 2,
+      "live": 25,
+      "livePublic": 25,
+      "teams": 2,
+      "tournamentMatches": 1,
+      "matchManagement": 1,
+      "matchResults": 1,
+      "resultSummaries": 1,
+      "appUsers": 1,
+      "accountManagementAudit": 1
+    },
+    "deletes": {},
+    "deliveries": {
+      "devices": 12,
+      "livePublic": 24,
+      "live": 27,
+      "appUsers": 2
+    },
+    "sizes": {
+      "transaction:tournaments": {
+        "count": 4,
+        "bytes": 1494,
+        "max": 378
+      },
+      "delivery:devices": {
+        "count": 12,
+        "bytes": 8514,
+        "max": 975
+      },
+      "transaction:appConfig": {
+        "count": 17,
+        "bytes": 3388,
+        "max": 200
+      },
+      "transaction:devices": {
+        "count": 58,
+        "bytes": 39702,
+        "max": 975
+      },
+      "transaction:appUsers": {
+        "count": 8,
+        "bytes": 1564,
+        "max": 199
+      },
+      "delivery:livePublic": {
+        "count": 23,
+        "bytes": 41924,
+        "max": 2051
+      },
+      "delivery:live": {
+        "count": 27,
+        "bytes": 213055,
+        "max": 33834
+      },
+      "read:devices": {
+        "count": 2,
+        "bytes": 1638,
+        "max": 968
+      },
+      "read:live": {
+        "count": 8,
+        "bytes": 43053,
+        "max": 11324
+      },
+      "transaction:live": {
+        "count": 34,
+        "bytes": 311699,
+        "max": 33834
+      },
+      "read:matchResults": {
+        "count": 1,
+        "bytes": 13456,
+        "max": 13456
+      },
+      "query:devices": {
+        "count": 4,
+        "bytes": 2752,
+        "max": 968
+      },
+      "delivery:appUsers": {
+        "count": 2,
+        "bytes": 629,
+        "max": 432
+      }
+    },
+    "transactionCalls": 43,
+    "attempts": 43,
+    "failedTransactions": 5,
+    "failedOperations": 2,
+    "listenerStarts": 9,
+    "listenerStops": 9,
+    "listenerErrors": 0,
+    "confirmedCallbacks": 65,
+    "initialDeliveries": 9,
+    "peakListeners": 5,
+    "activeListeners": 0,
+    "reconnects": 1,
+    "transactionLatencyMs": {
+      "n": 43,
+      "min": 38.228,
+      "median": 139.75,
+      "p95": 443.432,
+      "max": 663.67
+    }
+  }
+}

@@ -68,3 +68,103 @@ Benchmark populations are load-test sizes, not safe production allowances. Under
 - max21: no population at <70% planning utilization; 1 below modeled hard limits, including reserves (interpolated integer populations, not additional measured load tests). A 3-device core gives 63,168 Outdoor and 31,593 Semi-indoor modeled reads including reserve (EXCEEDS/HEADROOM).
 
 Start with one Primary, one necessary Admin/Referee device and only necessary Projectors/Viewers. Treat additional devices, reconnects, 21-point overrides and unexpectedly long matches as budget-consuming. Check actual usage in Firebase Console before the event and between rounds; avoid duplicate tabs, leave historical screens when not in use, and do not enable extra heartbeat or polling. If usage approaches quota, reduce concurrent nonessential displays; retain scoring authority and recovery safeguards. Do not assume paid capacity or upgrade automatically.
+
+## Phase 8B — actual four-device validation and roster-specific estimates
+
+The Phase 8 baseline above uses a different generic mix. Phase 8B assumes **one Primary Referee Scoreboard, one Admin Panel, one Projector Display, and zero/one/two passive Standby Referees for 3/4/5 devices**. A fifth Active Referee instead of Standby adds one private watch and up to 40 heartbeat writes/hour while live. All counts below concern isolated emulator SDK calls or offline estimates, not billed production usage. No public watch substituted for the removed private watches.
+
+### SDK measurements (not billing)
+
+| Workload / teams | Prior SDK direct + query + transaction reads | Prior deliveries (private/public) | Optimized SDK direct + query + transaction reads | Optimized private/public changed deliveries | Admin one-shot gets | Standby confirmed callbacks | Paired live writes prior / optimized | SDK estimated observed payload prior / optimized MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| normal15 / 16 | 33 + 215 + 1758 | 0/826 | 65 + 215 + 1760 | 826/826 | 32 | 0 | 826/826 | 27.3/50.3 |
+| normal15 / 8 | 19 + 55 + 843 | 0/394 | 35 + 55 + 843 | 394/394 | 16 | 0 | 394/394 | 12.7/23.8 |
+| max15 / 16 | 33 + 215 + 718 | 0/306 | 65 + 215 + 720 | 306/306 | 32 | 0 | 306/306 | 27.0/48.0 |
+
+The baseline stress runner used two SDK clients (and no private Primary listener); the new runner uses four independent authenticated clients, the application's real subscription gate, real Admin one-shot verifier, shared Phase 7 cache adapter, and common account/device/pointer/config watches. Therefore total SDK reads/payload are **not** an apples-to-apples savings measurement. For the same four-device roster, counterfactual existing = add one changed full delivery per private publication to Standby and Admin; Standby-only = remove just Standby, Admin-only = remove just Admin and add the measured on-demand gets; combined = observed two live consumers. Confirmed callbacks can include metadata; changed-delivery counts deduplicate fingerprints. The modes test separately verified 6 paced updates = 6 private and 6 public changed deliveries, no Admin or ordinary Standby reads, two handovers, offline recovery and cleanup. Admin device/user collection and heartbeat overhead are sourced from runtime implementation and modeled, not replayed throughout accelerated tournament stress. Max semi-indoor uses original Phase 8 checkpoint if not rerun in Phase 8B.
+
+| Same four-device roster / measured publication pace (live deliveries + Admin one-shot reads only) | Existing counterfactual | Standby-only counterfactual | Admin-only counterfactual | Both observed | Direct-read saving vs existing |
+|---|---:|---:|---:|---:|---:|
+| normal15 / 16 | 3304 | 2478 | 2510 | 1684 | 1620 |
+| normal15 / 8 | 1576 | 1182 | 1198 | 804 | 772 |
+| max15 / 16 | 1224 | 918 | 950 | 644 | 580 |
+
+These same-pace counterfactuals hold non-live operations, transaction reads, rules and writes fixed; no separate pre-optimization four-client run was performed.
+
+### Production planning model (conservative paced commits)
+
+Daily read totals include 2,500 prior-use reserve and 10% reconnect/retry allowance. Admin on-demand allowance = 2 per match + 12 for opening/tab changes, status refresh, audio/management and other verification (greater than observed 2 per match + 2). Each counted with one possible dependent rule read, even on absence. Writer uses 2 transaction reads + conservatively 10 rule-dependent reads per accepted paired commit; each watcher is 1 delivery + 1 possible dependent account read. Other SDK reads x2, other writes/deletes x5, population setup allowance as Phase 8A; baseline initial mandatory Pull and confirmation already included in other reads. No new polling or heartbeat; one eligible Primary at most 320/200 writes in 8h/5h and modeled 5 reads each (own + Admin delivery, write and delivery rule checks). Additional handover overhead not hidden: each handover adds at most n+4 assignment transaction gets, 2 authority-init gets, 2 fresh Pull gets, 2 confirmation gets (n+10 direct), about five committed document writes (two authority docs, two device updates, confirmation), plus dependent rules, listener deliveries and reconnect; two handovers budget roughly 2×[(n+10)×2+5×5+2×watchers] reads before 10% margin, plus up to ten writes. Temporary recovery exception or Active/Projector screens add live deliveries while active. This allowance is separate from the table to keep Phase 8A comparable.
+
+| Workload / teams | Devices | Implementation | Live watches | Est. reads incl reserve | Read headroom | Admin gets | Writes excl reserve | Deletes excl reserve | Outbound MiB estimate |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| normal15 / 16 | 3 | Existing | 3 | 23,689 | 26,311 | 0 | 2,216 | 2 | 108.3 |
+| normal15 / 16 | 3 | Standby only | 3 | 23,689 | 26,311 | 0 | 2,216 | 2 | 108.3 |
+| normal15 / 16 | 3 | Admin only | 2 | 21,797 | 28,203 | 42 | 2,216 | 2 | 77.8 |
+| normal15 / 16 | 3 | Both | 2 | 21,797 | 28,203 | 42 | 2,216 | 2 | 77.8 |
+| normal15 / 16 | 4 | Existing | 4 | 25,772 | 24,228 | 0 | 2,218 | 2 | 142.3 |
+| normal15 / 16 | 4 | Standby only | 3 | 23,788 | 26,212 | 0 | 2,218 | 2 | 108.4 |
+| normal15 / 16 | 4 | Admin only | 3 | 23,880 | 26,120 | 42 | 2,218 | 2 | 111.8 |
+| normal15 / 16 | 4 | Both | 2 | 21,896 | 28,104 | 42 | 2,218 | 2 | 77.9 |
+| normal15 / 16 | 5 | Existing | 5 | 27,856 | 22,144 | 0 | 2,220 | 2 | 176.3 |
+| normal15 / 16 | 5 | Standby only | 3 | 23,887 | 26,113 | 0 | 2,220 | 2 | 108.5 |
+| normal15 / 16 | 5 | Admin only | 4 | 25,964 | 24,036 | 42 | 2,220 | 2 | 145.7 |
+| normal15 / 16 | 5 | Both | 2 | 21,995 | 28,005 | 42 | 2,220 | 2 | 78.0 |
+| normal15 / 8 | 3 | Existing | 3 | 12,991 | 37,009 | 0 | 1,121 | 2 | 52.7 |
+| normal15 / 8 | 3 | Standby only | 3 | 12,991 | 37,009 | 0 | 1,121 | 2 | 52.7 |
+| normal15 / 8 | 3 | Admin only | 2 | 12,089 | 37,911 | 26 | 1,121 | 2 | 38.2 |
+| normal15 / 8 | 3 | Both | 2 | 12,089 | 37,911 | 26 | 1,121 | 2 | 38.2 |
+| normal15 / 8 | 4 | Existing | 4 | 14,023 | 35,977 | 0 | 1,123 | 2 | 69.4 |
+| normal15 / 8 | 4 | Standby only | 3 | 13,064 | 36,936 | 0 | 1,123 | 2 | 52.8 |
+| normal15 / 8 | 4 | Admin only | 3 | 13,121 | 36,879 | 26 | 1,123 | 2 | 54.9 |
+| normal15 / 8 | 4 | Both | 2 | 12,162 | 37,838 | 26 | 1,123 | 2 | 38.3 |
+| normal15 / 8 | 5 | Existing | 5 | 15,055 | 34,945 | 0 | 1,125 | 2 | 86.1 |
+| normal15 / 8 | 5 | Standby only | 3 | 13,136 | 36,864 | 0 | 1,125 | 2 | 52.9 |
+| normal15 / 8 | 5 | Admin only | 4 | 14,153 | 35,847 | 26 | 1,125 | 2 | 71.6 |
+| normal15 / 8 | 5 | Both | 2 | 12,234 | 37,766 | 26 | 1,125 | 2 | 38.4 |
+| max15 / 16 | 3 | Existing | 3 | 45,370 | 4,630 | 0 | 4,406 | 2 | 540.9 |
+| max15 / 16 | 3 | Standby only | 3 | 45,370 | 4,630 | 0 | 4,406 | 2 | 540.9 |
+| max15 / 16 | 3 | Admin only | 2 | 41,069 | 8,931 | 42 | 4,406 | 2 | 371.8 |
+| max15 / 16 | 3 | Both | 2 | 41,069 | 8,931 | 42 | 4,406 | 2 | 371.8 |
+| max15 / 16 | 4 | Existing | 4 | 49,862 | 138 | 0 | 4,408 | 2 | 717.1 |
+| max15 / 16 | 4 | Standby only | 3 | 45,469 | 4,531 | 0 | 4,408 | 2 | 541.0 |
+| max15 / 16 | 4 | Admin only | 3 | 45,561 | 4,439 | 42 | 4,408 | 2 | 548.0 |
+| max15 / 16 | 4 | Both | 2 | 41,168 | 8,832 | 42 | 4,408 | 2 | 371.9 |
+| max15 / 16 | 5 | Existing | 5 | 54,355 | -4,355 | 0 | 4,410 | 2 | 893.4 |
+| max15 / 16 | 5 | Standby only | 3 | 45,568 | 4,432 | 0 | 4,410 | 2 | 541.0 |
+| max15 / 16 | 5 | Admin only | 4 | 50,054 | -54 | 42 | 4,410 | 2 | 724.3 |
+| max15 / 16 | 5 | Both | 2 | 41,267 | 8,733 | 42 | 4,410 | 2 | 371.9 |
+| max15 / 8 | 3 | Existing | 3 | 23,009 | 26,991 | 0 | 2,134 | 2 | 254.4 |
+| max15 / 8 | 3 | Standby only | 3 | 23,009 | 26,991 | 0 | 2,134 | 2 | 254.4 |
+| max15 / 8 | 3 | Admin only | 2 | 20,996 | 29,004 | 26 | 2,134 | 2 | 175.6 |
+| max15 / 8 | 3 | Both | 2 | 20,996 | 29,004 | 26 | 2,134 | 2 | 175.6 |
+| max15 / 8 | 4 | Existing | 4 | 25,152 | 24,848 | 0 | 2,136 | 2 | 337.7 |
+| max15 / 8 | 4 | Standby only | 3 | 23,081 | 26,919 | 0 | 2,136 | 2 | 254.5 |
+| max15 / 8 | 4 | Admin only | 3 | 23,139 | 26,861 | 26 | 2,136 | 2 | 258.9 |
+| max15 / 8 | 4 | Both | 2 | 21,068 | 28,932 | 26 | 2,136 | 2 | 175.7 |
+| max15 / 8 | 5 | Existing | 5 | 27,295 | 22,705 | 0 | 2,138 | 2 | 421.0 |
+| max15 / 8 | 5 | Standby only | 3 | 23,154 | 26,846 | 0 | 2,138 | 2 | 254.6 |
+| max15 / 8 | 5 | Admin only | 4 | 25,282 | 24,718 | 26 | 2,138 | 2 | 342.2 |
+| max15 / 8 | 5 | Both | 2 | 21,141 | 28,859 | 26 | 2,138 | 2 | 175.8 |
+
+### Four-device breakdown
+
+| Workload / teams | Variant | Paced commits | Writer tx reads | Deliveries | Writer + listener rule allowance | Heartbeat writes / estimated reads | Other setup incl rules | Admin direct / rule | Reconnect allowance |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| normal15 / 16 | Existing | 902 | 1,804 | 3,608 | 12,628 | 320 / 1,600 | 1,516 | 0 / 0 | 2,116 |
+| normal15 / 16 | Standby only | 902 | 1,804 | 2,706 | 11,726 | 320 / 1,600 | 1,516 | 0 / 0 | 1,936 |
+| normal15 / 16 | Admin only | 902 | 1,804 | 2,706 | 11,726 | 320 / 1,600 | 1,516 | 42 / 42 | 1,944 |
+| normal15 / 16 | Both | 902 | 1,804 | 1,804 | 10,824 | 320 / 1,600 | 1,516 | 42 / 42 | 1,764 |
+| normal15 / 8 | Existing | 436 | 872 | 1,744 | 6,104 | 200 / 1,000 | 755 | 0 / 0 | 1,048 |
+| normal15 / 8 | Standby only | 436 | 872 | 1,308 | 5,668 | 200 / 1,000 | 755 | 0 / 0 | 961 |
+| normal15 / 8 | Admin only | 436 | 872 | 1,308 | 5,668 | 200 / 1,000 | 755 | 26 / 26 | 966 |
+| normal15 / 8 | Both | 436 | 872 | 872 | 5,232 | 200 / 1,000 | 755 | 26 / 26 | 879 |
+| max15 / 16 | Existing | 1997 | 3,994 | 7,988 | 27,958 | 320 / 1,600 | 1,516 | 0 / 0 | 4,306 |
+| max15 / 16 | Standby only | 1997 | 3,994 | 5,991 | 25,961 | 320 / 1,600 | 1,516 | 0 / 0 | 3,907 |
+| max15 / 16 | Admin only | 1997 | 3,994 | 5,991 | 25,961 | 320 / 1,600 | 1,516 | 42 / 42 | 3,915 |
+| max15 / 16 | Both | 1997 | 3,994 | 3,994 | 23,964 | 320 / 1,600 | 1,516 | 42 / 42 | 3,516 |
+| max15 / 8 | Existing | 941 | 1,882 | 3,764 | 13,174 | 200 / 1,000 | 772 | 0 / 0 | 2,060 |
+| max15 / 8 | Standby only | 941 | 1,882 | 2,823 | 12,233 | 200 / 1,000 | 772 | 0 / 0 | 1,871 |
+| max15 / 8 | Admin only | 941 | 1,882 | 2,823 | 12,233 | 200 / 1,000 | 772 | 26 / 26 | 1,877 |
+| max15 / 8 | Both | 941 | 1,882 | 1,882 | 11,292 | 200 / 1,000 | 772 | 26 / 26 | 1,688 |
+
+Writes/deletes remain well below their 20k daily limits in these modeled 15pt workloads (also reserve 1,000 writes and 100 deletes/day). Outbound assumes one prior private transaction payload per commit, private/public watch payloads, measured other SDK payload, conservative max full private size for each Admin get, 5% metadata, 20% overhead and 10% reconnect; not physical wire or invoice bytes. Default planned outdoor/semi-indoor separate Pacific quota days; if on same day add reads excluding the duplicate reserve. Monthly outbound must sum both events and prior use (10 GiB Spark planning limit, prior reserve 1 GiB). Max-length is deliberately paced; do not extrapolate accelerated coalescing to real scoring. Rule evaluation, cache, query/index reads, retries, external clients and reconnects can alter actual billing; use console quota monitoring and do not upgrade automatically.

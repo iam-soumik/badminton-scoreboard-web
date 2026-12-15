@@ -1,6 +1,6 @@
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDocFromServer } from "firebase/firestore";
 import { db } from "../firebase/firebase";
-import { loadFullState } from "../redux/gameSlice";
+import { loadFullState, reset } from "../redux/gameSlice";
 import { tournamentLiveDoc } from "./tournament";
 import { confirmPrimaryPull, initializeTournamentAuthority } from "./primaryAuthority";
 import { validatePullServerData } from "./pullStateValidation";
@@ -9,8 +9,9 @@ export async function pullLatestMatchState({ deviceId, tournamentId, dispatch, o
   if (!deviceId || !tournamentId) throw new Error("A device and active tournament are required before Pull");
   const deviceRef = doc(db, "devices", deviceId);
   const matchRef = tournamentLiveDoc(tournamentId);
-  const [deviceSnap, matchSnap] = await Promise.all([getDoc(deviceRef), getDoc(matchRef)]);
-  if (deviceSnap.metadata.fromCache || matchSnap.metadata.fromCache) {
+  let [deviceSnap, matchSnap] = await Promise.all([getDocFromServer(deviceRef), getDocFromServer(matchRef)]);
+  const verified = snap => !snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
+  if (!verified(deviceSnap) || !verified(matchSnap)) {
     throw new Error("Pull requires a fresh server response. Retry while connected.");
   }
   if (!deviceSnap.exists()) throw new Error("This device is not registered");
@@ -20,14 +21,13 @@ export async function pullLatestMatchState({ deviceId, tournamentId, dispatch, o
   let authority = matchSnap.data()?.authority;
   if (!authority) {
     await initializeTournamentAuthority({ deviceId, tournamentId });
-    const refreshedDevice = await getDoc(deviceRef);
-    if (refreshedDevice.metadata.fromCache) throw new Error("Pull requires a fresh server response. Retry while connected.");
-    Object.assign(device, refreshedDevice.data());
-    const refreshed = await getDoc(matchRef);
-    if (refreshed.metadata.fromCache) throw new Error("Pull requires a fresh server response. Retry while connected.");
-    authority = refreshed.data()?.authority;
+    [deviceSnap, matchSnap] = await Promise.all([getDocFromServer(deviceRef), getDocFromServer(matchRef)]);
+    if (!verified(deviceSnap) || !verified(matchSnap)) throw new Error("Pull requires a fresh server response. Retry while connected.");
+    Object.assign(device, deviceSnap.data());
+    authority = matchSnap.data()?.authority;
   }
-  if (!authority || authority.deviceId !== deviceId || Number(authority.epoch) !== Number(device.authorityEpoch)) {
+  if (device.mode !== "primary" || !authority || authority.deviceId !== deviceId || Number(authority.epoch) !== Number(device.authorityEpoch) ||
+      (authority.tournamentId && authority.tournamentId !== tournamentId) || (device.authorityTournamentId && device.authorityTournamentId !== tournamentId)) {
     throw new Error("Primary authority changed. Refresh the device status and ask Admin to assign Primary again.");
   }
 
@@ -38,7 +38,7 @@ export async function pullLatestMatchState({ deviceId, tournamentId, dispatch, o
   if (serverGame) {
     onHydrate?.(serverGame);
     dispatch(loadFullState(serverGame));
-  }
+  } else dispatch(reset());
   return { hasLiveMatch, revision, authorityEpoch: Number(authority.epoch), game: serverGame || null };
 }
 

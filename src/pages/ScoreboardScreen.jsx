@@ -31,7 +31,7 @@ import { isCurrentPrimary, isPrimaryPullConfirmed } from "../utils/deviceAuthori
 import { sameResultPayload, resultExpectation } from "../utils/historyResultTransaction";
 import { isExistingResultAcknowledged } from "../utils/resultAcknowledgement";
 import { getPrimaryPullStage } from "../utils/pullStage";
-import { subscribeToLiveMatch } from "../utils/liveMatchListener";
+import { scoreboardPrimaryReady, shouldWatchScoreboardLive, subscribeToLiveMatch } from "../utils/liveMatchListener";
 import { isObsoleteRemoteMatch } from "../utils/primaryHandover";
 import { useTournamentData } from "../utils/useTournamentData";
 import { ALL_TOURNAMENT_DATA, compactResult } from "../utils/tournamentDataCache";
@@ -93,9 +93,11 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   const [inspectLocal, setInspectLocal] = useState(false);
   const [localRecord, setLocalRecord] = useState(null);
   const [recoveryServerInfo, setRecoveryServerInfo] = useState(null);
-  const blockedRecovery = ["waiting", "resume", "equal", "conflict", "authority-conflict", "storage-error"].includes(recoveryView.stage);
+  const blockedRecovery = recoveryView.key === recoveryKeyValue && ["waiting", "resume", "equal", "conflict", "authority-conflict", "storage-error"].includes(recoveryView.stage);
   const recoveryLoaded = recoveryView.key === recoveryKeyValue && recoveryView.stage !== "loading";
   const recoveryReady = recoveryView.key === recoveryKeyValue && recoveryView.stage === "ready" && tabGranted === true;
+  const recoveryPending = device?.mode === "standby" && recoveryLoaded && unresolved(localRecord);
+  const passiveStandby = !shouldWatchScoreboardLive({ mode: device?.mode, recoveryPending, tabGranted });
   const recoveryStage = useCallback(stage => {
     recoveryStageRef.current = stage;
     setRecoveryView({ key: recoveryKeyValue, stage });
@@ -132,8 +134,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     tournamentId: activeTournament?.id,
   });
   const primaryAssignmentPending = authorityMatchesDevice && !isPrimaryPullConfirmed(device, activeTournament?.id);
-  const primaryReady = recoveryReady && authorityMatchesDevice && (!primaryAssignmentPending &&
-    (device.primaryAssignmentEpoch == null || pullStatus === "confirmed"));
+  const primaryReady = scoreboardPrimaryReady({ recoveryReady, authorityMatchesDevice, primaryAssignmentPending, device, pullStatus });
   const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, blocked: tabGranted !== true || (device?.mode === "primary" && !primaryReady) || blockedRecovery,
     expectedScope: device?.mode === "primary" ? audioScope(game) : undefined });
   const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
@@ -357,7 +358,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     });
   }, [syncStatus, device?.mode, primaryReady]);
 
-  /* One realtime listener restores reloads and keeps Active/Standby devices current. */
+  /* Standby watches assignment only, except while validating unresolved recovery. */
   useEffect(() => {
     let cancelled = false;
     if (!activeTournament?.id) {
@@ -367,11 +368,31 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       return undefined;
     }
     authorityRef.current = null;
+    if (passiveStandby) {
+      remoteRecoveryRef.current = null;
+      remotePreparationRef.current = null;
+      setLiveAuthority(null);
+      setVerifiedLiveTournament(null);
+      setHydrated(false);
+      setLiveRead(null);
+      setRecoveryServerInfo(null);
+      // Never discard the durable journal. A clean former Primary must
+      // revalidate it under the next authority epoch before scoring.
+      if (recoveryLoaded && recoveryStageRef.current === "ready" && !unresolved(journalRef.current?.get())) recoveryStage("clean");
+      return undefined;
+    }
+    if (device?.mode === "standby" && recoveryStageRef.current === "ready") {
+      matchSyncRef.current?.sync.cancelPending();
+      recoveryStage("waiting");
+    }
     let lastRemoteGameKey = null;
     let lastRemoteFromCache = null;
     const unsubscribe = subscribeToLiveMatch({
       subscribe: onSnapshot,
       ref: tournamentLiveDoc(activeTournament.id),
+      mode: device?.mode,
+      recoveryPending,
+      tabGranted,
       onData: (snap) => {
         if (cancelled) return;
         const currentDevice = deviceRef.current;
@@ -484,13 +505,14 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           setHydrated(true);
           return;
         }
-        if (localIsPrimary && !primaryAssignmentPending && localIdentity && remoteIdentity === localIdentity && hasConflictingRallyRevision(remoteGame, local, remoteGame.revision)) {
+        const pullConfirmed = isPrimaryPullConfirmed(currentDevice, activeTournament.id);
+        if (localIsPrimary && pullConfirmed && localIdentity && remoteIdentity === localIdentity && hasConflictingRallyRevision(remoteGame, local, remoteGame.revision)) {
           setStaleLocalWarning("The server has a different rally history at the same revision. Local history was retained. Verify the match and Pull before continuing.");
           setSyncStatus("failed");
           setHydrated(true);
           return;
         }
-        const shouldHydrate = !localIsPrimary || (!primaryAssignmentPending && (local.matchStatus === "idle" && (!localIdentity || Number(remoteGame.revision) >= Number(local.revision)) || !localIdentity && local.matchStatus !== "idle" || remoteIdentity === localIdentity && Number(remoteGame.revision) >= Number(local.revision)));
+        const shouldHydrate = !localIsPrimary || (pullConfirmed && (local.matchStatus === "idle" && (!localIdentity || Number(remoteGame.revision) >= Number(local.revision)) || !localIdentity && local.matchStatus !== "idle" || remoteIdentity === localIdentity && Number(remoteGame.revision) >= Number(local.revision)));
         if (shouldHydrate && (remoteGame.matchStatus !== "finished" || (currentDevice?.mode && currentDevice.mode !== "primary"))) {
           suppressAutoSyncRevisionRef.current = Number(remoteGame.revision);
           dispatch(loadFullState(remoteGame));
@@ -511,7 +533,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       },
     });
     return () => { cancelled = true; invalidateAudio(); unsubscribe(); };
-  }, [dispatch, activeTournament?.id, activeTournament?._serverVerified, device?.mode, device?._serverVerified, primaryAssignmentPending, authorityMatchesDevice, receiveAudio, invalidateAudio, recoveryLoaded, tabGranted, deviceId, recoveryStage]);
+  }, [dispatch, activeTournament?.id, activeTournament?._serverVerified, device?.mode, device?._serverVerified, primaryAssignmentPending, authorityMatchesDevice, receiveAudio, invalidateAudio, recoveryLoaded, tabGranted, deviceId, recoveryStage, passiveStandby, recoveryPending]);
 
   /* ✅ 💓 HEARTBEAT (Only Active + Live Match) */
   useEffect(() => {
@@ -719,7 +741,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   }
 
   useEffect(() => {
-    if (!hydrated || !game.matchFinished || store.getState().game !== game || (tabGranted && (!recoveryLoaded || (!recoveryReady && unresolved(journalRef.current?.get()))))) return;
+    if (device?.mode === "standby" || !hydrated || !game.matchFinished || store.getState().game !== game || (tabGranted && (!recoveryLoaded || (!recoveryReady && unresolved(journalRef.current?.get()))))) return;
     let resultKey;
     try {
       resultKey = getResultKey(activeTournament?.id, game);
@@ -733,7 +755,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     saveMatchResult(game);
   // Result attempts are driven by completion/authority transitions, not render-time callback identity.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.matchFinished, game.prematch?.tournamentMatchId, activeTournament?.id, primaryReady, recoveryLoaded, recoveryReady, tabGranted, hydrated]);
+  }, [game.matchFinished, game.prematch?.tournamentMatchId, activeTournament?.id, primaryReady, recoveryLoaded, recoveryReady, tabGranted, hydrated, device?.mode]);
 
   useEffect(() => {
     if (game.matchFinished && primaryReady && resultSyncStatus === "pending") saveMatchResult(game);
@@ -955,23 +977,30 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
 
   const tournamentMessage = tournamentWaitingMessage(activeTournament, tournamentError, device?.permissions?.includes("admin"));
   if (!activeTournament) return <div className="round-info" role={tournamentError ? "alert" : "status"}>{tournamentMessage}</div>;
-  if (!hydrated) {
+  if (!hydrated && device?.mode !== "standby") {
     return <div role="status">{liveConnectionMessage(liveReadStatus) || "Verifying local recovery and restoring match state…"}</div>
   }
   const readOnlyDevice = device?.mode !== "primary";
   const restriction = readOnlyDescription(device);
-  const waiting = readOnlyDevice ? readOnlyWaitingMessage(liveReadStatus, liveAuthority, game) : liveConnectionMessage(liveReadStatus, hasDisplayedMatch(game));
-  const showCourt = !readOnlyDevice || hasDisplayedMatch(game);
+  const waiting = device?.mode === "standby" ? (passiveStandby ? "" : liveConnectionMessage(liveReadStatus)) : readOnlyDevice ? readOnlyWaitingMessage(liveReadStatus, liveAuthority, game) : liveConnectionMessage(liveReadStatus, hasDisplayedMatch(game));
+  const showCourt = device?.mode !== "standby" && (readOnlyDevice ? hasDisplayedMatch(game) : primaryReady || Boolean(primaryAssignmentPending && pullDetails?.hasLiveMatch) || (tabGranted !== true && hasDisplayedMatch(game)));
 
   return (
     <div className="app-root">
       <ActiveTournamentBanner compact />
+      {device?.mode === "standby" && <section className="primary-pull-panel info" role="status">
+        <h2>Standby Mode</h2>
+        <p>{device?._serverVerified && activeTournament?._serverVerified ? "Device and tournament server confirmed." : "Waiting for device and tournament server verification."}</p>
+        <p>Waiting for Primary assignment. {passiveStandby ? "Continuous score synchronization is inactive." : "Only outstanding local recovery is being validated; scoring is locked."}</p>
+        <p>After promotion, Pull and confirm the complete match state before scoring.</p>
+        {!recoveryLoaded && tabGranted === true && <p>Checking local recovery storage.</p>}
+      </section>}
       <AudioPlaybackStatus audio={audio} />
       {tournamentError && <div className="primary-pull-panel error" role="alert">{tournamentMessage}</div>}
       {waiting && <div className="primary-pull-panel info" role={["error", "permission-denied"].includes(liveReadStatus) ? "alert" : "status"}>{waiting}</div>}
       {tabGranted !== true && <div role="alert">Scoring is read-only in this tab. Close the other scoring tab and reload. A supported browser lock is required.</div>}
       {tabGranted && device?.mode === "primary" && recoveryView.stage === "clean" && !primaryAssignmentPending && <div role="status">Waiting for server-verified device, active tournament and live state.</div>}
-      {tabGranted && <div role="status">Local recovery: {localSaveStatus} · Cloud: {localRecord?.pendingLive ? "pending local state" : syncStatus}{localRecord?.resultOperation ? " · Pending result " + localRecord.resultOperation.type : ""}</div>}
+      {tabGranted && recoveryLoaded && <div role="status">Local recovery: {localSaveStatus} · Cloud: {localRecord?.pendingLive ? "pending local state" : passiveStandby ? "score synchronization inactive" : syncStatus}{localRecord?.resultOperation ? " · Pending result " + localRecord.resultOperation.type : ""}</div>}
       {localSaveStatus === "failed" && <div role="alert">Local recovery could not be saved. Do not close or refresh. <button onClick={() => journalRef.current?.flush().catch(console.error)}>Retry local storage</button></div>}
       {blockedRecovery && <div className="primary-pull-panel warning" role="alert">
         <strong>Local recovery: {recoveryView.stage}. Scoring and publishing are locked.</strong>
@@ -1054,7 +1083,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           setShowHistory={setShowHistory}
         />}
 
-        {!blockedRecovery && showHistory && (
+        {!blockedRecovery && showCourt && showHistory && (
           <MatchHistoryView
             game={game}
             isPopup={true}
@@ -1062,7 +1091,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           />
         )}
 
-        {!blockedRecovery && swapPopup && (
+        {!blockedRecovery && showCourt && swapPopup && (
         <div className="swap-popup">
           <div className="swap-popup-card">
             <h2>🔄 Court Change</h2>
