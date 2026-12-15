@@ -71,28 +71,35 @@ service cloud.firestore {
           afterRoles(getAfter(devicePath(a.deviceId)).data.userId).hasAny(['admin','referee','viewer']) &&
           (a.mode != 'primary' || (afterRoles(getAfter(devicePath(a.deviceId)).data.userId).hasAny(['referee']) && a.deviceId == authOf(next).deviceId && a.authorityEpoch == authOf(next).epoch)));
     }
-    function sameScope(a,b) {
-      return identity(a) == identity(b) && a.get('tournamentMatchNumber',null) == b.get('tournamentMatchNumber',null) &&
-        a.get('preparationSessionId',null) == b.get('preparationSessionId',null);
+    // A prematch swap changes logical A/B order, not the scheduled participants.
+    function scheduleTeams(g,d) {
+      let a = d.teamAId;
+      let b = d.teamBId;
+      return a is string && b is string && a.size() > 0 && b.size() > 0 && a != b &&
+        [g.prematch.teamAId,g.prematch.teamBId].toSet() == [a,b].toSet();
     }
-    function scheduleTeams(g,d) { return g.prematch.teamAId == d.teamAId && g.prematch.teamBId == d.teamBId; }
     function validMatchState(t,old,next) {
       let g = game(next);
       let prior = game(old);
       let id = identity(g);
       let priorId = identity(prior);
       let status = prior.get('matchStatus','idle');
+      let sameScope = priorId == id && prior.get('tournamentMatchNumber',null) == g.get('tournamentMatchNumber',null) &&
+        prior.get('preparationSessionId',null) == g.get('preparationSessionId',null);
+      let oldAudio = audio(old);
+      let nextAudio = audio(next);
       return g is map && next.tournamentId == t && g.get('tournamentId',t) == t &&
         next.revision is int && g.revision == next.revision && next.revision > old.get('revision',-1) &&
         g.matchStatus in ['live','paused','idle','finished'] &&
-        (id == null ? g.matchStatus == 'idle' : scheduleTeams(g,get(schedulePath(t,id)).data) && (priorId == id || !exists(resultPath(t,id)))) &&
-        (!(status in ['live','paused']) || (priorId == id &&
-          prior.tournamentMatchNumber == g.tournamentMatchNumber &&
-          prior.get('preparationSessionId',null) == g.get('preparationSessionId',null))) &&
+        (id == null ? g.matchStatus == 'idle' : scheduleTeams(g,getAfter(schedulePath(t,id)).data) && (priorId == id || !exists(resultPath(t,id)))) &&
+        // Freeze logical identities and scope once started, including finished
+        // match Undo. Court-side/player-position changes are independent.
+        (!(status in ['live','paused'] || (status == 'finished' && priorId == id)) ||
+          (g.matchStatus != 'idle' && g.tournamentMatchNumber is int && sameScope && prior.prematch == g.prematch)) &&
         (status != 'finished' || priorId == id ||
           (priorId != null && exists(resultPath(t,priorId)))) &&
-        (audio(old).get('deviceId',null) == null || sameScope(prior,g) || audio(next).get('deviceId',null) == null) &&
-        (audio(old) == audio(next) || (validAudio(t,old,next) && audio(next).deviceId == null));
+        (oldAudio == nextAudio ? (oldAudio.get('deviceId',null) == null || sameScope) :
+          (nextAudio.deviceId == null && validAudio(t,old,next)));
     }
     function safePair(p) { let a = p.teamA; let b = p.teamB; return p.keys().hasOnly(['teamA','teamB']) && a is int && b is int && a >= 0 && b >= 0 && a <= 30 && b <= 30; }
     function safeName(s) { return s is string && s.size() <= 250; }
@@ -110,17 +117,33 @@ service cloud.firestore {
         (server == prior.get('server',null) || (server.keys().hasOnly(['team','playerIndex']) && server.team in ['teamA','teamB'] && server.playerIndex in [0,1])) &&
         (sides == prior.get('courtSides',null) || (sides.keys().hasOnly(['left','right']) && sides.left in ['teamA','teamB'] && sides.right in ['teamA','teamB'] && sides.left != sides.right));
     }
+    // A previously validated whole team remains valid on either logical side.
+    // Changed arrays still require full player validation.
+    function safeProjectedTeam(p,prior) {
+      return p is list && p.size() == 2 && ((prior is map &&
+        (p == prior.get('teamA',null) || p == prior.get('teamB',null))) || safeTeam(p));
+    }
+    function swappedPreparation(m,prior) {
+      return prior is map && prior.keys().hasAll(['matchLabel','round','teamAId','teamBId']) &&
+        m.teamAId == prior.teamBId && m.teamBId == prior.teamAId &&
+        m.diff(prior).affectedKeys().hasOnly(['teamAId','teamBId']);
+    }
     function safeParticipants(g,prior) {
       let p = g.players;
       let m = g.prematch;
-      return (p == prior.get('players',null) || (p.keys().hasOnly(['teamA','teamB']) && safeTeam(p.teamA) && safeTeam(p.teamB))) &&
-        (m == prior.get('prematch',null) || (m.keys().hasOnly(['matchId','tournamentMatchId','matchLabel','round','teamAId','teamBId']) &&
+      let oldPlayers = prior.get('players',null);
+      let oldPrematch = prior.get('prematch',null);
+      return (p == oldPlayers || (p.keys().hasOnly(['teamA','teamB']) &&
+        safeProjectedTeam(p.teamA,oldPlayers) && safeProjectedTeam(p.teamB,oldPlayers))) &&
+        (m == oldPrematch || swappedPreparation(m,oldPrematch) ||
+          (m.keys().hasOnly(['matchId','tournamentMatchId','matchLabel','round','teamAId','teamBId']) &&
         (m.get('matchId',null) == null || safeName(m.matchId)) &&
         (m.get('tournamentMatchId',null) == null || safeName(m.tournamentMatchId)) &&
         (m.get('teamAId',null) == null || safeName(m.teamAId)) &&
         (m.get('teamBId',null) == null || safeName(m.teamBId)) &&
         safeName(m.matchLabel) && safeName(m.round)));
     }
+    // matchStatus is already checked for every game mutation by validMatchState.
     function safeGameMetadata(g) {
       let time = g.matchTiming;
       return ![g.score,g.gamesWon,g.setResults,g.players,g.teamInfo,g.server,g.courtSides,g.prematch].hasAny([null]) &&
@@ -128,7 +151,6 @@ service cloud.firestore {
         (time.startTime == null || time.startTime is number) &&
         (time.endTime == null || time.endTime is number) &&
         g.gameFormat in [15,21] && g.gameNumber in [1,2,3] && g.started is bool && g.matchFinished is bool &&
-        g.matchStatus in ['idle','live','paused','finished'] &&
         g.get('tournamentMatchNumber',1) is int && (g.get('preparationSessionId',null) == null || safeName(g.preparationSessionId));
     }
     function lastEntry(entries) { return entries.size() == 0 ? {} : entries[entries.size()-1]; }
@@ -156,9 +178,9 @@ service cloud.firestore {
     function projectionMatches(full,pub,prior) {
       let g = full.get('gameState',null);
       let pg = pub.gameState;
+      // The mandatory companion private mutation checks all four stamps in
+      // projectionStampMatches; repeating that test here spends expressions.
       return pub.keys().hasOnly(['gameState','revision','tournamentId','authority','audioAssignment']) &&
-        pub.revision == full.get('revision',0) && pub.tournamentId == full.get('tournamentId',null) &&
-        pub.authority == full.get('authority',null) && pub.audioAssignment == full.get('audioAssignment',null) &&
         (g == null ? pg == null : pg is map &&
           pg.keys().hasOnly(['gameFormat','score','players','courtSides','server','gameNumber','gamesWon','setResults','started','matchFinished','teamInfo','prematch','matchTiming','matchStatus','tournamentMatchNumber','preparationSessionId','revision','latestAnnouncement']) &&
           pg.keys().hasAll(['gameFormat','score','players','courtSides','server','gameNumber','gamesWon','setResults','started','matchFinished','teamInfo','prematch','matchTiming','matchStatus','revision','latestAnnouncement']) &&
@@ -214,8 +236,10 @@ service cloud.firestore {
     function guardAdvanced(t) {
       return getAfter(guardPath(t)).data.revision == (exists(guardPath(t)) ? get(guardPath(t)).data.revision : 0) + 1;
     }
+    // Do not allow the schedule to be changed in the batch that selects it.
     function pending(t,id) {
-      return !exists(resultPath(t,id)) && identity(game(liveData(t))) != id;
+      return !exists(resultPath(t,id)) && identity(game(liveData(t))) != id &&
+        (!existsAfter(livePath(t)) || identity(game(getAfter(livePath(t)).data)) != id);
     }
     function validSchedule(t,d) {
       return d.keys().hasOnly(['round','label','teamAId','teamBId','gameFormat','createdAt']) &&
