@@ -10,6 +10,16 @@ export function isServerVerified(snap) {
   return Boolean(snap && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites);
 }
 
+const TEST_ANNOUNCEMENT = "This is an audio test.";
+const INITIALIZATION_ANNOUNCEMENT = "Audio initialized.";
+const liveRevision = data => Number(data?.revision ?? data?.gameState?.revision ?? -1);
+
+function samePreviewState(previous, fresh) {
+  return audioScope(previous?.gameState) === audioScope(fresh?.gameState) &&
+    liveRevision(previous) === liveRevision(fresh) &&
+    Number(previous?.audioAssignment?.revision) === Number(fresh?.audioAssignment?.revision);
+}
+
 // The existing scoreboard/projector listener feeds this hook. No listener,
 // timer polling or Firestore write is introduced for audio playback.
 export function useMatchAudio({ tournamentId, device, blocked = false, expectedScope, publicView = false }) {
@@ -17,7 +27,10 @@ export function useMatchAudio({ tournamentId, device, blocked = false, expectedS
   const [initialized, setInitialized] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [error, setError] = useState("");
-  const [output] = useState(() => createSpeechOutput({ onError: setError, onActivity: updateGate.notify }));
+  const [output] = useState(() => createSpeechOutput({ onError: setError, onActivity: updateGate.notify,
+    // An autoplay refusal invalidates only the local playback permission, not
+    // the authoritative assignment. The operator can initialize again.
+    onPlaybackBlocked: () => setInitialized(false) }));
   const [controller] = useState(() => createAudioController(output));
   const latest = useRef(null);
   const activeRequest = useRef(0);
@@ -64,9 +77,19 @@ export function useMatchAudio({ tournamentId, device, blocked = false, expectedS
     controller.observe(input);
   }, [controller, data, verified, pendingOnly, online, initialized, device, tournamentId, scopeBlocked, expectedScope]);
 
-  async function manual(text, initialize = false) {
+  async function manual(text, initialize = false, preview = false) {
     return protectUpdateOperation("audio initialization or announcement", async () => {
     if (!selected || !navigator.onLine) return;
+    // Assignment changes do not reset a still-initialized screen session.
+    if (initialize && initialized) return;
+    if (preview && !initialized) {
+      setError("Initialize audio before testing the selected voice.");
+      return;
+    }
+    if (preview && output.isBusy()) {
+      setError("Wait until the current announcement finishes before testing audio.");
+      return;
+    }
     if (initialize) {
       if (!window.speechSynthesis || !globalThis.SpeechSynthesisUtterance) {
         setError("Speech synthesis is unavailable in this browser.");
@@ -87,6 +110,24 @@ export function useMatchAudio({ tournamentId, device, blocked = false, expectedS
       if (request !== activeRequest.current || !navigator.onLine || !input || input.tournamentId !== tournamentId) return;
       const fresh = { ...input, data: snap.data(), pendingOnly: false, verified: isServerVerified(snap) && input.device?._serverVerified, initialized: initialize || input.initialized,
         blocked: input.blocked || (input.expectedScope !== undefined && audioScope(snap.data()?.gameState) !== input.expectedScope) };
+      if (preview) {
+        // Preview must not start, re-baseline or cancel an authorized rally.
+        // Verify the same assignment using the existing one-time server read,
+        // then use the already-ready controller without advancing its revision.
+        if (!fresh.verified || !fresh.online || !fresh.initialized || fresh.blocked ||
+            !assignmentMatches({ assignment: fresh.data?.audioAssignment, game: fresh.data?.gameState,
+              authority: fresh.data?.authority, device: fresh.device, tournamentId })) {
+          controller.suspend();
+          setError("Audio is no longer authorized on this device.");
+        } else if (output.isBusy() || !input.verified || input.pendingOnly || !samePreviewState(input.data, fresh.data)) {
+          setError("Wait until live announcements are up to date and playback is idle before testing audio.");
+        } else if (controller.manual(text)) {
+          setError("");
+        } else {
+          setError("Audio is not ready. Wait for server confirmation and try again.");
+        }
+        return;
+      }
       if (controller.observe({ ...fresh, baselineOnly: true })) {
         if (initialize) setInitialized(true);
         setError("");
@@ -101,5 +142,6 @@ export function useMatchAudio({ tournamentId, device, blocked = false, expectedS
 
     });
   }
-  return { receive, invalidate, selected, initialized, error, initialize: () => manual("Audio playback ready.", true), announce: text => manual(text) };
+  return { receive, invalidate, selected, initialized, error, voicePreference: output.voicePreference,
+    initialize: () => manual(INITIALIZATION_ANNOUNCEMENT, true), test: () => manual(TEST_ANNOUNCEMENT, false, true), announce: text => manual(text) };
 }

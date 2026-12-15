@@ -1617,6 +1617,13 @@ button:hover {
   color: #e2e8f0;
 }
 .audio-playback-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+.audio-playback-status .audio-initialize-required { background: #e5c38e; color: #2d2116; border: 1px solid #e5c38e; font-weight: 700; }
+.audio-playback-status .audio-initialize-required:focus-visible { outline: 2px solid #f8fafc; outline-offset: 2px; }
+.audio-voice-selector { flex: 1 1 230px; min-width: 0; max-width: 100%; }
+.audio-voice-selector label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.audio-voice-selector select { flex: 1 1 0; min-width: 0; width: 100%; max-width: 100%; min-height: 38px; padding: 6px 8px; border: 1px solid #64748b; border-radius: 6px; background: #1f2933; color: #e2e8f0; font: inherit; }
+.audio-voice-selector select:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.audio-voice-note { display: block; margin-top: 4px; color: #cbd5e1; overflow-wrap: anywhere; }
 .audio-admin-panel p { margin: 6px 0; }
 .admin-device-table { overflow-x: auto; max-width: 100%; }
 .admin-device-table button:disabled, .audio-admin-panel button:disabled { opacity: .5; cursor: not-allowed; }
