@@ -21,6 +21,8 @@ import { useAdminAccounts } from "../utils/useAdminAccounts";
 import { adminAccountDirectoryUid, matchesDeviceSearch, resolveDeviceAccount } from "../utils/deviceAccountIdentity";
 import { adminAuthoritySignature, audioAssignmentRevision, createAdminLiveVerifier } from "../utils/adminLiveVerification";
 import ApplicationVersion from "../components/ApplicationVersion";
+import TournamentReadiness from "../components/TournamentReadiness";
+import { canAccessReadiness } from "../utils/tournamentReadiness.js";
 
 const HEARTBEAT_TIMEOUT_MS = 120000;
 
@@ -36,7 +38,7 @@ function getTimestampMillis(value) {
   return null;
 }
 
-function AdminPanel({ device: localDevice, navigate, tabGranted }) {
+function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) {
   const [tab, setTab] = useState("Devices");
   const [search, setSearch] = useState("");
   const [modeFilter, setModeFilter] = useState("all");
@@ -68,7 +70,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
   const refreshLive = useCallback(() => canVerify && verificationScope.current === tournamentId ? verifier.verify(tournamentId) : Promise.resolve(null), [canVerify, verifier, tournamentId]);
   useEffect(() => {
     verificationScope.current = canVerify ? tournamentId : null;
-    if (canVerify) void refreshLive();
+    if (canVerify && tab !== "Readiness") void refreshLive();
     else setLive(null);
     return () => { verifier.cancel(); verificationScope.current = null; };
   }, [canVerify, tournamentId, refreshLive, verifier, authoritySignature, tab]);
@@ -271,7 +273,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
     {tabGranted !== true && <p role="status">Device controls are read-only until this tab holds the recovery lock. Close the other scoring tab and refresh.</p>}
     <header className="admin-heading"><h1>Admin Panel</h1><span className={`admin-pill sync-${syncStatus}`} role="status">{({ connected: "Server confirmed", connecting: "Connecting", cached: "Cached data", error: "Sync unavailable" })[syncStatus] || syncStatus}</span></header>
     <div className="admin-metrics">{[["Total devices", devices.length], ["Recent heartbeat", devices.filter(d => isOnline(d.lastHeartbeat)).length], ["Primary", primarySummary], ["Audio", audioState.summary]].map(([label,value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-    <nav className="admin-tabs" aria-label="Admin sections">{["Devices","Audio","Tournament","Users","Security"].map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
+    <nav className="admin-tabs" aria-label="Admin sections">{["Devices","Audio","Tournament",...(canAccessReadiness(permissions) ? ["Readiness"] : []),"Users","Security"].map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
     {tournamentId && <p role="status">Match authority and audio: {canVerify && live?.tournamentId === tournamentId && live.verified ? `last server verified at ${new Date(live.verifiedAt).toLocaleTimeString()}. Not a continuous score feed.` : live?.status === "error" ? "verification failed." : "awaiting server verification."} Refresh after match preparation, completion or external audio changes. <button disabled={!canVerify || live?.status === "loading" || audioBusy || busy} onClick={refreshLive}>Refresh match status</button></p>}
     {syncStatus !== "connected" && <p role="status">Device information is not server confirmed. Changes are unavailable.</p>}
     {operationMessage && <p role="status">{operationMessage}</p>}
@@ -293,6 +295,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted }) {
     </>}
     {tab === "Audio" && <AdminAudioSection state={audioState} isOnline={isOnline} onChange={changeAudio} message={audioMessage} accountsByUid={accountsByUid} />}
     {tab === "Tournament" && <section className="admin-device-card"><h2>{activeTournament?.name || "No active tournament"}</h2><p>Switching is subject to match and synchronization safety checks.</p><div className="admin-actions"><button onClick={() => navigate("tournaments")}>Manage tournaments</button><button onClick={() => navigate("teams")}>Manage teams</button><button onClick={() => navigate("create-match")}>Manage matches</button></div></section>}
+    {tab === "Readiness" && canAccessReadiness(permissions) && <TournamentReadiness permissions={permissions} uid={auth.currentUser?.uid} tournament={activeTournament} tournamentError={tournamentError} canVerify={canVerify} devices={devices} devicesVerified={syncStatus === "connected"} accountsByUid={accountsByUid} refreshLive={refreshLive} navigate={navigate} selectTab={setTab} now={now} />}
     {tab === "Users" && <UserManagement accountDirectory={accountDirectory} devices={devices} isOnline={isOnline} authority={liveData?.authority} audio={assignment} ready={ready && (!tournamentId || Boolean(liveData))} onChanged={refreshLive} />}
     {tab === "Security" && <section className="admin-device-card"><h2>Trusted account authorization</h2><p>Approve registrations and manage eligible accounts in Users. Device modes never grant account privileges. Only an approved Referee assigned Primary can score.</p><p>Current account: {auth.currentUser?.email || auth.currentUser?.uid}</p><p>Use separate authenticated accounts for independent scoring devices. Removing or disabling existing Admin privileges still requires trusted provisioning.</p></section>}
     <ApplicationVersion detailed />

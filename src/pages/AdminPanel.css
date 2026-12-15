@@ -151,3 +151,23 @@
   .device-facts { gap: 8px; }
   .device-secondary details summary { min-height: 44px; }
 }
+
+/* Advisory readiness dashboard — no independent subscription or polling. */
+.readiness-dashboard { display: grid; gap: 14px; min-width: 0; }
+.readiness-dashboard > p, .readiness-check p { margin: 4px 0; line-height: 1.45; }
+.readiness-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); margin: 0; }
+.readiness-checks, .readiness-estimates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+.readiness-status { border-radius: 999px; padding: 5px 10px; font-weight: 650; font-size: .84rem; color: #16212a; background: #b9c5d4; }
+.readiness-ready { background: #a5d59a; }
+.readiness-warning { background: #f2d36f; }
+.readiness-blocking { background: #e7a1a4; }
+.readiness-manual { background: #bca4e9; }
+.readiness-unknown { background: #b6c1cd; }
+.admin-dashboard .readiness-run { background: #a5d59a; color: #162a1c; border-color: #a5d59a; }
+.readiness-checklist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); gap: 8px; }
+.readiness-checklist label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 9px; background: var(--ui-surface-alt); border: 1px solid var(--ui-border); border-radius: 8px; }
+.readiness-checklist input[type=checkbox] { width: 20px; height: 20px; min-height: 20px; flex: 0 0 20px; accent-color: #a5d59a; }
+.readiness-estimates > div { display: grid; gap: 7px; padding: 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-surface-alt); }
+.readiness-estimates span { color: var(--ui-muted); font-size: .85rem; }
+.readiness-estimates progress { width: 100%; accent-color: #8fbceb; }
+.readiness-quota a { color: #c1e5ee; overflow-wrap: anywhere; }

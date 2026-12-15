@@ -229,5 +229,28 @@ export const GUIDE_CONTENT = [
     id: "admin-update", category: TROUBLE, title: "Safe updates during administration", screen: "admin", keywords: ["update blocked", "admin", "mutation", "operation"],
     description: "Do not interrupt management operations or drafts.",
     steps: ["Complete pending account, device, audio and tournament operations; wait for acknowledgement.", "Finish/leave management screen and return to the appropriate safe Home or verified display/scoreboard according to current mode.", "Use Later until any remaining safety reason is resolved."], warnings: ["Do not refresh during authority transfer, audio assignment or tournament switching."]
+  },
+  {
+    id: "admin-readiness", category: OPERATE, title: "Tournament Readiness and quota planning", screen: "admin", keywords: ["readiness", "quota", "checklist", "Spark", "rehearsal"],
+    description: "Review configuration, device assignments, recorded match state and tournament-day confirmations. Readiness is advisory, not scoring authorization.", path: "Home → Admin Panel → Readiness",
+    steps: ["At a safe match boundary choose Run Readiness Check. Read each Ready, Warning, Blocking issue, Manual confirmation required or Unable to verify status.", "Use the existing management screens to review issues, not to bypass authority or overwrite results. Future rounds may be configured when winners become available.", "Physically verify and check off the equipment, network, speaker, handover, Pull, result and approved-build items. Confirmations are local to this account, tournament and build; reset on tournament day.", "Review Phase 8B estimated quota and actual Firestore Usage in the Firebase Console if you have project IAM access. Daily free limits are 50,000 reads, 20,000 writes and 20,000 deletes; reset around midnight Pacific (approximately 1:30 PM IST in January). Check planned event windows and prior project usage."],
+    warnings: ["A successful server scan is a point-in-time observation; it cannot prove physical availability, remote IndexedDB recovery or current unsent scores. Do not repeatedly refresh during play; no actual remaining quota is shown."]
+  },
+  {
+    id: "admin-quota-emergency", category: EMERGENCY, title: "Quota pressure or Firestore unavailable", screen: "admin", keywords: ["quota exhausted", "resource exhausted", "reads", "unavailable", "manual backup"],
+    description: "Protect the essential devices and match evidence when cloud capacity is uncertain.", path: "Home → Admin Panel → Readiness",
+    steps: ["Verify actual Firebase Console Usage if permitted. If access is unavailable, ask the project owner. Keep Primary, passive Standby, Admin and Projector; ask unnecessary Active and spectator sessions to stop viewing. Avoid repeated refreshes and repeated readiness scans.", "Ask Primary to preserve the running scoring session and local recovery; coordinate with the operator. If existing safeguards stop input or cloud synchronization cannot be restored, suspend cloud scoring and keep a signed manual score sheet and match identity.", "Do not reassign while unacknowledged local points may exist. When service returns, verify lineage and resolve pending acknowledgements through the existing authorized workflow before restarting cloud scoring or switching tournaments."],
+    warnings: ["Never weaken rules, mandatory Pull, result acknowledgement or recovery safeguards for quota. Do not clear storage, force reload, automatically disconnect essential devices or create duplicate results."]
+  },
+  {
+    id: "primary-cloud-unavailable", category: EMERGENCY, title: "Primary battery failure, crash or Firestore unavailable", screen: "scoreboard", permission: "referee", modes: ["primary"], keywords: ["battery", "crash", "quota", "resource exhausted", "manual score sheet"],
+    description: "Preserve points and continue only while existing local scoring safeguards permit it.",
+    steps: ["Connect power or backup network if safe; keep the current session open. If locked or local storage fails, stop input and note the match identity, score, players, server, court and last acknowledged rally.", "If interrupted transport or quota prevents acknowledgement, use local scoring only if the application still explicitly permits it and recovery is saved. If durable state or authority is uncertain, stop cloud scoring and record subsequent play separately on a manual score sheet; do not enter duplicate or speculative rallies.", "Contact Admin for coordination. When connected again, inspect Local Recovery and compare server/local lineage before confirming Pull or restoring. Wait for result acknowledgement before New Match."],
+    warnings: ["Do not clear browser storage, force refresh, bypass a scoring lock or blindly reconcile paper points into a different match. A battery/crash replacement requires verified authority and Pull."]
+  },
+  {
+    id: "display-cloud-unavailable", category: EMERGENCY, title: "Display or speaker unavailable during cloud outage", screen: "projector", keywords: ["quota", "stale display", "speaker", "power", "network"],
+    description: "Do not present a stale display as the verified live score.",
+    steps: ["Check power, connection and current display status; advise the operator if updates stop. Follow the on-court official score or manual backup until the display can be verified.", "Reconnect when available without repeated refreshes. For the assigned audio device, check system speaker connection and test permitted playback only after the display is verified.", "Contact Admin if assignment or connectivity remains unavailable."], warnings: ["Viewer/display access does not authorize scoring or changing assignments. Do not clear browser storage."]
   }
 ];

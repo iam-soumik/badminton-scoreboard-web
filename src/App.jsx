@@ -187,7 +187,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <AdminPanel device={device} navigate={setScreen} tabGranted={tabGranted} />
+          <AdminPanel device={device} navigate={setScreen} tabGranted={tabGranted} permissions={permissions} />
         </>
       );
 
