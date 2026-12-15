@@ -19,6 +19,7 @@ export function resolveDeviceAccount(device, accountsByUid) {
     displayName, email,
     roles: Array.isArray(account?.roles) ? account.roles : null,
     disabled: account?.disabled === true,
+    ...(account?.deleted === true ? { deleted: true } : {}),
     confirmed: Boolean(account),
   };
 }

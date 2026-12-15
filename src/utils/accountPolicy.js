@@ -19,7 +19,7 @@ export function accountChangeBlock({ actorUid, uid, previous, roles, disabled, d
   return "";
 }
 export function onboardingStatus(data) {
-  return data?.disabled === true ? "disabled" : "unapproved";
+  return data?.deleted === true ? "deleted" : data?.disabled === true ? "disabled" : "unapproved";
 }
 
 // Compare Firestore timestamps without rounding to milliseconds: a reassignment
@@ -40,6 +40,7 @@ export function acceptAccountSnapshot({ data, metadata, previous }) {
   if (data && previous?.updatedAt && (!data.updatedAt || assignmentAfterRevocation(previous.updatedAt, data.updatedAt))) return false;
   if (!metadata.fromCache) return true;
   if (!previous || !data?.updatedAt || !assignmentAfterRevocation(data.updatedAt, previous.updatedAt)) return false;
+  if (data.deleted === true) return previous.deleted !== true;
   if (data.disabled === true) return previous.disabled !== true;
   if (previous.disabled === true || !Array.isArray(data.roles) || !Array.isArray(previous.roles)) return false;
   return previous.roles.some(role => !data.roles.includes(role)) && data.roles.every(role => previous.roles.includes(role));

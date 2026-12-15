@@ -6,6 +6,6 @@ export default function DeviceAccountIdentity({ identity }) {
     <strong>{identity.identifier}</strong>
     {identity.email && identity.displayName && identity.email !== identity.displayName ? <span className="device-account-email">{identity.email}</span> :
       !identity.email && identity.confirmed ? <span className="device-account-email">Email not recorded</span> : null}
-    {identity.disabled && <span className="device-account-disabled">Account disabled</span>}
+    {(identity.deleted || identity.disabled) && <span className="device-account-disabled">{identity.deleted ? "Account deleted" : "Account disabled"}</span>}
   </div>;
 }

@@ -1,5 +1,5 @@
 export function canWriteLiveState({ device, authority, tournamentId }) {
-  if (!device?.id || device.mode !== "primary") {
+  if (!device?.id || device.deleted || device.retired || device.mode !== "primary") {
     return { allowed: false, reason: "device-not-primary" };
   }
   if (device.requiresManualPull) {
@@ -26,7 +26,7 @@ export function canWritePermanentResult({ device, authority, tournamentId }) {
 
 export function isCurrentPrimary({ device, deviceId, authority, tournamentId }) {
   return Boolean(
-    device?.mode === "primary" &&
+    !device?.deleted && !device?.retired && device?.mode === "primary" &&
     device?.id === deviceId &&
     authority?.deviceId === deviceId &&
     Number(authority?.epoch) === Number(device?.authorityEpoch) &&

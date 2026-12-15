@@ -7,6 +7,7 @@ export async function submitRegistration(db, user, name) {
   const ref = doc(db, "userRegistrationRequests", user.uid);
   try { return await runTransaction(db, async tx => {
     const [existing, approved] = await Promise.all([tx.get(ref), tx.get(doc(db, "appUsers", user.uid))]);
+    if (approved.data()?.deleted || existing.data()?.status === "deleted") return "deleted";
     if (existing.exists() || approved.exists()) return existing.data()?.status || "approved";
     tx.set(ref, { uid: user.uid, email: user.email, displayName, status: "pending", requestedAt: serverTimestamp() });
     return "pending";
@@ -14,7 +15,8 @@ export async function submitRegistration(db, user, name) {
   } catch (error) {
     if (["permission-denied", "aborted"].includes(error.code)) {
       const [existing, approved] = await Promise.all([getDocFromServer(ref), getDocFromServer(doc(db, "appUsers", user.uid))]);
-      if (existing.exists() || approved.exists()) return existing.data()?.status || "approved";
+      if (approved.data()?.deleted || existing.data()?.status === "deleted") return "deleted";
+    if (existing.exists() || approved.exists()) return existing.data()?.status || "approved";
     }
     throw error;
   }
@@ -32,6 +34,7 @@ export async function manageAccount(db, actorUid, uid, { action, roles, disabled
     ]);
     if (actor.data()?.disabled || !actor.data()?.roles?.includes("admin")) throw new Error("Admin authorization required.");
     const previous = account.data(), request = registration.data();
+    if (previous?.deleted || request?.status === "deleted") throw new Error("Deleted accounts cannot be restored or approved.");
     if (action === "approve" && request?.status === "approved" && previous) {
       if (previous.roles?.length === roles.length && roles.every(role => previous.roles.includes(role)) && previous.disabled === false) return "Already approved";
       throw new Error("Registration was already approved with different authorization. Refresh the account before editing.");
@@ -54,7 +57,7 @@ export async function manageAccount(db, actorUid, uid, { action, roles, disabled
     const revoked = previous && (disabled || (oldRoles.includes("referee") && !roles.includes("referee")));
     const metadata = { roles, disabled, updatedAt: serverTimestamp(), updatedBy: actorUid, lastAuditId: auditRef.id, refereeRevokedAt: revoked ? serverTimestamp() : previous?.refereeRevokedAt || null };
     if (action === "approve") {
-      tx.set(accountRef, { ...metadata, displayName: request.displayName, email: request.email, requestedAt: request.requestedAt, approvedAt: serverTimestamp(), approvedBy: actorUid });
+      tx.set(accountRef, { ...metadata, deviceRegistry: { open: 0 }, displayName: request.displayName, email: request.email, requestedAt: request.requestedAt, approvedAt: serverTimestamp(), approvedBy: actorUid });
       tx.update(requestRef, { status: "approved", reviewedAt: serverTimestamp(), reviewedBy: actorUid });
     } else tx.update(accountRef, metadata);
     tx.set(auditRef, { uid, actorUid, action, previousRoles: oldRoles, previousDisabled: oldDisabled, roles, disabled, at: serverTimestamp() });

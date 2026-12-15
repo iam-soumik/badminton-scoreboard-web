@@ -29,7 +29,9 @@ import TournamentManagementScreen from "./pages/TournamentManagementScreen";
 import { ActiveTournamentProvider } from "./utils/tournament";
 import { TournamentDataProvider } from "./utils/useTournamentData";
 import ApplicationVersion from "./components/ApplicationVersion";
-import { useUpdateGuard, protectUpdateOperation } from "./utils/useUpdateGate";
+import { retireDevice } from "./firebase/deviceRetirement.js";
+import { verifyLocalRetirement } from "./utils/deviceRetirement.js";
+import { useUpdateGuard, protectUpdateOperation, updateGate } from "./utils/useUpdateGate";
 import { deviceUpdatePolicy } from "./utils/updateSafety";
 import UserGuideScreen from "./pages/UserGuideScreen";
 import { GuideAccessContext } from "./utils/guideContext.js";
@@ -115,6 +117,11 @@ export default function App() {
 
 function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisplayName }) {
   const [attempt, setAttempt] = useState(0);
+  const [retiring, setRetiring] = useState(false);
+  const [retireMessage, setRetireMessage] = useState("");
+  const retirementLock = useRef(false);
+  const retirementMounted = useRef(false);
+  useEffect(() => { retirementMounted.current = true; return () => { retirementMounted.current = false; }; }, []);
   const screenKey = "currentScreen:" + JSON.stringify([app.options.projectId, user.uid]);
   const [screen, setScreen] = useState(() => {
     return localStorage.getItem(screenKey) || "menu";
@@ -166,6 +173,23 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
     </div></div>);
   }
 
+  async function retireCurrentRegistration() {
+    if (retirementLock.current || screen !== "menu" || !deviceReady || !device?._serverVerified || device.mode !== "standby" || tabGranted !== true || !online) return;
+    const block = updateGate.reason();
+    if (block) { setRetireMessage(block); return; }
+    if (!window.confirm("Retire this device registration? This checks the local recovery store and permanently closes this registration. No local recovery records will be discarded. Use another device to continue application access.")) return;
+    retirementLock.current = true; setRetiring(true); setRetireMessage("");
+    try {
+      await protectUpdateOperation("device retirement", () => retireDevice(db, {
+        uid: user.uid, deviceId, verifyLocal: () => verifyLocalRetirement(recoveryScope),
+        isCurrent: () => retirementMounted.current && auth.currentUser?.uid === user.uid && getDeviceId() === deviceId && tabGranted === true
+      }));
+      setRetireMessage("Registration retired. Sign out or close this browser.");
+    } catch (error) {
+      setRetireMessage(error.code === "permission-denied" ? "Retirement rejected by the server. Verify assignment removal and ask the Admin to complete any Primary handover and mandatory Pull before retrying." : error.message || "Device retirement failed.");
+    } finally { retirementLock.current = false; setRetiring(false); }
+  }
+  if (retiring) return authorizedView(<div className="menu-container"><div className="menu-card" role="status"><h2>Verifying retirement...</h2><p>Checking local recovery and server authority. Do not close this page.</p></div></div>);
   /* 🧭 Navigation Controller */
   const renderScreen = () => { switch (canOpenScreen(screen, permissions) ? screen : "menu") {
 
@@ -251,7 +275,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       return (
         <>
           <TopBar />
-          <MainMenu navigate={setScreen} device={device} permissions={permissions} user={user} roles={roles} accountDisplayName={accountDisplayName} footer={<ApplicationVersion />} />
+          <MainMenu navigate={setScreen} device={device} permissions={permissions} user={user} roles={roles} accountDisplayName={accountDisplayName} onRetire={retireCurrentRegistration} retireMessage={retireMessage} retirementReady={device?._serverVerified && device.mode === "standby" && tabGranted === true && online} footer={<ApplicationVersion />} />
         </>
       );
   } };

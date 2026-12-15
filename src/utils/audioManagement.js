@@ -8,10 +8,10 @@ export function audioScope(game) {
   return id ? JSON.stringify([game.tournamentMatchNumber ?? 1, id, game.preparationSessionId || null]) : null;
 }
 export function audioEligible(device, authority, tournamentId) {
-  return device?.mode === "projector" || isCurrentPrimary({ device, deviceId: device?.id, authority, tournamentId });
+  return !device?.deleted && !device?.retired && (device?.mode === "projector" || isCurrentPrimary({ device, deviceId: device?.id, authority, tournamentId }));
 }
 export function authorizedAdmin(device, uid) {
-  return Boolean(uid && (device?.permissions ? device.permissions.includes("admin") : device?.role === "admin") && device.userId === uid);
+  return Boolean(uid && !device?.deleted && !device?.retired && (device?.permissions ? device.permissions.includes("admin") : device?.role === "admin") && device.userId === uid);
 }
 export function nextAudioAssignment(previous, { tournamentId, game, device, authority, actorId }) {
   if (device && (!audioScope(game) || !audioEligible(device, authority, tournamentId))) throw new Error("Select a prepared match and an eligible Primary or Projector.");

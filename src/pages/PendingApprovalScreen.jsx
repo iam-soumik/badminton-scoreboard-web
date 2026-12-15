@@ -15,7 +15,8 @@ export default function PendingApprovalScreen({ user, approval, retry }) {
   const [message, setMessage] = useState("");
   const [cooldown, setCooldown] = useState(false);
   const lock = useRef(false);
-  const disabled = approval.status === "disabled";
+  const deleted = approval.status === "deleted" || request?.status === "deleted";
+  const disabled = approval.status === "disabled" || approval.status === "deleted";
   useEffect(() => {
     if (disabled || approval.error) return;
     let active = true;
@@ -32,7 +33,7 @@ export default function PendingApprovalScreen({ user, approval, retry }) {
       if (action === "resend") { await sendEmailVerification(user); setCooldown(true); setMessage("Verification email requested. Check your inbox."); }
       else {
         await reload(user); await user.getIdToken(true); setVerified(user.emailVerified);
-        if (action === "submit") { await submitRegistration(db, user, name); setMessage("Registration request received."); }
+        if (action === "submit") { const result = await submitRegistration(db, user, name); setMessage(result === "deleted" ? "Application registration was deleted." : "Registration request received."); }
         else retry();
       }
     } catch { setMessage("The request could not be confirmed. Check your connection or verification status and retry."); }
@@ -40,9 +41,9 @@ export default function PendingApprovalScreen({ user, approval, retry }) {
 
     });
   }
-  const status = disabled ? "Account disabled" : approval.error ? "Authorization unavailable" : request?.status === "rejected" ? "Registration rejected" : request?.status === "pending" || request?.status === "approved" ? "Pending approval" : "Complete registration";
+  const status = deleted ? "Account deleted" : disabled ? "Account disabled" : approval.error ? "Authorization unavailable" : request?.status === "rejected" ? "Registration rejected" : request?.status === "pending" || request?.status === "approved" ? "Pending approval" : "Complete registration";
   return <main className="account-shell"><section className="account-card" aria-label="Account approval">
-    <h1>{status}</h1><p>{user.email}</p><p>{disabled ? "Application access was disabled by the administrator. Your authentication account remains separate." : request?.status === "rejected" ? "Contact the tournament administrator about your request." : "Tournament administrator approval is required before access. Verify your email and submit your registration."}</p>
+    <h1>{status}</h1><p>{user.email}</p><p>{deleted ? "Application access has been revoked. Your Firebase Authentication account remains separate." : disabled ? "Application access was disabled by the administrator. Your authentication account remains separate." : request?.status === "rejected" ? "Contact the tournament administrator about your request." : "Tournament administrator approval is required before access. Verify your email and submit your registration."}</p>
     {!disabled && !approval.error && request !== undefined && !request && <>{!verified ? <><p>Email verification required. Check the verification link, then check status.</p><button disabled={busy || cooldown} onClick={() => run("resend")}>Send verification email</button></> : <><label>Full name<input value={name} maxLength={100} onChange={e => setName(e.target.value)} /></label><button disabled={busy || !name.trim()} onClick={() => run("submit")}>Submit registration request</button></>}</>}
     {request?.status === "pending" && <p>Registration received. Waiting for administrator review.</p>}
     {message && <p role="status">{message}</p>}

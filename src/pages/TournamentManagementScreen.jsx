@@ -4,6 +4,7 @@ import { createTournament, useActiveTournament, listTournaments, setActiveTourna
 
 import { listRecoveryRecords, unresolved } from "../utils/durableRecovery";
 import { getStartingRound, getStartingRoundIssue, SUPPORTED_TEAM_COUNTS } from "../utils/utility.js";
+import { sortTournaments } from "../utils/adminSorting.js";
 const initial = { name: "", edition: "", venue: "", date: "", teamCount: 8, gameFormat: 15 };
 
 export default function TournamentManagementScreen({ device, recoveryScope, tabGranted }) {
@@ -17,7 +18,7 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
 
   const refresh = async () => {
     const items = await listTournaments();
-    setTournaments(items.sort((a, b) => String(a.name).localeCompare(String(b.name))));
+    setTournaments(items);
   };
   useEffect(() => { refresh().catch((error) => setMessage(error.message)); }, []);
 
@@ -88,7 +89,7 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
     <div className="tournament-card">
       <h2>Created Tournaments</h2>
       {tournaments.length === 0 && <p>No tournaments created yet.</p>}
-      {tournaments.map((t) => <div className="team-card" key={t.id}>
+      {sortTournaments(tournaments, activeId).map((t) => <div className="team-card" key={t.id}>
         <div className="team-name-registration">{t.name} {activeId === t.id && <strong>(ACTIVE)</strong>}</div>
         <div className="tournament-meta">{t.edition || ""} {t.venue ? `• ${t.venue}` : ""} {t.date ? `• ${t.date}` : ""}</div>
         {getStartingRoundIssue(t) && <div className="round-info" role="alert">{getStartingRoundIssue(t)}</div>}

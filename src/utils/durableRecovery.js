@@ -146,13 +146,26 @@ export function getRecoveryJournal(scope, onStatus = () => {}) {
   journal.setStatusListener(onStatus);
   return journal;
 }
-export async function listRecoveryRecords(scope, { includePreviousDevices = false } = {}) {
+export async function listRecoveryRecords(scope, { includePreviousDevices = false, strictScope = false } = {}) {
   for (const journal of journals.values()) {
     if (journal.scope.projectId === scope.projectId && journal.scope.userId === scope.userId &&
         (includePreviousDevices || journal.scope.deviceId === scope.deviceId)) await journal.flush();
   }
-  return (await recoveryStorage.all()).filter(r => r.scope?.projectId === scope.projectId &&
-    r.scope?.userId === scope.userId && (includePreviousDevices || r.scope?.deviceId === scope.deviceId));
+  const records = await recoveryStorage.all();
+  return records.filter(r => {
+    const matches = r.scope?.projectId === scope.projectId && r.scope?.userId === scope.userId &&
+      (includePreviousDevices || r.scope?.deviceId === scope.deviceId);
+    if (strictScope) {
+      // A damaged journal must not disappear from retirement verification just
+      // because its scope is missing or disagrees with its persistent key.
+      let key;
+      try { key = JSON.parse(r.key); } catch { key = null; }
+      if (!Array.isArray(key) || key.length !== 4 || key.some(v => typeof v !== "string" || !v)) throw new Error("Recovery journal scope is unverified. Preserve the local storage and reconcile before retirement.");
+      const keyMatches = key[0] === scope.projectId && key[1] === scope.userId && key[2] === scope.deviceId;
+      if (keyMatches || matches) return true;
+    }
+    return matches;
+  });
 }
 
 // Read-only, browser-origin-wide check for version updates. Never flush, clear,

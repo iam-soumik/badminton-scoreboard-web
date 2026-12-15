@@ -1,18 +1,20 @@
 import { audioDeviceName } from "../utils/audioPanelState";
 import { resolveDeviceAccount } from "../utils/deviceAccountIdentity";
 import DeviceAccountIdentity from "./DeviceAccountIdentity";
+import { sortAudioRows } from "../utils/adminSorting.js";
 
 import GuideHelp from "./GuideHelp.js";
 
 export default function AdminAudioSection({ state, isOnline, onChange, message, accountsByUid }) {
   const { verified, assigned, assignment, owner, rows, canDisable, controlsReasons, assignmentReasons } = state;
+  const sortedRows = sortAudioRows(rows, { assignedDeviceId: verified && assigned ? owner?.id : null, isOnline });
   return <section className="admin-device-card admin-audio-section"><h2>Match audio</h2><GuideHelp sectionId="admin-audio" label="Audio assignment help" />
     <p className="audio-owner" role="status">{!verified ? "Audio assignment is not server verified." : assigned ? `Output assigned to ${audioDeviceName(owner)} (last server verification)` : assignment?.deviceId ? `Recorded assignment: ${owner ? audioDeviceName(owner) : assignment.deviceId}. Verify eligibility before relying on playback.` : "No device assigned at last verification - audio muted by default."}</p>
     <p>Choose one eligible device, open its Scoreboard or Projector display, and select Initialize Audio (or Test Audio if already initialized). Confirm the previous speaker has stopped before transferring. Playback initialization is local; this panel cannot verify audible output. The server checks account authorization and authority again when assigning.</p>
     {assignmentReasons.length > 0 && <div className="audio-reasons" role="status"><strong>Assignment unavailable</strong><ul>{assignmentReasons.map(reason => <li key={reason}>{reason}</li>)}</ul></div>}
     <button type="button" disabled={!canDisable} onClick={() => onChange(null)}>Disable all audio</button>
     {rows.length === 0 && <p>No registered devices available.</p>}
-    {rows.map(({ device, eligible, reasons, canAssign, pullRequired }) => {
+    {sortedRows.map(({ device, eligible, reasons, canAssign, pullRequired }) => {
       const id = `audio-reason-${device.id}`;
       const targetReasons = reasons.filter(reason => !assignmentReasons.includes(reason));
       return <div key={device.id} className="admin-audio-row"><div className="audio-device-info" id={id}>

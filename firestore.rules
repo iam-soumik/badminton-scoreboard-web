@@ -12,7 +12,7 @@ service cloud.firestore {
     function guardPath(t) { return /databases/$(database)/documents/tournaments/$(t)/matchManagement/revision; }
     function pointerPath() { return /databases/$(database)/documents/appConfig/activeTournament; }
     function signedIn() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'; }
-    function roles(uid) { let u = get(userPath(uid)).data; return u.get('disabled',false) ? [] : u.get('roles',[]); }
+    function roles(uid) { let u = get(userPath(uid)).data; return (u.get('disabled',false) || u.get('deleted',false)) ? [] : u.get('roles',[]); }
     function validRoles(r) { return r.hasOnly(['admin','referee','viewer']) && r.hasAny(['admin','referee','viewer']); }
     function approved() { return signedIn() && exists(userPath(request.auth.uid)) && validRoles(roles(request.auth.uid)); }
     function admin() { return signedIn() && hasRole(roles(request.auth.uid),'admin'); }
@@ -27,7 +27,7 @@ service cloud.firestore {
     function authOf(d) { return d.get('authority',null) is map ? d.authority : {}; }
     function liveData(t) { return exists(livePath(t)) ? get(livePath(t)).data : {}; }
     function deviceMatches(d,a,t,id) {
-      return d.mode == 'primary' && d.authorityEpoch == a.epoch && d.authorityTournamentId == t &&
+      return !d.get('deleted',false) && !d.get('retired',false) && d.mode == 'primary' && d.authorityEpoch == a.epoch && d.authorityTournamentId == t &&
         a.deviceId == id && a.tournamentId == t && d.primaryAssignmentEpoch == a.epoch;
     }
     function confirmed(d,a,t,id) {
@@ -67,9 +67,9 @@ service cloud.firestore {
         a.tournamentId == t && a.revision == audio(old).get('revision',0) + 1 && a.updatedAt == request.time &&
         (a.deviceId == null ? a.mode == null && a.authorityEpoch == null :
           a.scope is string && a.scope.size() < 1000 && a.mode in ['primary','projector'] &&
-          getAfter(devicePath(a.deviceId)).data.mode == a.mode &&
-          roles(getAfter(devicePath(a.deviceId)).data.userId).hasAny(['admin','referee','viewer']) &&
-          (a.mode != 'primary' || (roles(getAfter(devicePath(a.deviceId)).data.userId).hasAny(['referee']) && a.deviceId == authOf(next).deviceId && a.authorityEpoch == authOf(next).epoch)));
+          !getAfter(devicePath(a.deviceId)).data.get('deleted',false) && !getAfter(devicePath(a.deviceId)).data.get('retired',false) && getAfter(devicePath(a.deviceId)).data.mode == a.mode &&
+          afterRoles(getAfter(devicePath(a.deviceId)).data.userId).hasAny(['admin','referee','viewer']) &&
+          (a.mode != 'primary' || (afterRoles(getAfter(devicePath(a.deviceId)).data.userId).hasAny(['referee']) && a.deviceId == authOf(next).deviceId && a.authorityEpoch == authOf(next).epoch)));
     }
     function sameScope(a,b) {
       return identity(a) == identity(b) && a.get('tournamentMatchNumber',null) == b.get('tournamentMatchNumber',null) &&
@@ -186,7 +186,7 @@ service cloud.firestore {
     }
     function deviceAdminUpdate(id,old,next) {
       let t = exists(pointerPath()) ? get(pointerPath()).data.get('tournamentId',null) : null;
-      return admin() && changed(old,next,['mode','nickName','authorityReleasedAt','authorityRevokedAt','manualPullConfirmedEpoch','authorityClaimedAt','authorityEpoch','primaryAssignmentEpoch','authorityTournamentId','requiresManualPull']) &&
+      return admin() && !old.get('deleted',false) && !old.get('retired',false) && !getAfter(userPath(next.userId)).data.get('deleted',false) && changed(old,next,['mode','nickName','authorityReleasedAt','authorityRevokedAt','manualPullConfirmedEpoch','authorityClaimedAt','authorityEpoch','primaryAssignmentEpoch','authorityTournamentId','requiresManualPull']) &&
         next.mode in ['primary','active','standby','projector'] &&
         (old.mode == next.mode || !(next.mode in ['active','projector']) || roles(next.userId).hasAny(['admin','referee','viewer'])) &&
         (next.mode == 'primary' ?
@@ -199,7 +199,7 @@ service cloud.firestore {
           audio(getAfter(livePath(t)).data).get('deviceId',null) == null);
     }
     function ownerDeviceUpdate(id,old,next) {
-      return approved() && owner(old) && (
+      return approved() && !old.get('deleted',false) && !old.get('retired',false) && owner(old) && (
         (changed(old,next,['lastHeartbeat','permissions']) && next.lastHeartbeat == request.time &&
           next.get('permissions',roles(request.auth.uid)).toSet() == roles(request.auth.uid).toSet()) ||
         (referee() && old.mode == 'primary' && assignmentNotRevoked(request.auth.uid,old) &&
@@ -262,7 +262,7 @@ service cloud.firestore {
     // access cannot be removed or disabled by a browser, even concurrently.
     function registrationPath(uid) { return /databases/$(database)/documents/userRegistrationRequests/$(uid); }
     function auditPath(id) { return /databases/$(database)/documents/accountManagementAudit/$(id); }
-    function afterRoles(uid) { let u = getAfter(userPath(uid)).data; return u.get('disabled',false) ? [] : u.get('roles',[]); }
+    function afterRoles(uid) { let u = getAfter(userPath(uid)).data; return (u.get('disabled',false) || u.get('deleted',false)) ? [] : u.get('roles',[]); }
     function assignmentNotRevoked(uid,d) {
       let revoked = get(userPath(uid)).data.get('refereeRevokedAt',null);
       return revoked == null || (d.get('authorityClaimedAt',null) is timestamp && d.authorityClaimedAt > revoked);
@@ -299,10 +299,117 @@ service cloud.firestore {
     function newApproval(uid,d) {
       let r = get(registrationPath(uid)).data;
       let n = getAfter(registrationPath(uid)).data;
-      return d.keys().hasOnly(['roles','disabled','displayName','email','requestedAt','approvedAt','approvedBy','updatedAt','updatedBy','lastAuditId','refereeRevokedAt']) &&
+      return d.keys().hasOnly(['roles','disabled','displayName','email','requestedAt','approvedAt','approvedBy','updatedAt','updatedBy','lastAuditId','refereeRevokedAt','deviceRegistry']) &&
+        (!d.keys().hasAny(['deviceRegistry']) || d.deviceRegistry == {'open':0}) &&
         r.status == 'pending' && n.status == 'approved' && reviewFields(n) &&
         d.displayName == r.displayName && d.email == r.email && d.requestedAt == r.requestedAt &&
         d.approvedAt == request.time && d.approvedBy == request.auth.uid && d.disabled == false && d.refereeRevokedAt == null;
+    }
+    // Registry is initialized only with managed approval, before any device
+    // registration. No client can manufacture completeness for a legacy user.
+    function tracked(u) { return u.keys().hasAny(['deviceRegistry']); }
+    function closedDevice(d) { return d.get('deleted',false) || d.get('retired',false); }
+    function registryStep(uid,id,delta) {
+      let u = get(userPath(uid)).data;
+      let n = getAfter(userPath(uid)).data;
+      return !tracked(u) || (u.deviceRegistry.open is int && u.deviceRegistry.open >= 0 &&
+        n.deviceRegistry.open == u.deviceRegistry.open + delta && n.deviceRegistry.open >= 0 &&
+        n.deviceRegistry.deviceId == id && n.deviceRegistry.changedAt == request.time);
+    }
+    function registryMutation(uid,old,next) {
+      let n = next.deviceRegistry;
+      let id = n.deviceId;
+      let before = exists(devicePath(id)) ? get(devicePath(id)).data : {};
+      let after = getAfter(devicePath(id)).data;
+      return signedIn() && !old.get('deleted',false) && tracked(old) &&
+        old.deviceRegistry.open is int && old.deviceRegistry.open >= 0 &&
+        changed(old,next,['deviceRegistry']) && n.keys().hasOnly(['open','deviceId','changedAt']) &&
+        n.open is int && n.open >= 0 && n.changedAt == request.time &&
+        after.userId == uid && after.deviceId == id &&
+        (!exists(devicePath(id)) ?
+          request.auth.uid == uid && approved() && after.createdAt == request.time && !closedDevice(after) && n.open == old.deviceRegistry.open + 1 :
+          before.userId == uid && !closedDevice(before) && closedDevice(after) &&
+          (request.auth.uid == uid || admin()) && n.open == old.deviceRegistry.open - 1);
+    }
+
+    // Match status is not a global deletion interlock. A target that cannot
+    // score and has no assignment can be closed while another device scores.
+    function deletionTournament() {
+      return exists(pointerPath()) ? get(pointerPath()).data.tournamentId : null;
+    }
+    function deletionLive() {
+      let t = deletionTournament();
+      return t == null ? {} : liveData(t);
+    }
+    function validDeletionAssignments(l) {
+      return (l.get('authority',null) == null || (l.authority is map && l.authority.keys().hasAll(['deviceId']))) &&
+        (l.get('audioAssignment',null) == null || (l.audioAssignment is map && l.audioAssignment.keys().hasAll(['deviceId']))) &&
+        (authOf(l).get('deviceId',null) == null || (authOf(l).deviceId is string && authOf(l).deviceId.size() > 0)) &&
+        (audio(l).get('deviceId',null) == null || (audio(l).deviceId is string && audio(l).deviceId.size() > 0));
+    }
+    function deletionPointerUnchanged() {
+      return exists(pointerPath()) ? get(pointerPath()).data.tournamentId is string && existsAfter(pointerPath()) && getAfter(pointerPath()).data == get(pointerPath()).data : !existsAfter(pointerPath());
+    }
+    function neverPrimaryDevice(d) {
+      return d.keys().hasOnly(['deviceId','userId','permissions','mode','systemName','nickName','createdAt','lastHeartbeat']) &&
+        d.keys().hasAll(['deviceId','userId','permissions','mode','systemName','nickName','createdAt','lastHeartbeat']) &&
+        d.createdAt is timestamp && d.lastHeartbeat is timestamp && d.permissions is list && d.systemName is string && d.nickName is string && d.mode in ['standby','projector'];
+    }
+    function retiredDevice(d) {
+      return d.get('retired',false) == true && d.retiredAt is timestamp &&
+        d.retiredBy == d.userId && d.retiredEpoch == d.get('authorityEpoch',null);
+    }
+    function unassigned(id,l) {
+      return validDeletionAssignments(l) && authOf(l).get('deviceId',null) != id && audio(l).get('deviceId',null) != id && deletionPointerUnchanged();
+    }
+    function retirementHandoverSafe(d,l) {
+      let a = authOf(l);
+      let id = a.get('deviceId',null);
+      return neverPrimaryDevice(d) || (id == null ?
+        (l.get('gameState',null) == null || (game(l).get('matchStatus','unknown') == 'idle' && (game(l).get('prematch',null) == null || identity(game(l)) == null))) :
+        confirmed(get(devicePath(id)).data,a,deletionTournament(),id));
+    }
+    function deviceRetirement(id,old,next) {
+      let l = deletionLive();
+      return approved() && owner(old) && !closedDevice(old) && old.deviceId == id && old.mode == 'standby' &&
+        unassigned(id,l) && retirementHandoverSafe(old,l) &&
+        changed(old,next,['retired','retiredAt','retiredBy','retiredEpoch']) &&
+        next.retired == true && next.retiredAt == request.time && next.retiredBy == request.auth.uid &&
+        next.retiredEpoch == old.get('authorityEpoch',null) && registryStep(old.userId,id,-1);
+    }
+    function deviceDeletion(id,old,next) {
+      let l = deletionLive();
+      let u = get(userPath(old.userId)).data;
+      return admin() && !old.get('deleted',false) && validRoles(u.roles) && !u.get('deleted',false) &&
+        old.deviceId == id && old.mode in ['standby','projector'] &&
+        // Rules cannot identify the acting browser within a UID. Require
+        // its same-UID target to have already irrevocably closed itself.
+        (old.userId != request.auth.uid || retiredDevice(old)) &&
+        (retiredDevice(old) || neverPrimaryDevice(old)) && unassigned(id,l) &&
+        (retiredDevice(old) || registryStep(old.userId,id,-1)) &&
+        changed(old,next,['deleted','deletedAt','deletedBy']) && next.deleted == true &&
+        next.deletedAt == request.time && next.deletedBy == request.auth.uid;
+    }
+    function userDeletion(uid,old,next) {
+      let l = deletionLive();
+      return managementActor(uid) && !old.get('deleted',false) &&
+        (old.roles == ['viewer'] || old.roles == ['referee']) &&
+        ((old.roles == ['viewer'] && old.refereeRevokedAt == null) ||
+          (tracked(old) && old.deviceRegistry.open == 0)) &&
+        old.approvedAt is timestamp &&
+        get(registrationPath(uid)).data.status == 'approved' && get(registrationPath(uid)).data.reviewedAt == old.approvedAt &&
+        validDeletionAssignments(l) &&
+        !assignedTo(uid,authOf(l).get('deviceId',null)) && !assignedTo(uid,audio(l).get('deviceId',null)) &&
+        deletionPointerUnchanged() &&
+        changed(old,next,['deleted','disabled','deletedAt','deletedBy','updatedAt','updatedBy','lastAuditId']) &&
+        next.deleted == true && next.disabled == true && next.deletedAt == request.time && next.deletedBy == request.auth.uid &&
+        approvalMetadata(next) && matchingAudit(uid,old,next,'delete');
+    }
+    function registrationDeletion(uid,old,next) {
+      return managementActor(uid) && old.status in ['pending','rejected'] &&
+        !exists(userPath(uid)) && !existsAfter(userPath(uid)) &&
+        changed(old,next,['status','deletedAt','deletedBy']) && next.status == 'deleted' &&
+        next.deletedAt == request.time && next.deletedBy == request.auth.uid;
     }
     match /userRegistrationRequests/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || admin());
@@ -313,25 +420,25 @@ service cloud.firestore {
         request.resource.data.email is string && request.resource.data.email.size() <= 254 &&
         request.resource.data.displayName is string && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 100 &&
         request.resource.data.status == 'pending' && request.resource.data.requestedAt == request.time;
-      allow update: if managementActor(uid) && resource.data.status == 'pending' &&
+      allow update: if (managementActor(uid) && resource.data.status == 'pending' &&
         changed(resource.data,request.resource.data,['status','reviewedAt','reviewedBy']) && reviewFields(request.resource.data) &&
         !exists(userPath(uid)) && (request.resource.data.status == 'rejected' ? !existsAfter(userPath(uid)) :
-        request.resource.data.status == 'approved' && existsAfter(userPath(uid)) && getAfter(userPath(uid)).data.approvedAt == request.time);
+        request.resource.data.status == 'approved' && existsAfter(userPath(uid)) && getAfter(userPath(uid)).data.approvedAt == request.time)) || (request.resource.data.get('status','') == 'deleted' && registrationDeletion(uid,resource.data,request.resource.data));
     }
     match /appUsers/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || admin());
       allow list: if admin();
       allow create: if managementActor(uid) && managedRoles(request.resource.data.roles) && approvalMetadata(request.resource.data) &&
         newApproval(uid,request.resource.data) && matchingAudit(uid,{},request.resource.data,'approve');
-      allow update: if managementActor(uid) && managedRoles(request.resource.data.roles) && request.resource.data.disabled is bool &&
+      allow update: if (managementActor(uid) && !resource.data.get('deleted',false) && managedRoles(request.resource.data.roles) && request.resource.data.disabled is bool &&
         changed(resource.data,request.resource.data,['roles','disabled','updatedAt','updatedBy','lastAuditId','refereeRevokedAt']) && approvalMetadata(request.resource.data) &&
-        safeAccountUpdate(uid,resource.data,request.resource.data) && matchingAudit(uid,resource.data,request.resource.data,'update');
+        safeAccountUpdate(uid,resource.data,request.resource.data) && matchingAudit(uid,resource.data,request.resource.data,'update')) || (request.resource.data.get('deleted',false) && userDeletion(uid,resource.data,request.resource.data)) || (changed(resource.data,request.resource.data,['deviceRegistry']) && registryMutation(uid,resource.data,request.resource.data));
     }
     match /accountManagementAudit/{id} {
       allow read: if admin();
       allow create: if admin() && request.resource.data.keys().hasOnly(['uid','actorUid','action','previousRoles','previousDisabled','roles','disabled','at']) &&
         request.resource.data.uid is string && request.resource.data.uid != request.auth.uid && request.resource.data.actorUid == request.auth.uid &&
-        request.resource.data.at == request.time && request.resource.data.action in ['approve','update'] &&
+        request.resource.data.at == request.time && request.resource.data.action in ['approve','update','delete'] &&
         getAfter(userPath(request.resource.data.uid)).data.lastAuditId == id && getAfter(userPath(request.resource.data.uid)).data.updatedAt == request.time;
     }
     match /devices/{id} {
@@ -340,9 +447,9 @@ service cloud.firestore {
       allow create: if approved() && owner(request.resource.data) && request.resource.data.deviceId == id &&
         request.resource.data.mode == 'standby' && request.resource.data.permissions.toSet() == roles(request.auth.uid).toSet() &&
         request.resource.data.keys().hasOnly(['deviceId','userId','permissions','mode','systemName','nickName','createdAt','lastHeartbeat']) &&
-        request.resource.data.createdAt == request.time && request.resource.data.lastHeartbeat == request.time;
+        request.resource.data.createdAt == request.time && request.resource.data.lastHeartbeat == request.time && registryStep(request.auth.uid,id,1);
       allow update: if request.resource.data.userId == resource.data.userId && request.resource.data.deviceId == resource.data.deviceId &&
-        (ownerDeviceUpdate(id,resource.data,request.resource.data) || deviceAdminUpdate(id,resource.data,request.resource.data));
+        (request.resource.data.get('deleted',false) ? deviceDeletion(id,resource.data,request.resource.data) : request.resource.data.get('retired',false) ? deviceRetirement(id,resource.data,request.resource.data) : (ownerDeviceUpdate(id,resource.data,request.resource.data) || deviceAdminUpdate(id,resource.data,request.resource.data)));
       allow delete: if false;
     }
     match /appConfig/activeTournament {

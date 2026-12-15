@@ -1,6 +1,6 @@
 export const APPROVED_ROLES = ["admin", "referee", "viewer"];
 export function resolveRoles(data) {
-  if (!Array.isArray(data?.roles) || data.disabled === true || data.roles.some(role => !APPROVED_ROLES.includes(role))) return [];
+  if (!Array.isArray(data?.roles) || data.disabled === true || data.deleted === true || data.roles.some(role => !APPROVED_ROLES.includes(role))) return [];
   return APPROVED_ROLES.filter(role => data.roles.includes(role));
 }
 export function permissionsFor(roles) {
