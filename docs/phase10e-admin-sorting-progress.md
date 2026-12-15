@@ -41,3 +41,23 @@ Resumed from the staged 549-test sorting baseline at HEAD 749d7ca0f98104be3f8a75
 - Five additional application tests (564 total); targeted suite 19/19. Full verification results recorded in the report. No extra continuous operations, scoring-time writes, services, dependencies, deployment or production data changes.
 
 Final corrected validation: 564/564 application tests, 19/19 targeted tests, final 18/18 security tests and 2/2 isolated deletion integration tests, Phase 8B and Phase 10 readiness each 1/1, lifecycle 1/1 (22 matches, 754 rallies), local production build/verification, ESLint and Git checks all passed. The final eligibility changes have not been deployed; browser/device acceptance and coordinated future client/rules rollout remain pending. The report documents the UID/browser trust boundary and legacy-account limitation.
+
+## Production closure - 15 December 2026
+
+**Phase 10E: CLOSED (production deployment and acceptance confirmed by the project owner).**
+
+The project owner reported successful deployment of the updated Firestore rules and Firebase Hosting, and **all 27 of 27 production manual acceptance checks passed**. No manual checks remain pending for Phase 10E. Individual checklist wording, timestamps and per-check artifacts were not supplied with the acceptance statement; this records the owner's aggregate acceptance rather than inventing or independently claiming 27 test executions.
+
+| Accepted production release | Value |
+| --- | --- |
+| Version | 0.9.0 |
+| Build ID | 10fe0e1d-8a34-46bc-96ba-88dd1e0d799e |
+| Git commit | f0830ca16d4bcf34b82d75914c896e1f693020b7 |
+| Application regression | 564/564 passed |
+| Security and integration | 23/23 passed |
+| Production manual acceptance | 27/27 passed |
+| Firestore rules and Hosting | Successfully deployed (owner confirmation) |
+
+The local Git HEAD and dist/version.json were inspected and match the accepted commit/version/build ID; the manifest identifies a clean production build. Existing local validation logs corroborate the application baseline and the 23 security/integration checks (18 rules + 2 deletion scenarios + 1 Phase 8B + 1 readiness + 1 lifecycle). No production request, deployment, commit, push or data modification was performed in this closure task. The previously modified .firebase/hosting.ZGlzdA.cache was left untouched.
+
+The historical manual-pending/deployment-pending wording above describes the earlier implementation state and is superseded by this closure. Phase 10C's separate synchronization concern was independently investigated against this release and **reproduced**; see [Phase 10C synchronization investigation](phase10c-synchronization-investigation-report.md). Phase 10E acceptance is closed, but this separate tournament-operation defect remains open pending approval of a correction. Phase 11 has not started.
