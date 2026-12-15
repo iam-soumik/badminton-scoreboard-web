@@ -1,0 +1,2594 @@
+{
+  "chunks": [
+    {
+      "fileName": "assets/index-BSwNBWXF.js",
+      "entry": true,
+      "imports": [],
+      "dynamicImports": [],
+      "modules": [
+        {
+          "id": "/index.html",
+          "renderedLength": 0,
+          "originalLength": 1189
+        },
+        {
+          "id": "/node_modules/@firebase/app/dist/esm/index.esm.js",
+          "renderedLength": 33208,
+          "originalLength": 44503
+        },
+        {
+          "id": "/node_modules/@firebase/auth/dist/esm/index-36fcbc82.js",
+          "renderedLength": 283069,
+          "originalLength": 456639
+        },
+        {
+          "id": "/node_modules/@firebase/component/dist/esm/index.esm.js",
+          "renderedLength": 16274,
+          "originalLength": 16394
+        },
+        {
+          "id": "/node_modules/@firebase/firestore/dist/common-3cb50c20.esm.js",
+          "renderedLength": 595893,
+          "originalLength": 910536
+        },
+        {
+          "id": "/node_modules/@firebase/firestore/dist/index.esm.js",
+          "renderedLength": 46486,
+          "originalLength": 102554
+        },
+        {
+          "id": "/node_modules/@firebase/logger/dist/esm/index.esm.js",
+          "renderedLength": 5256,
+          "originalLength": 7270
+        },
+        {
+          "id": "/node_modules/@firebase/util/dist/index.esm.js",
+          "renderedLength": 34025,
+          "originalLength": 80341
+        },
+        {
+          "id": "/node_modules/@firebase/util/dist/postinstall.mjs",
+          "renderedLength": 53,
+          "originalLength": 92
+        },
+        {
+          "id": "/node_modules/@firebase/webchannel-wrapper/dist/bloom-blob/esm/bloom_blob_es2018.js",
+          "renderedLength": 11451,
+          "originalLength": 11612
+        },
+        {
+          "id": "/node_modules/@firebase/webchannel-wrapper/dist/webchannel-blob/esm/webchannel_blob_es2018.js",
+          "renderedLength": 41012,
+          "originalLength": 41523
+        },
+        {
+          "id": "/node_modules/@reduxjs/toolkit/dist/redux-toolkit.modern.mjs",
+          "renderedLength": 17685,
+          "originalLength": 79835
+        },
+        {
+          "id": "/node_modules/firebase/app/dist/esm/index.esm.js",
+          "renderedLength": 699,
+          "originalLength": 811
+        },
+        {
+          "id": "/node_modules/idb/build/index.js",
+          "renderedLength": 2928,
+          "originalLength": 3524
+        },
+        {
+          "id": "/node_modules/idb/build/wrap-idb-value.js",
+          "renderedLength": 7391,
+          "originalLength": 7495
+        },
+        {
+          "id": "/node_modules/immer/dist/immer.mjs",
+          "renderedLength": 23939,
+          "originalLength": 49821
+        },
+        {
+          "id": "/node_modules/react-dom/cjs/react-dom-client.production.js",
+          "renderedLength": 552879,
+          "originalLength": 536016
+        },
+        {
+          "id": "\u0000/node_modules/react-dom/cjs/react-dom-client.production.js?commonjs-exports",
+          "renderedLength": 35,
+          "originalLength": 83
+        },
+        {
+          "id": "/node_modules/react-dom/cjs/react-dom.production.js",
+          "renderedLength": 7216,
+          "originalLength": 6655
+        },
+        {
+          "id": "\u0000/node_modules/react-dom/cjs/react-dom.production.js?commonjs-exports",
+          "renderedLength": 29,
+          "originalLength": 71
+        },
+        {
+          "id": "/node_modules/react-dom/client.js",
+          "renderedLength": 512,
+          "originalLength": 1373
+        },
+        {
+          "id": "\u0000/node_modules/react-dom/client.js?commonjs-es-import",
+          "renderedLength": 106,
+          "originalLength": 349
+        },
+        {
+          "id": "\u0000/node_modules/react-dom/client.js?commonjs-module",
+          "renderedLength": 27,
+          "originalLength": 55
+        },
+        {
+          "id": "/node_modules/react-dom/index.js",
+          "renderedLength": 520,
+          "originalLength": 1359
+        },
+        {
+          "id": "\u0000/node_modules/react-dom/index.js?commonjs-module",
+          "renderedLength": 29,
+          "originalLength": 59
+        },
+        {
+          "id": "/node_modules/react-redux/dist/react-redux.mjs",
+          "renderedLength": 7560,
+          "originalLength": 37502
+        },
+        {
+          "id": "/node_modules/react/cjs/react-jsx-runtime.production.js",
+          "renderedLength": 1294,
+          "originalLength": 976
+        },
+        {
+          "id": "\u0000/node_modules/react/cjs/react-jsx-runtime.production.js?commonjs-exports",
+          "renderedLength": 36,
+          "originalLength": 85
+        },
+        {
+          "id": "/node_modules/react/cjs/react.production.js",
+          "renderedLength": 18321,
+          "originalLength": 17217
+        },
+        {
+          "id": "\u0000/node_modules/react/cjs/react.production.js?commonjs-exports",
+          "renderedLength": 26,
+          "originalLength": 65
+        },
+        {
+          "id": "/node_modules/react/index.js",
+          "renderedLength": 194,
+          "originalLength": 186
+        },
+        {
+          "id": "\u0000/node_modules/react/index.js?commonjs-es-import",
+          "renderedLength": 100,
+          "originalLength": 339
+        },
+        {
+          "id": "\u0000/node_modules/react/index.js?commonjs-module",
+          "renderedLength": 26,
+          "originalLength": 53
+        },
+        {
+          "id": "/node_modules/react/jsx-runtime.js",
+          "renderedLength": 239,
+          "originalLength": 210
+        },
+        {
+          "id": "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+          "renderedLength": 44,
+          "originalLength": 370
+        },
+        {
+          "id": "\u0000/node_modules/react/jsx-runtime.js?commonjs-module",
+          "renderedLength": 31,
+          "originalLength": 63
+        },
+        {
+          "id": "/node_modules/redux-thunk/dist/redux-thunk.mjs",
+          "renderedLength": 375,
+          "originalLength": 417
+        },
+        {
+          "id": "/node_modules/redux/dist/redux.mjs",
+          "renderedLength": 7914,
+          "originalLength": 16765
+        },
+        {
+          "id": "/node_modules/scheduler/cjs/scheduler.production.js",
+          "renderedLength": 11134,
+          "originalLength": 10181
+        },
+        {
+          "id": "\u0000/node_modules/scheduler/cjs/scheduler.production.js?commonjs-exports",
+          "renderedLength": 30,
+          "originalLength": 73
+        },
+        {
+          "id": "/node_modules/scheduler/index.js",
+          "renderedLength": 226,
+          "originalLength": 194
+        },
+        {
+          "id": "\u0000/node_modules/scheduler/index.js?commonjs-module",
+          "renderedLength": 30,
+          "originalLength": 61
+        },
+        {
+          "id": "/node_modules/use-sync-external-store/cjs/use-sync-external-store-with-selector.production.js",
+          "renderedLength": 3088,
+          "originalLength": 2631
+        },
+        {
+          "id": "\u0000/node_modules/use-sync-external-store/cjs/use-sync-external-store-with-selector.production.js?commonjs-exports",
+          "renderedLength": 53,
+          "originalLength": 119
+        },
+        {
+          "id": "/node_modules/use-sync-external-store/with-selector.js",
+          "renderedLength": 270,
+          "originalLength": 250
+        },
+        {
+          "id": "\u0000/node_modules/use-sync-external-store/with-selector.js?commonjs-es-import",
+          "renderedLength": 48,
+          "originalLength": 400
+        },
+        {
+          "id": "\u0000/node_modules/use-sync-external-store/with-selector.js?commonjs-module",
+          "renderedLength": 33,
+          "originalLength": 67
+        },
+        {
+          "id": "/src/App.jsx",
+          "renderedLength": 14947,
+          "originalLength": 13956
+        },
+        {
+          "id": "/src/components/ActiveTournamentBanner.jsx",
+          "renderedLength": 1972,
+          "originalLength": 1465
+        },
+        {
+          "id": "/src/components/AdminAudioSection.jsx",
+          "renderedLength": 4476,
+          "originalLength": 3420
+        },
+        {
+          "id": "/src/components/AdminDeviceCard.jsx",
+          "renderedLength": 8264,
+          "originalLength": 5478
+        },
+        {
+          "id": "/src/components/ApplicationVersion.jsx",
+          "renderedLength": 1219,
+          "originalLength": 1045
+        },
+        {
+          "id": "/src/components/AudioPlaybackStatus.jsx",
+          "renderedLength": 626,
+          "originalLength": 501
+        },
+        {
+          "id": "/src/components/BackButton.jsx",
+          "renderedLength": 340,
+          "originalLength": 264
+        },
+        {
+          "id": "/src/components/CenterPanel.jsx",
+          "renderedLength": 6164,
+          "originalLength": 5982
+        },
+        {
+          "id": "/src/components/DeviceAccountIdentity.jsx",
+          "renderedLength": 900,
+          "originalLength": 701
+        },
+        {
+          "id": "/src/components/GuideHelp.js",
+          "renderedLength": 1749,
+          "originalLength": 1617
+        },
+        {
+          "id": "/src/components/LeftTeamPanel.jsx",
+          "renderedLength": 1946,
+          "originalLength": 1902
+        },
+        {
+          "id": "/src/components/MatchHistoryView.jsx",
+          "renderedLength": 6267,
+          "originalLength": 4610
+        },
+        {
+          "id": "/src/components/MiniCourt.jsx",
+          "renderedLength": 908,
+          "originalLength": 782
+        },
+        {
+          "id": "/src/components/PrematchPanel.jsx",
+          "renderedLength": 9251,
+          "originalLength": 8927
+        },
+        {
+          "id": "/src/components/RightTeamPanel.jsx",
+          "renderedLength": 2034,
+          "originalLength": 1918
+        },
+        {
+          "id": "/src/components/RoundDisclosure.jsx",
+          "renderedLength": 1200,
+          "originalLength": 801
+        },
+        {
+          "id": "/src/components/ScoreboardLayout.jsx",
+          "renderedLength": 4872,
+          "originalLength": 4871
+        },
+        {
+          "id": "/src/components/SetPopup.jsx",
+          "renderedLength": 1356,
+          "originalLength": 1099
+        },
+        {
+          "id": "/src/components/TopBar.jsx",
+          "renderedLength": 1029,
+          "originalLength": 896
+        },
+        {
+          "id": "/src/components/TournamentReadiness.jsx",
+          "renderedLength": 13813,
+          "originalLength": 10840
+        },
+        {
+          "id": "/src/components/UiIcon.jsx",
+          "renderedLength": 4870,
+          "originalLength": 2065
+        },
+        {
+          "id": "/src/components/VersionManager.jsx",
+          "renderedLength": 6851,
+          "originalLength": 6498
+        },
+        {
+          "id": "/src/firebase/accountRegistration.js",
+          "renderedLength": 935,
+          "originalLength": 1134
+        },
+        {
+          "id": "/src/firebase/audioAssignment.js",
+          "renderedLength": 699,
+          "originalLength": 1010
+        },
+        {
+          "id": "/src/firebase/auth.js",
+          "renderedLength": 26,
+          "originalLength": 330
+        },
+        {
+          "id": "/src/firebase/firebase.js",
+          "renderedLength": 72,
+          "originalLength": 1144
+        },
+        {
+          "id": "/src/firebase/liveStateWriter.js",
+          "renderedLength": 4158,
+          "originalLength": 4683
+        },
+        {
+          "id": "/src/firebase/matchSync.js",
+          "renderedLength": 208,
+          "originalLength": 338
+        },
+        {
+          "id": "/src/firebase/projectConfig.js",
+          "renderedLength": 425,
+          "originalLength": 433
+        },
+        {
+          "id": "/src/firebase/resultPersistence.js",
+          "renderedLength": 1837,
+          "originalLength": 2227
+        },
+        {
+          "id": "/src/firebase/tournamentMatchManagement.js",
+          "renderedLength": 1276,
+          "originalLength": 1630
+        },
+        {
+          "id": "/src/firebase/userManagement.js",
+          "renderedLength": 5856,
+          "originalLength": 6064
+        },
+        {
+          "id": "/src/index.css",
+          "renderedLength": 0,
+          "originalLength": 45016
+        },
+        {
+          "id": "/src/logic/scoringEngine.js",
+          "renderedLength": 17713,
+          "originalLength": 17794
+        },
+        {
+          "id": "/src/main.jsx",
+          "renderedLength": 531,
+          "originalLength": 700
+        },
+        {
+          "id": "/src/pages/AccountScreens.css",
+          "renderedLength": 0,
+          "originalLength": 1258
+        },
+        {
+          "id": "/src/pages/AdminPanel.css",
+          "renderedLength": 0,
+          "originalLength": 9759
+        },
+        {
+          "id": "/src/pages/AdminPanel.jsx",
+          "renderedLength": 22975,
+          "originalLength": 22258
+        },
+        {
+          "id": "/src/pages/LoginScreen.jsx",
+          "renderedLength": 5052,
+          "originalLength": 4085
+        },
+        {
+          "id": "/src/pages/MainMenu.jsx",
+          "renderedLength": 3401,
+          "originalLength": 2607
+        },
+        {
+          "id": "/src/pages/MatchCreatorScreen.jsx",
+          "renderedLength": 11824,
+          "originalLength": 10266
+        },
+        {
+          "id": "/src/pages/MatchHistoryScreen.jsx",
+          "renderedLength": 6106,
+          "originalLength": 5007
+        },
+        {
+          "id": "/src/pages/OfflineRecoveryScreen.jsx",
+          "renderedLength": 5471,
+          "originalLength": 4200
+        },
+        {
+          "id": "/src/pages/PendingApprovalScreen.jsx",
+          "renderedLength": 4651,
+          "originalLength": 3822
+        },
+        {
+          "id": "/src/pages/ProjectorView.jsx",
+          "renderedLength": 3937,
+          "originalLength": 4623
+        },
+        {
+          "id": "/src/pages/ResultsScreen.jsx",
+          "renderedLength": 6911,
+          "originalLength": 6962
+        },
+        {
+          "id": "/src/pages/ScoreboardScreen.jsx",
+          "renderedLength": 58929,
+          "originalLength": 61459
+        },
+        {
+          "id": "/src/pages/TeamRegistrationScreen.jsx",
+          "renderedLength": 8820,
+          "originalLength": 8256
+        },
+        {
+          "id": "/src/pages/TournamentManagementScreen.jsx",
+          "renderedLength": 7022,
+          "originalLength": 5166
+        },
+        {
+          "id": "/src/pages/TournamentSetupScreen.jsx",
+          "renderedLength": 3683,
+          "originalLength": 2610
+        },
+        {
+          "id": "/src/pages/UserGuideScreen.jsx",
+          "renderedLength": 5204,
+          "originalLength": 3615
+        },
+        {
+          "id": "/src/pages/UserManagement.jsx",
+          "renderedLength": 13562,
+          "originalLength": 9994
+        },
+        {
+          "id": "/src/redux/gameSlice.js",
+          "renderedLength": 2150,
+          "originalLength": 2266
+        },
+        {
+          "id": "/src/redux/hooks/useDeviceStatus.js",
+          "renderedLength": 1400,
+          "originalLength": 1600
+        },
+        {
+          "id": "/src/redux/store.js",
+          "renderedLength": 686,
+          "originalLength": 790
+        },
+        {
+          "id": "/src/utils/accountPolicy.js",
+          "renderedLength": 3371,
+          "originalLength": 3422
+        },
+        {
+          "id": "/src/utils/activeTournamentSubscription.js",
+          "renderedLength": 2121,
+          "originalLength": 2130
+        },
+        {
+          "id": "/src/utils/adminLiveVerification.js",
+          "renderedLength": 1436,
+          "originalLength": 1458
+        },
+        {
+          "id": "/src/utils/appVersion.js",
+          "renderedLength": 1618,
+          "originalLength": 1566
+        },
+        {
+          "id": "/src/utils/audioAssignmentTransaction.js",
+          "renderedLength": 1644,
+          "originalLength": 1795
+        },
+        {
+          "id": "/src/utils/audioManagement.js",
+          "renderedLength": 8317,
+          "originalLength": 8542
+        },
+        {
+          "id": "/src/utils/audioPanelState.js",
+          "renderedLength": 3474,
+          "originalLength": 3664
+        },
+        {
+          "id": "/src/utils/device.js",
+          "renderedLength": 3287,
+          "originalLength": 3324
+        },
+        {
+          "id": "/src/utils/deviceAccountIdentity.js",
+          "renderedLength": 1452,
+          "originalLength": 1474
+        },
+        {
+          "id": "/src/utils/deviceAuthority.js",
+          "renderedLength": 2086,
+          "originalLength": 2122
+        },
+        {
+          "id": "/src/utils/deviceRegistration.js",
+          "renderedLength": 4535,
+          "originalLength": 4750
+        },
+        {
+          "id": "/src/utils/durableRecovery.js",
+          "renderedLength": 9255,
+          "originalLength": 9405
+        },
+        {
+          "id": "/src/utils/guideAccess.js",
+          "renderedLength": 1889,
+          "originalLength": 2074
+        },
+        {
+          "id": "/src/utils/guideContent.js",
+          "renderedLength": 39235,
+          "originalLength": 39250
+        },
+        {
+          "id": "/src/utils/guideContext.js",
+          "renderedLength": 134,
+          "originalLength": 169
+        },
+        {
+          "id": "/src/utils/historyDocumentSize.js",
+          "renderedLength": 1043,
+          "originalLength": 1058
+        },
+        {
+          "id": "/src/utils/historyResultTransaction.js",
+          "renderedLength": 3663,
+          "originalLength": 3822
+        },
+        {
+          "id": "/src/utils/latestStateSync.js",
+          "renderedLength": 2582,
+          "originalLength": 2590
+        },
+        {
+          "id": "/src/utils/liveMatchListener.js",
+          "renderedLength": 1185,
+          "originalLength": 1207
+        },
+        {
+          "id": "/src/utils/matchManagementTransaction.js",
+          "renderedLength": 4649,
+          "originalLength": 4835
+        },
+        {
+          "id": "/src/utils/prematchData.js",
+          "renderedLength": 2046,
+          "originalLength": 2212
+        },
+        {
+          "id": "/src/utils/primaryAuthority.js",
+          "renderedLength": 4279,
+          "originalLength": 4941
+        },
+        {
+          "id": "/src/utils/primaryHandover.js",
+          "renderedLength": 652,
+          "originalLength": 706
+        },
+        {
+          "id": "/src/utils/publicProjections.js",
+          "renderedLength": 1685,
+          "originalLength": 1784
+        },
+        {
+          "id": "/src/utils/pullStage.js",
+          "renderedLength": 167,
+          "originalLength": 175
+        },
+        {
+          "id": "/src/utils/pullStateValidation.js",
+          "renderedLength": 980,
+          "originalLength": 1055
+        },
+        {
+          "id": "/src/utils/rallyHistory.js",
+          "renderedLength": 13640,
+          "originalLength": 13752
+        },
+        {
+          "id": "/src/utils/readinessPlanning.js",
+          "renderedLength": 2137,
+          "originalLength": 2181
+        },
+        {
+          "id": "/src/utils/readinessVerification.js",
+          "renderedLength": 3240,
+          "originalLength": 3308
+        },
+        {
+          "id": "/src/utils/recoveryFingerprint.js",
+          "renderedLength": 2400,
+          "originalLength": 2405
+        },
+        {
+          "id": "/src/utils/recoveryTabLock.js",
+          "renderedLength": 623,
+          "originalLength": 632
+        },
+        {
+          "id": "/src/utils/resultAcknowledgement.js",
+          "renderedLength": 382,
+          "originalLength": 448
+        },
+        {
+          "id": "/src/utils/resultIdentity.js",
+          "renderedLength": 1024,
+          "originalLength": 1053
+        },
+        {
+          "id": "/src/utils/rolePolicy.js",
+          "renderedLength": 923,
+          "originalLength": 953
+        },
+        {
+          "id": "/src/utils/scoreboardView.js",
+          "renderedLength": 3682,
+          "originalLength": 3746
+        },
+        {
+          "id": "/src/utils/speak.js",
+          "renderedLength": 1037,
+          "originalLength": 1046
+        },
+        {
+          "id": "/src/utils/syncMatchManually.js",
+          "renderedLength": 2314,
+          "originalLength": 3092
+        },
+        {
+          "id": "/src/utils/tournament.js",
+          "renderedLength": 5579,
+          "originalLength": 6716
+        },
+        {
+          "id": "/src/utils/tournamentDataCache.js",
+          "renderedLength": 6529,
+          "originalLength": 6566
+        },
+        {
+          "id": "/src/utils/tournamentDisplay.js",
+          "renderedLength": 320,
+          "originalLength": 328
+        },
+        {
+          "id": "/src/utils/tournamentReadiness.js",
+          "renderedLength": 19379,
+          "originalLength": 20187
+        },
+        {
+          "id": "/src/utils/tournamentSwitchValidation.js",
+          "renderedLength": 970,
+          "originalLength": 978
+        },
+        {
+          "id": "/src/utils/updateSafety.js",
+          "renderedLength": 6261,
+          "originalLength": 6360
+        },
+        {
+          "id": "/src/utils/useAdminAccounts.js",
+          "renderedLength": 1618,
+          "originalLength": 1737
+        },
+        {
+          "id": "/src/utils/useMatchAudio.js",
+          "renderedLength": 5442,
+          "originalLength": 5730
+        },
+        {
+          "id": "/src/utils/useRecoveryTabLock.js",
+          "renderedLength": 652,
+          "originalLength": 739
+        },
+        {
+          "id": "/src/utils/userProfile.js",
+          "renderedLength": 940,
+          "originalLength": 998
+        },
+        {
+          "id": "/src/utils/useTournamentData.js",
+          "renderedLength": 1309,
+          "originalLength": 1563
+        },
+        {
+          "id": "/src/utils/useUpdateGate.js",
+          "renderedLength": 1026,
+          "originalLength": 1189
+        },
+        {
+          "id": "/src/utils/utility.js",
+          "renderedLength": 14296,
+          "originalLength": 15396
+        },
+        {
+          "id": "/src/utils/versionChecker.js",
+          "renderedLength": 3096,
+          "originalLength": 3287
+        },
+        {
+          "id": "/src/utils/versionContext.js",
+          "renderedLength": 309,
+          "originalLength": 349
+        },
+        {
+          "id": "\u0000commonjsHelpers.js",
+          "renderedLength": 140,
+          "originalLength": 1424
+        },
+        {
+          "id": "\u0000vite/modulepreload-polyfill.js",
+          "renderedLength": 1168,
+          "originalLength": 1168
+        }
+      ]
+    }
+  ],
+  "graph": [
+    {
+      "id": "/index.html",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000vite/modulepreload-polyfill.js",
+        "/src/main.jsx"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/app/dist/esm/index.esm.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/@firebase/component/dist/esm/index.esm.js",
+        "/node_modules/@firebase/logger/dist/esm/index.esm.js",
+        "/node_modules/@firebase/util/dist/index.esm.js",
+        "/node_modules/idb/build/index.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/auth/dist/esm/index-36fcbc82.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/@firebase/app/dist/esm/index.esm.js",
+        "/node_modules/@firebase/util/dist/index.esm.js",
+        "/node_modules/@firebase/logger/dist/esm/index.esm.js",
+        "/node_modules/@firebase/component/dist/esm/index.esm.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/auth/dist/esm/index.js",
+      "isExternal": false,
+      "isIncluded": false,
+      "imports": [
+        "/node_modules/@firebase/auth/dist/esm/index-36fcbc82.js",
+        "/node_modules/@firebase/app/dist/esm/index.esm.js",
+        "/node_modules/@firebase/util/dist/index.esm.js",
+        "/node_modules/@firebase/logger/dist/esm/index.esm.js",
+        "/node_modules/@firebase/component/dist/esm/index.esm.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/component/dist/esm/index.esm.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/@firebase/util/dist/index.esm.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/firestore/dist/common-3cb50c20.esm.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/@firebase/app/dist/esm/index.esm.js",
+        "/node_modules/@firebase/util/dist/index.esm.js",
+        "/node_modules/@firebase/webchannel-wrapper/dist/bloom-blob/esm/bloom_blob_es2018.js",
+        "/node_modules/@firebase/logger/dist/esm/index.esm.js",
+        "/node_modules/@firebase/webchannel-wrapper/dist/webchannel-blob/esm/webchannel_blob_es2018.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/firestore/dist/index.esm.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/@firebase/app/dist/esm/index.esm.js",
+        "/node_modules/@firebase/component/dist/esm/index.esm.js",
+        "/node_modules/@firebase/firestore/dist/common-3cb50c20.esm.js",
+        "/node_modules/@firebase/util/dist/index.esm.js",
+        "/node_modules/@firebase/webchannel-wrapper/dist/bloom-blob/esm/bloom_blob_es2018.js",
+        "/node_modules/@firebase/logger/dist/esm/index.esm.js",
+        "/node_modules/@firebase/webchannel-wrapper/dist/webchannel-blob/esm/webchannel_blob_es2018.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/logger/dist/esm/index.esm.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/util/dist/index.esm.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/@firebase/util/dist/postinstall.mjs"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/util/dist/postinstall.mjs",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/webchannel-wrapper/dist/bloom-blob/esm/bloom_blob_es2018.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@firebase/webchannel-wrapper/dist/webchannel-blob/esm/webchannel_blob_es2018.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/@reduxjs/toolkit/dist/redux-toolkit.modern.mjs",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/redux/dist/redux.mjs",
+        "/node_modules/immer/dist/immer.mjs",
+        "/node_modules/reselect/dist/reselect.mjs",
+        "/node_modules/redux-thunk/dist/redux-thunk.mjs"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/firebase/app/dist/esm/index.esm.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/@firebase/app/dist/esm/index.esm.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/firebase/auth/dist/esm/index.esm.js",
+      "isExternal": false,
+      "isIncluded": false,
+      "imports": [
+        "/node_modules/@firebase/auth/dist/esm/index.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+      "isExternal": false,
+      "isIncluded": false,
+      "imports": [
+        "/node_modules/@firebase/firestore/dist/index.esm.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/idb/build/index.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/idb/build/wrap-idb-value.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/idb/build/wrap-idb-value.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/immer/dist/immer.mjs",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/react-dom/cjs/react-dom-client.production.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/react-dom/cjs/react-dom-client.production.js?commonjs-exports",
+        "/node_modules/scheduler/index.js",
+        "/node_modules/react/index.js",
+        "/node_modules/react-dom/index.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react-dom/cjs/react-dom-client.production.js?commonjs-exports",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/react-dom/cjs/react-dom.production.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/react-dom/cjs/react-dom.production.js?commonjs-exports",
+        "/node_modules/react/index.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react-dom/cjs/react-dom.production.js?commonjs-exports",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/react-dom/client.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/react-dom/client.js?commonjs-module",
+        "/node_modules/react-dom/cjs/react-dom-client.production.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react-dom/client.js?commonjs-es-import",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "/node_modules/react-dom/client.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react-dom/client.js?commonjs-module",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/react-dom/index.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/react-dom/index.js?commonjs-module",
+        "/node_modules/react-dom/cjs/react-dom.production.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react-dom/index.js?commonjs-module",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/react-redux/dist/react-redux.mjs",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "\u0000/node_modules/use-sync-external-store/with-selector.js?commonjs-es-import"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/react/cjs/react-jsx-runtime.production.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/react/cjs/react-jsx-runtime.production.js?commonjs-exports"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react/cjs/react-jsx-runtime.production.js?commonjs-exports",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/react/cjs/react.production.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/react/cjs/react.production.js?commonjs-exports"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react/cjs/react.production.js?commonjs-exports",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/react/index.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/react/index.js?commonjs-module",
+        "/node_modules/react/cjs/react.production.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react/index.js?commonjs-es-import",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "/node_modules/react/index.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react/index.js?commonjs-module",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/react/jsx-runtime.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-module",
+        "/node_modules/react/cjs/react-jsx-runtime.production.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "/node_modules/react/jsx-runtime.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/react/jsx-runtime.js?commonjs-module",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/redux-thunk/dist/redux-thunk.mjs",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/redux/dist/redux.mjs",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/reselect/dist/reselect.mjs",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/scheduler/cjs/scheduler.production.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/scheduler/cjs/scheduler.production.js?commonjs-exports"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/scheduler/cjs/scheduler.production.js?commonjs-exports",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/scheduler/index.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/scheduler/index.js?commonjs-module",
+        "/node_modules/scheduler/cjs/scheduler.production.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/scheduler/index.js?commonjs-module",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/use-sync-external-store/cjs/use-sync-external-store-with-selector.production.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/use-sync-external-store/cjs/use-sync-external-store-with-selector.production.js?commonjs-exports",
+        "/node_modules/react/index.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/use-sync-external-store/cjs/use-sync-external-store-with-selector.production.js?commonjs-exports",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/node_modules/use-sync-external-store/with-selector.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "\u0000/node_modules/use-sync-external-store/with-selector.js?commonjs-module",
+        "/node_modules/use-sync-external-store/cjs/use-sync-external-store-with-selector.production.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/use-sync-external-store/with-selector.js?commonjs-es-import",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000commonjsHelpers.js",
+        "/node_modules/use-sync-external-store/with-selector.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000/node_modules/use-sync-external-store/with-selector.js?commonjs-module",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/App.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/useRecoveryTabLock.js",
+        "/src/pages/OfflineRecoveryScreen.jsx",
+        "/src/firebase/firebase.js",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/device.js",
+        "/src/redux/hooks/useDeviceStatus.js",
+        "/src/pages/ScoreboardScreen.jsx",
+        "/src/pages/ProjectorView.jsx",
+        "/src/pages/MainMenu.jsx",
+        "/src/pages/AdminPanel.jsx",
+        "/src/components/TopBar.jsx",
+        "/node_modules/firebase/auth/dist/esm/index.esm.js",
+        "/src/utils/rolePolicy.js",
+        "/src/utils/scoreboardView.js",
+        "/src/redux/store.js",
+        "/src/redux/gameSlice.js",
+        "/src/firebase/auth.js",
+        "/src/pages/LoginScreen.jsx",
+        "/src/pages/PendingApprovalScreen.jsx",
+        "/src/utils/accountPolicy.js",
+        "/src/pages/ResultsScreen.jsx",
+        "/src/pages/TeamRegistrationScreen.jsx",
+        "/src/pages/MatchCreatorScreen.jsx",
+        "/src/pages/TournamentSetupScreen.jsx",
+        "/src/pages/MatchHistoryScreen.jsx",
+        "/src/pages/TournamentManagementScreen.jsx",
+        "/src/utils/tournament.js",
+        "/src/utils/useTournamentData.js",
+        "/src/components/ApplicationVersion.jsx",
+        "/src/utils/useUpdateGate.js",
+        "/src/utils/updateSafety.js",
+        "/src/pages/UserGuideScreen.jsx",
+        "/src/utils/guideContext.js",
+        "/src/utils/guideAccess.js",
+        "/src/utils/versionContext.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/ActiveTournamentBanner.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/tournament.js",
+        "/src/utils/tournamentDisplay.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/AdminAudioSection.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/audioPanelState.js",
+        "/src/utils/deviceAccountIdentity.js",
+        "/src/components/DeviceAccountIdentity.jsx",
+        "/src/components/GuideHelp.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/AdminDeviceCard.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/components/UiIcon.jsx",
+        "/src/components/DeviceAccountIdentity.jsx",
+        "/src/utils/deviceAccountIdentity.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/ApplicationVersion.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/appVersion.js",
+        "/src/utils/versionContext.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/AudioPlaybackStatus.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/BackButton.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/components/UiIcon.jsx"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/CenterPanel.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/components/PrematchPanel.jsx"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/DeviceAccountIdentity.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/GuideHelp.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/guideContext.js",
+        "/src/utils/guideAccess.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/LeftTeamPanel.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/MatchHistoryView.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/components/MiniCourt.jsx",
+        "/src/utils/rallyHistory.js",
+        "/src/utils/utility.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/MiniCourt.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/rallyHistory.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/PrematchPanel.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/components/GuideHelp.js",
+        "/node_modules/react-redux/dist/react-redux.mjs",
+        "/src/utils/tournament.js",
+        "/src/redux/gameSlice.js",
+        "/src/utils/utility.js",
+        "/src/utils/tournamentDataCache.js",
+        "/src/utils/prematchData.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/RightTeamPanel.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/RoundDisclosure.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/components/UiIcon.jsx"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/ScoreboardLayout.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/components/LeftTeamPanel.jsx",
+        "/src/components/RightTeamPanel.jsx",
+        "/src/components/CenterPanel.jsx",
+        "/src/components/SetPopup.jsx",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/utility.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/SetPopup.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/TopBar.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/components/BackButton.jsx"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/TournamentReadiness.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js",
+        "/src/utils/tournament.js",
+        "/src/utils/appVersion.js",
+        "/src/utils/tournamentReadiness.js",
+        "/src/utils/readinessVerification.js",
+        "/src/utils/readinessPlanning.js",
+        "/src/components/GuideHelp.js",
+        "/src/utils/adminLiveVerification.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/UiIcon.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/components/VersionManager.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/appVersion.js",
+        "/src/utils/versionChecker.js",
+        "/src/utils/useUpdateGate.js",
+        "/src/utils/durableRecovery.js",
+        "/src/utils/versionContext.js",
+        "/src/components/GuideHelp.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/accountRegistration.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/firebase/auth/dist/esm/index.esm.js",
+        "/src/utils/accountPolicy.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/audioAssignment.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js",
+        "/src/utils/tournament.js",
+        "/src/utils/audioAssignmentTransaction.js",
+        "/src/firebase/auth.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/auth.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/firebase/auth/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/firebase.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/firebase/app/dist/esm/index.esm.js",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/projectConfig.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/liveStateWriter.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/publicProjections.js",
+        "/src/utils/durableRecovery.js",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/deviceAuthority.js",
+        "/src/utils/historyDocumentSize.js",
+        "/src/utils/rallyHistory.js",
+        "/src/utils/audioManagement.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/matchSync.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/firebase/firebase.js",
+        "/src/firebase/auth.js",
+        "/src/firebase/liveStateWriter.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/projectConfig.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/resultPersistence.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js",
+        "/src/utils/primaryAuthority.js",
+        "/src/utils/historyDocumentSize.js",
+        "/src/utils/historyResultTransaction.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/tournamentMatchManagement.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js",
+        "/src/utils/tournament.js",
+        "/src/utils/matchManagementTransaction.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/firebase/userManagement.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/accountPolicy.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/index.css",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/logic/scoringEngine.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/rallyHistory.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/main.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "\u0000/node_modules/react-dom/client.js?commonjs-es-import",
+        "/node_modules/react-redux/dist/react-redux.mjs",
+        "/src/redux/store.js",
+        "/src/App.jsx",
+        "/src/components/VersionManager.jsx",
+        "/src/index.css"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/AccountScreens.css",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/AdminPanel.css",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/AdminPanel.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/useUpdateGate.js",
+        "/src/utils/publicProjections.js",
+        "/src/pages/AdminPanel.css",
+        "/src/pages/UserManagement.jsx",
+        "/src/components/AdminDeviceCard.jsx",
+        "/src/components/AdminAudioSection.jsx",
+        "/src/components/GuideHelp.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/firebase/firebase.js",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/tournament.js",
+        "/src/utils/accountPolicy.js",
+        "/src/utils/deviceAuthority.js",
+        "/src/utils/primaryHandover.js",
+        "/src/utils/audioManagement.js",
+        "/src/utils/audioPanelState.js",
+        "/src/firebase/audioAssignment.js",
+        "/src/utils/device.js",
+        "/src/firebase/auth.js",
+        "/src/utils/useAdminAccounts.js",
+        "/src/utils/deviceAccountIdentity.js",
+        "/src/utils/adminLiveVerification.js",
+        "/src/components/ApplicationVersion.jsx",
+        "/src/components/TournamentReadiness.jsx",
+        "/src/utils/tournamentReadiness.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/LoginScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/useUpdateGate.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/auth/dist/esm/index.esm.js",
+        "/src/firebase/auth.js",
+        "/src/firebase/accountRegistration.js",
+        "/src/pages/AccountScreens.css"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/MainMenu.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/node_modules/firebase/auth/dist/esm/index.esm.js",
+        "/src/firebase/auth.js",
+        "/src/components/ActiveTournamentBanner.jsx",
+        "/src/utils/rolePolicy.js",
+        "/src/utils/userProfile.js",
+        "/src/components/UiIcon.jsx",
+        "/src/utils/useUpdateGate.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/MatchCreatorScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/useUpdateGate.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/tournament.js",
+        "/src/utils/useTournamentData.js",
+        "/src/utils/tournamentDataCache.js",
+        "/src/utils/utility.js",
+        "/src/firebase/tournamentMatchManagement.js",
+        "/src/components/ActiveTournamentBanner.jsx",
+        "/src/components/UiIcon.jsx",
+        "/src/components/RoundDisclosure.jsx"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/MatchHistoryScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/components/MatchHistoryView.jsx",
+        "/src/utils/tournament.js",
+        "/src/utils/utility.js",
+        "/src/utils/rallyHistory.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/OfflineRecoveryScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/components/GuideHelp.js",
+        "/src/utils/durableRecovery.js",
+        "/src/components/MatchHistoryView.jsx",
+        "/src/utils/useUpdateGate.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/PendingApprovalScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/useUpdateGate.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/node_modules/firebase/auth/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js",
+        "/src/firebase/auth.js",
+        "/src/firebase/userManagement.js",
+        "/src/pages/AccountScreens.css"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/ProjectorView.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/components/ScoreboardLayout.jsx",
+        "/src/utils/tournament.js",
+        "/src/components/ActiveTournamentBanner.jsx",
+        "/src/utils/useMatchAudio.js",
+        "/src/components/AudioPlaybackStatus.jsx",
+        "/src/components/GuideHelp.js",
+        "/src/utils/scoreboardView.js",
+        "/src/utils/useUpdateGate.js",
+        "/src/utils/updateSafety.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/ResultsScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/utility.js",
+        "/src/utils/tournament.js",
+        "/src/components/ActiveTournamentBanner.jsx"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/ScoreboardScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/node_modules/react-redux/dist/react-redux.mjs",
+        "/src/redux/gameSlice.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/useMatchAudio.js",
+        "/src/utils/audioManagement.js",
+        "/src/components/AudioPlaybackStatus.jsx",
+        "/src/components/GuideHelp.js",
+        "/src/redux/store.js",
+        "/src/utils/device.js",
+        "/src/firebase/matchSync.js",
+        "/src/components/CenterPanel.jsx",
+        "/src/components/LeftTeamPanel.jsx",
+        "/src/components/RightTeamPanel.jsx",
+        "/src/components/SetPopup.jsx",
+        "/src/utils/syncMatchManually.js",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js",
+        "/src/utils/utility.js",
+        "/src/components/ScoreboardLayout.jsx",
+        "/src/components/MatchHistoryView.jsx",
+        "/src/utils/latestStateSync.js",
+        "/src/utils/tournament.js",
+        "/src/utils/resultIdentity.js",
+        "/src/components/ActiveTournamentBanner.jsx",
+        "/src/utils/primaryAuthority.js",
+        "/src/firebase/resultPersistence.js",
+        "/src/utils/deviceAuthority.js",
+        "/src/utils/historyResultTransaction.js",
+        "/src/utils/resultAcknowledgement.js",
+        "/src/utils/pullStage.js",
+        "/src/utils/liveMatchListener.js",
+        "/src/utils/primaryHandover.js",
+        "/src/utils/useTournamentData.js",
+        "/src/utils/tournamentDataCache.js",
+        "/src/utils/rallyHistory.js",
+        "/src/utils/scoreboardView.js",
+        "/src/utils/durableRecovery.js",
+        "/src/utils/useUpdateGate.js",
+        "/src/utils/updateSafety.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/TeamRegistrationScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/useUpdateGate.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/tournament.js",
+        "/src/utils/useTournamentData.js",
+        "/src/utils/tournamentDataCache.js",
+        "/src/components/ActiveTournamentBanner.jsx"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/TournamentManagementScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/useUpdateGate.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/tournament.js",
+        "/src/utils/durableRecovery.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/TournamentSetupScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/useUpdateGate.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/tournament.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/UserGuideScreen.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/guideContext.js",
+        "/src/utils/guideAccess.js",
+        "/src/utils/appVersion.js",
+        "/src/components/GuideHelp.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/pages/UserManagement.jsx",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/jsx-runtime.js?commonjs-es-import",
+        "/src/utils/useUpdateGate.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js",
+        "/src/firebase/auth.js",
+        "/src/firebase/userManagement.js",
+        "/src/utils/accountPolicy.js",
+        "/src/pages/AccountScreens.css"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/redux/gameSlice.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/@reduxjs/toolkit/dist/redux-toolkit.modern.mjs",
+        "/src/logic/scoringEngine.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/redux/hooks/useDeviceStatus.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/firebase/firebase.js",
+        "/src/firebase/auth.js",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/device.js",
+        "/src/utils/deviceRegistration.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/redux/store.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/@reduxjs/toolkit/dist/redux-toolkit.modern.mjs",
+        "/src/redux/gameSlice.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/accountPolicy.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/activeTournamentSubscription.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/adminLiveVerification.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/appVersion.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/audioAssignmentTransaction.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/publicProjections.js",
+        "/src/utils/audioManagement.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/audioManagement.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/deviceAuthority.js",
+        "/src/utils/rallyHistory.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/audioPanelState.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/audioManagement.js",
+        "/src/utils/deviceAuthority.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/device.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/deviceAccountIdentity.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/deviceAuthority.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/deviceRegistration.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/useUpdateGate.js",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/rolePolicy.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/durableRecovery.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/recoveryFingerprint.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/guideAccess.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/guideContent.js",
+        "/src/utils/rolePolicy.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/guideContent.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/guideContext.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/index.js?commonjs-es-import"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/historyDocumentSize.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/historyResultTransaction.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/publicProjections.js",
+        "/src/utils/durableRecovery.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/latestStateSync.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/liveMatchListener.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/matchManagementTransaction.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/utility.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/prematchData.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/utility.js",
+        "/src/utils/tournamentDataCache.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/primaryAuthority.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/publicProjections.js",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js",
+        "/src/firebase/auth.js",
+        "/src/utils/tournament.js",
+        "/src/utils/deviceAuthority.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/primaryHandover.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/publicProjections.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/audioManagement.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/pullStage.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/pullStateValidation.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/resultIdentity.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/rallyHistory.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/readinessPlanning.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/readinessVerification.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/tournamentDataCache.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/recoveryFingerprint.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/recoveryTabLock.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/resultAcknowledgement.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/rallyHistory.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/resultIdentity.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/rolePolicy.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/scoreboardView.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/speak.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/syncMatchManually.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js",
+        "/src/redux/gameSlice.js",
+        "/src/utils/tournament.js",
+        "/src/utils/primaryAuthority.js",
+        "/src/utils/pullStateValidation.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/tournament.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/firebase/firebase.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/tournamentSwitchValidation.js",
+        "/src/utils/publicProjections.js",
+        "/src/utils/audioManagement.js",
+        "/src/utils/activeTournamentSubscription.js",
+        "/src/utils/scoreboardView.js",
+        "/src/utils/useUpdateGate.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/tournamentDataCache.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/tournamentDisplay.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/tournamentReadiness.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/rolePolicy.js",
+        "/src/utils/accountPolicy.js",
+        "/src/utils/deviceAuthority.js",
+        "/src/utils/audioManagement.js",
+        "/src/utils/tournamentSwitchValidation.js",
+        "/src/utils/prematchData.js",
+        "/src/utils/utility.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/tournamentSwitchValidation.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/updateSafety.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/deviceAuthority.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/useAdminAccounts.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/firebase/firebase.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/useMatchAudio.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/useUpdateGate.js",
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/tournament.js",
+        "/src/utils/audioManagement.js",
+        "/src/utils/speak.js",
+        "/src/utils/device.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/useRecoveryTabLock.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/recoveryTabLock.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/userProfile.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/rolePolicy.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/useTournamentData.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/node_modules/firebase/firestore/dist/esm/index.esm.js",
+        "/src/utils/tournament.js",
+        "/src/utils/tournamentDataCache.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/useUpdateGate.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/index.js?commonjs-es-import",
+        "/src/utils/updateSafety.js",
+        "/src/utils/durableRecovery.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/utility.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/rallyHistory.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/versionChecker.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "/src/utils/appVersion.js"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "/src/utils/versionContext.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [
+        "\u0000/node_modules/react/index.js?commonjs-es-import"
+      ],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000commonjsHelpers.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    },
+    {
+      "id": "\u0000vite/modulepreload-polyfill.js",
+      "isExternal": false,
+      "isIncluded": true,
+      "imports": [],
+      "dynamicImports": []
+    }
+  ],
+  "evidence": {
+    "mode": "production",
+    "viteVersion": "7.3.8",
+    "firestoreVersion": "4.11.0",
+    "lockSha256": "dbb93d62c4e945c389d1fd7057faef41013a477ddc5b3f2e4439d66acaf8716b",
+    "existingArtifact": "dist/assets/index-vgz6K5c0.js",
+    "existingArtifactBytes": 853309,
+    "existingArtifactSha256": "c87d7b4faec1c53b5f2720f93e219a7b8f847a95355e64e1e98ed0f9551b20c1",
+    "rebuiltArtifact": "assets/index-BSwNBWXF.js",
+    "rebuiltArtifactBytes": 853309,
+    "rebuiltArtifactSha256": "f151287e653988159a91b53ac9b8ea72604a5e4dd0a236b56e582781f42c5fca",
+    "normalizeOnly": [
+      "buildId",
+      "builtAt",
+      "commit"
+    ],
+    "existingNormalizedSha256": "64625893edadcfc574ee67a071a740582cb758c2bd93604e8e6022250c555d79",
+    "rebuiltNormalizedSha256": "64625893edadcfc574ee67a071a740582cb758c2bd93604e8e6022250c555d79",
+    "normalizedEqual": true,
+    "staticMarkers": {
+      "@grpc/grpc-js": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "@grpc/proto-loader": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "protobufjs": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "getAuthContext": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "requireClientCertificate": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "ServerCredentials": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "bindAsync": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "createWebChannelTransport": {
+        "existing": true,
+        "rebuilt": true
+      },
+      "WebChannelConnection": {
+        "existing": true,
+        "rebuilt": true
+      },
+      "webchannel": {
+        "existing": true,
+        "rebuilt": true
+      },
+      "google.firestore.v1.Firestore": {
+        "existing": true,
+        "rebuilt": true
+      },
+      "/google.firestore.v1.Firestore/": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "Listen/channel": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "Write/channel": {
+        "existing": false,
+        "rebuilt": false
+      },
+      "batchGet": {
+        "existing": true,
+        "rebuilt": true
+      },
+      "XMLHttpRequest": {
+        "existing": true,
+        "rebuilt": true
+      }
+    }
+  }
+}
