@@ -3,7 +3,7 @@ import GuideHelp from "./GuideHelp.js";
 import { useDispatch, useStore } from "react-redux";
 import { useActiveTournament } from "../utils/tournament";
 import { loadPrematch, setFirstServerTeam, startMatch, swapTeams } from "../redux/gameSlice";
-import { getActiveTournamentRound, getFinalConflict, getMatchDisplayLabel, getSelectableMatches, getTournamentMatchRound, isMatchCompleted, isMatchReady } from "../utils/utility";
+import { getStartingRoundIssue, getActiveTournamentRound, getFinalConflict, getMatchDisplayLabel, getSelectableMatches, getTournamentMatchRound, isMatchCompleted, isMatchReady } from "../utils/utility";
 import { tournamentDataReady } from "../utils/tournamentDataCache";
 import { getConfirmedPrematchOptions, getPrematchPayload, isPreparedMatchEligible } from "../utils/prematchData";
 
@@ -24,7 +24,8 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
   const selectableMatches = getConfirmedPrematchOptions(data, activeTournament);
   // Stale options are visible for reference only; they cannot be selected.
   const displayMatches = ready ? selectableMatches : getSelectableMatches(matches, results, teams, activeTournament.firstRound, false);
-  const activeRound = ready ? getActiveTournamentRound(matches, results) : null;
+  const activeRound = ready ? getActiveTournamentRound(matches, results, activeTournament.firstRound, teams) : null;
+  const configurationIssue = getStartingRoundIssue(activeTournament);
   const activeRoundHasMissingTeams = ready && matches.some(match => getTournamentMatchRound(match) === activeRound && !isMatchCompleted(match, results) && !isMatchReady(match, teams));
   const finalConflict = getFinalConflict(matches, results);
   const selectedMatchIsSelectable = isPreparedMatchEligible(data, activeTournament, game);
@@ -77,6 +78,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
             </div>
 
             {!ready && <div className="round-info" role="status">{failed ? failed.error : loadingTournamentData ? "Loading tournament data..." : "Tournament data is stale or not yet server-confirmed. Match selection and Start Match are disabled."}</div>}
+            {configurationIssue && <div className="round-info" role="alert">{configurationIssue} Starting a new match is disabled.</div>}
             <button className="utility-btn" disabled={loadingTournamentData} onClick={() => cache.refresh(activeTournament.id)}>Refresh Tournament Data</button>
             {ready && game.prematch.matchId && !selectedMatchIsSelectable && <div className="round-info">The prepared match or its teams have changed. Select an eligible match again before starting.</div>}
             {selectionError && (

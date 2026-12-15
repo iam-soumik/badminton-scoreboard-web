@@ -1,10 +1,10 @@
-import { getSelectableMatches, getTournamentMatchRound } from "./utility.js";
+import { getStartingRoundIssue, getSelectableMatches, getTournamentMatchRound } from "./utility.js";
 import { tournamentDataReady } from "./tournamentDataCache.js";
 
 const validTeam = team => Boolean(team && typeof team.teamName === "string" && Array.isArray(team.players) && team.players.length === 2 && team.players.every(name => typeof name === "string" && name.trim()));
 
 export function getConfirmedPrematchOptions(data, tournament) {
-  if (!tournament?._serverVerified || !tournamentDataReady(data)) return [];
+  if (!tournament?._serverVerified || !tournamentDataReady(data) || getStartingRoundIssue(tournament)) return [];
   const teams = data.teams.records.filter(validTeam);
   return getSelectableMatches(data.matches.records, data.results.records, teams, tournament.firstRound, true);
 }

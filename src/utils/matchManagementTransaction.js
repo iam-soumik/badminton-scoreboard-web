@@ -1,4 +1,4 @@
-import { getFinalConflict, getMatchLabels, getFinalParticipants, getTournamentMatchRound, getTournamentMatchSequence, isMatchCompleted, normalizeRound } from "./utility.js";
+import { getStartingRoundIssue, getSuper32PriorWinners, getFinalConflict, getMatchLabels, getFinalParticipants, getTournamentMatchRound, getTournamentMatchSequence, isMatchCompleted, normalizeRound } from "./utility.js";
 
 // Every supported match-management mutation serializes on the tournament-local
 // guard. Read it BEFORE the server scan so a concurrent mutation forces retry.
@@ -9,6 +9,8 @@ export async function mutateTournamentMatch({ transaction, refs, readMatches, re
   const guard = await transaction.get(refs.guard);
   const tournament = await transaction.get(refs.tournament);
   if (!tournament.exists()) throw new Error("Tournament no longer exists.");
+  const configIssue = getStartingRoundIssue(tournament.data());
+  if (configIssue) throw new Error(configIssue);
   const [matches, results] = await Promise.all([readMatches(), readResults()]);
   const existing = matches.find(m => m.id === matchId);
   if (operation === "create" && existing) throw new Error("Match identity already exists.");
@@ -31,6 +33,12 @@ export async function mutateTournamentMatch({ transaction, refs, readMatches, re
     transaction.delete(refs.match);
   } else {
     const round = normalizeRound(input.round);
+    if (normalizeRound(tournament.data().firstRound) === "SUPER32" && round !== "SUPER32") {
+      let winners = getSuper32PriorWinners(round, matches, results);
+      if (!winners && results.some(r => !r.winnerTeamId && (r.winnerTeamName || r.winner))) winners = getSuper32PriorWinners(round, matches, results, await readTeams());
+      if (!winners) throw new Error("Complete every previous-round match or recorded bye before progressing.");
+      if (round !== "F" && (!winners.includes(input.teamAId) || !winners.includes(input.teamBId))) throw new Error("Select confirmed previous-round winners.");
+    }
     if (existing && getTournamentMatchRound(existing) !== round) throw new Error("The round of an existing match cannot be changed.");
     const label = round === "F" ? "Final" : input.label;
     if (!getMatchLabels(round).includes(label) && !existing) throw new Error("Select a valid match number.");

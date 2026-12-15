@@ -227,7 +227,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <TournamentSetupScreen />
+          <TournamentSetupScreen recoveryScope={recoveryScope} tabGranted={tabGranted} />
         </>
       );
 

@@ -5,10 +5,12 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
+  query,
+  limit,
   onSnapshot,
   runTransaction,
   serverTimestamp,
-  setDoc,
 } from "firebase/firestore";
 import { getTournamentSwitchBlockReason } from "./tournamentSwitchValidation";
 import { writeProjectedLive } from "./publicProjections";
@@ -16,6 +18,7 @@ import { revokeAudio } from "./audioManagement";
 import { watchActiveTournament } from "./activeTournamentSubscription";
 import { liveErrorStatus } from "./scoreboardView";
 import { useUpdateGuard } from "./useUpdateGate.js";
+import { createTournamentConfiguration, editTournamentConfiguration } from "./tournamentConfiguration.js";
 
 export const ACTIVE_TOURNAMENT_DOC = ["appConfig", "activeTournament"];
 
@@ -58,25 +61,22 @@ export async function listTournaments() {
 
 export async function createTournament(input) {
   const id = input.id || `tournament_${Date.now()}`;
-  const data = {
-    name: input.name?.trim() || "Untitled Tournament",
-    edition: input.edition?.trim() || "",
-    venue: input.venue?.trim() || "",
-    date: input.date || "",
-    teamCount: Number(input.teamCount) || 8,
-    firstRound: input.firstRound || "QF",
-    gameFormat: Number(input.gameFormat) === 21 ? 21 : 15,
-    status: input.status || "draft",
-    createdAt: input.createdAt || serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-  await setDoc(tournamentDoc(id), data);
+  const data = await runTransaction(db, transaction => createTournamentConfiguration({ transaction, ref: tournamentDoc(id), input, timestamp: serverTimestamp() }));
   return { id, ...data };
 }
 
-export async function updateTournament(tournamentId, input) {
-  const { _serverVerified: _verified, id: _id, ...configuration } = input;
-  await setDoc(tournamentDoc(tournamentId), { ...configuration, updatedAt: serverTimestamp() }, { merge: true });
+export async function updateTournament(tournamentId, input, { repairStartingRound = false, assertLocalSafe } = {}) {
+  const read = async (name, max) => {
+    const snap = await getDocsFromServer(query(tournamentCollection(tournamentId, name), limit(max)));
+    if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) throw new Error("Wait for server-confirmed tournament data.");
+    return snap.size;
+  };
+  return runTransaction(db, transaction => editTournamentConfiguration({
+    transaction, input, repairStartingRound, assertLocalSafe, timestamp: serverTimestamp(),
+    refs: { tournament: tournamentDoc(tournamentId), live: tournamentLiveDoc(tournamentId), guard: tournamentSubDoc(tournamentId, "matchManagement", "revision"), finalSlot: tournamentSubDoc(tournamentId, "matchSlots", "final") },
+    readBracketEvidence: async () => (await Promise.all(["tournamentMatches", "matchResults", "resultSummaries"].map(name => read(name, 1)))).some(Boolean),
+    readTeamCount: count => read("teams", count + 1),
+  }));
 }
 
 export async function setActiveTournament(tournamentId, { canSwitch = true } = {}) {

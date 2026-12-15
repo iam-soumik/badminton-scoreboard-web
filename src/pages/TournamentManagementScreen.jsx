@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { createTournament, useActiveTournament, listTournaments, setActiveTournament, updateTournament } from "../utils/tournament";
 
 import { listRecoveryRecords, unresolved } from "../utils/durableRecovery";
+import { getStartingRound, getStartingRoundIssue, SUPPORTED_TEAM_COUNTS } from "../utils/utility.js";
 const initial = { name: "", edition: "", venue: "", date: "", teamCount: 8, gameFormat: 15 };
 
 export default function TournamentManagementScreen({ device, recoveryScope, tabGranted }) {
@@ -10,6 +11,7 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
   const activeId = useActiveTournament()?.id || null;
   const [form, setForm] = useState(initial);
   const [editingId, setEditingId] = useState(null);
+  const [repairStartingRound, setRepairStartingRound] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -19,10 +21,11 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
   };
   useEffect(() => { refresh().catch((error) => setMessage(error.message)); }, []);
 
-  const firstRound = (count) => Number(count) >= 16 ? "PREQF" : Number(count) >= 8 ? "QF" : Number(count) >= 4 ? "SF" : "F";
+  const editingTournament = tournaments.find(t => t.id === editingId);
+  const configurationIssue = getStartingRoundIssue(editingTournament);
   const change = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  const edit = (t) => { setEditingId(t.id); setForm({ ...initial, ...t }); setMessage(""); };
-  const reset = () => { setEditingId(null); setForm(initial); };
+  const edit = (t) => { setEditingId(t.id); setForm({ ...initial, ...t }); setRepairStartingRound(false); setMessage(""); };
+  const reset = () => { setEditingId(null); setForm(initial); setRepairStartingRound(false); };
 
   async function save(event) {
     return protectUpdateOperation("tournament configuration", async () => {
@@ -30,8 +33,10 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
     if (!form.name.trim()) return setMessage("Tournament name is required");
     setBusy(true); setMessage("");
     try {
-      const payload = { ...form, firstRound: firstRound(form.teamCount) };
-      if (editingId) await updateTournament(editingId, payload);
+      const payload = { ...form, firstRound: getStartingRound(form.teamCount) };
+      if (editingId) await updateTournament(editingId, payload, { repairStartingRound, assertLocalSafe: async () => {
+        if (!tabGranted || !recoveryScope || (await listRecoveryRecords(recoveryScope, { includePreviousDevices: true })).some(unresolved)) throw new Error("Resolve local recovery and use the authorized tab before changing tournament configuration.");
+      } });
       else await createTournament(payload);
       reset(); await refresh(); setMessage("Tournament saved");
     } catch (error) { setMessage(error.message || "Unable to save tournament"); }
@@ -70,11 +75,14 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
         <label>Venue<input placeholder="Venue name" value={form.venue} onChange={(e) => change("venue", e.target.value)} /></label>
         <label>Date<input type="date" value={form.date} onChange={(e) => change("date", e.target.value)} /></label>
         <label>Number of teams<select value={form.teamCount} onChange={(e) => change("teamCount", Number(e.target.value))}>
-          {[4, 8, 16, 32].map((n) => <option key={n} value={n}>{n} Teams</option>)}
+          {SUPPORTED_TEAM_COUNTS.map((n) => <option key={n} value={n}>{n} Teams</option>)}
         </select></label>
         <label>Game format<select value={form.gameFormat} onChange={(e) => change("gameFormat", Number(e.target.value))}>
           <option value={15}>15-point game</option><option value={21}>21-point game</option>
-        </select></label>        <div className="form-buttons"><button type="submit" disabled={busy}>{editingId ? "Update Tournament" : "Create Tournament"}</button>{editingId && <button type="button" onClick={reset}>Cancel</button>}</div>
+        </select></label>
+        <div className="round-info">First Round: <b>{editingTournament && !repairStartingRound && Number(editingTournament.teamCount) === Number(form.teamCount) ? editingTournament.firstRound || "Missing" : getStartingRound(form.teamCount) || "Unsupported"}</b></div>
+        {configurationIssue && <div className="round-info" role="alert">{configurationIssue}<label><input type="checkbox" checked={repairStartingRound} onChange={e => setRepairStartingRound(e.target.checked)} /> Correct starting round explicitly (only before bracket activity)</label></div>}
+        <div className="form-buttons"><button type="submit" disabled={busy}>{editingId ? "Update Tournament" : "Create Tournament"}</button>{editingId && <button type="button" onClick={reset}>Cancel</button>}</div>
       </form>
     </div>
     <div className="tournament-card">
@@ -83,6 +91,7 @@ export default function TournamentManagementScreen({ device, recoveryScope, tabG
       {tournaments.map((t) => <div className="team-card" key={t.id}>
         <div className="team-name-registration">{t.name} {activeId === t.id && <strong>(ACTIVE)</strong>}</div>
         <div className="tournament-meta">{t.edition || ""} {t.venue ? `• ${t.venue}` : ""} {t.date ? `• ${t.date}` : ""}</div>
+        {getStartingRoundIssue(t) && <div className="round-info" role="alert">{getStartingRoundIssue(t)}</div>}
         <div className="team-actions"><button className="edit-btn" onClick={() => edit(t)}>Edit</button>{activeId !== t.id && <button onClick={() => makeActive(t.id)} disabled={busy || device?.role !== "admin"}>Make Active</button>}</div>
       </div>)}
     </div>

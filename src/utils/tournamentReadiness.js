@@ -4,13 +4,13 @@ import { canWriteLiveState, isCurrentPrimary, isPrimaryPullConfirmed } from "./d
 import { assignmentMatches, verifiedTournamentLiveData } from "./audioManagement.js";
 import { getTournamentSwitchBlockReason } from "./tournamentSwitchValidation.js";
 import { getConfirmedPrematchOptions } from "./prematchData.js";
-import { getActiveTournamentRound, getFinalConflict, getFinalParticipants, getMatchLabels, getRoundWinnerTeams, getTournamentMatchRound, getTournamentMatchSequence, isMatchCompleted, normalizeRound, parseTournamentMatchLabel, resolveLegacyWinnerTeam, resultMatchesTournamentMatch } from "./utility.js";
+import { ROUND_ORDER, getStartingRoundIssue, getActiveTournamentRound, getFinalConflict, getFinalParticipants, getMatchLabels, getRoundWinnerTeams, getTournamentMatchRound, getTournamentMatchSequence, isMatchCompleted, normalizeRound, parseTournamentMatchLabel, resolveLegacyWinnerTeam, resultMatchesTournamentMatch } from "./utility.js";
 
 export const READINESS = Object.freeze({ ready: "Ready", warning: "Warning", blocking: "Blocking issue", manual: "Manual confirmation required", unknown: "Unable to verify" });
 export const canAccessReadiness = permissions => Boolean(permissions && canOpenScreen("admin", permissions));
 const { ready, warning, blocking, manual, unknown } = READINESS;
 const check = (id, label, status, detail, action, target) => ({ id, label, status, detail, action, target });
-const rounds = ["SUPER32", "PREQF", "QF", "SF", "F"];
+const rounds = ROUND_ORDER;
 const validId = id => typeof id === "string" && id.trim() === id && id.length > 0 && !id.includes("/");
 const text = value => typeof value === "string" && value.trim().length > 0;
 const bye = match => Boolean(match.bye || match.autoAdvance || match.autoAdvanced);
@@ -31,8 +31,9 @@ export function validateTournamentReadiness(tournament, snapshot) {
   }
   const first = normalizeRound(tournament.firstRound), firstIndex = rounds.indexOf(first), count = Number(tournament.teamCount);
   const capacity = firstIndex >= 0 ? getMatchLabels(first).length * 2 : 0;
-  const validConfig = validId(tournament.id) && text(tournament.name) && Number.isInteger(count) && count >= 2 && count <= capacity && [15, 21].includes(tournament.gameFormat);
-  checks.push(check("configuration", "Tournament configuration", validConfig ? ready : blocking, validConfig ? `${count} teams, ${tournament.gameFormat}-point games, first round ${first}.` : "Invalid tournament identity, team count, starting round capacity, name or scoring format.", "Review Tournament Management; do not rewrite completed data.", "tournaments"));
+  const configIssue = getStartingRoundIssue(tournament);
+  const validConfig = !configIssue && validId(tournament.id) && text(tournament.name) && Number.isInteger(count) && count >= 2 && count <= capacity && [15, 21].includes(tournament.gameFormat);
+  checks.push(check("configuration", "Tournament configuration", validConfig ? ready : blocking, validConfig ? `${count} teams, ${tournament.gameFormat}-point games, first round ${first}.` : configIssue || "Invalid tournament identity, team count, starting round capacity, name or scoring format.", "Review Tournament Management; do not rewrite completed data.", "tournaments"));
   if (!snapshot || snapshot.tournamentId !== tournament.id || snapshot.status !== "ready") {
     checks.push(check("bracket", "Teams, match identities and results", unknown, "No successful current-tournament readiness scan. Cached bracket information cannot establish readiness.", "Run Readiness Check when connected."));
     return { checks, summary };
@@ -103,7 +104,7 @@ export function validateTournamentReadiness(tournament, snapshot) {
     if (!counterpart || resultIdentity(counterpart) !== resultIdentity(r) || counterpart.winnerTeamId !== r.winnerTeamId || counterpart.teamAId !== r.teamAId || counterpart.teamBId !== r.teamBId || counterpart.winner !== r.winner || counterpart.winnerTeamName !== r.winnerTeamName || counterpart.round !== r.round || counterpart.matchLabel !== r.matchLabel) resultIssues.push(`Permanent result ${r.id}: summary missing or different. Recheck after synchronization.`);
   }
   for (const r of results) if (!canonical.some(c => c.id === r.id)) resultIssues.push(`Result summary ${r.id}: permanent result not found.`);
-  const activeRound = getActiveTournamentRound(matches, results);
+  const activeRound = getActiveTournamentRound(matches, results, tournament.firstRound, teams);
   const completed = matches.filter(m => isMatchCompleted(m, results)).length;
   const advanced = matches.filter(bye).length;
   const options = getConfirmedPrematchOptions({ teams: asReady(teams), matches: asReady(matches), results: asReady(results) }, tournament);

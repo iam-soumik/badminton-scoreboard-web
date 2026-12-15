@@ -39,6 +39,21 @@ const ROUND_PRIORITY = {
   F: 50,
 };
 
+export const ROUND_ORDER = Object.freeze(["SUPER32", "PREQF", "QF", "SF", "F"]);
+const STARTING_ROUNDS = Object.freeze({ 2: "F", 4: "SF", 8: "QF", 16: "PREQF", 32: "SUPER32" });
+export const SUPPORTED_TEAM_COUNTS = Object.freeze([2, 4, 8, 16, 32]);
+export const getStartingRound = teamCount => STARTING_ROUNDS[Number(teamCount)] || null;
+
+// Older documents without a declared size retain their historical display
+// behavior; Readiness still reports missing configuration as invalid.
+export function getStartingRoundIssue(tournament) {
+  if (tournament?.teamCount == null) return "";
+  const expected = getStartingRound(tournament.teamCount);
+  if (!expected) return `Unsupported tournament size: ${tournament.teamCount}. Review Tournament Management.`;
+  if (normalizeRound(tournament.firstRound) !== expected) return `${tournament.teamCount}-team tournament has starting round ${tournament.firstRound || "missing"}; expected ${expected}. Review Tournament Management. Existing bracket data has not been changed.`;
+  return "";
+}
+
 export function getMatchLabels(round) {
   round = normalizeRound(round);
   if (round === "F") return ["Final"];
@@ -228,22 +243,70 @@ export function isMatchCompleted(match, results = []) {
   });
 }
 
-export function getActiveTournamentRound(matches, results = []) {
+// A 32-team bracket requires every numbered slot (including explicit byes) to
+// be resolved before the next round can be played. Do not compact missing slots.
+export function getCompleteRoundWinners(round, matches = [], results = [], teams = []) {
+  const slots = matches.filter(m => getTournamentMatchRound(m) === round);
+  const count = getMatchLabels(round).length;
+  if (slots.length !== count) return null;
+  const winners = [], used = new Set();
+  for (let i = 1; i <= count; i++) {
+    const candidates = slots.filter(m => getTournamentMatchSequence(m) === i);
+    if (candidates.length !== 1) return null;
+    const m = candidates[0], participants = [m.teamAId, m.teamBId].filter(Boolean);
+    const recorded = results.filter(r => resultMatchesTournamentMatch(r, m));
+    const bye = m.bye || m.autoAdvanced || m.autoAdvance;
+    if (participants.length < (bye ? 1 : 2) || new Set(participants).size !== participants.length || participants.some(id => used.has(id))) return null;
+    participants.forEach(id => used.add(id));
+    const ids = recorded.length ? recorded.map(r => resolveLegacyWinnerTeam(r, teams).team?.id) : [bye ? m.winnerTeamId || (participants.length === 1 ? participants[0] : null) : null];
+    const id = ids[0];
+    if (!id || ids.some(other => other !== id) || !participants.includes(id) || winners.includes(id)) return null;
+    winners.push(id);
+  }
+  return winners;
+}
+
+// Resolve the entire path from SUPER32, not just the immediately preceding
+// round. An out-of-order imported bracket cannot unlock future matches.
+export function getSuper32PriorWinners(round, matches, results, teams = []) {
+  const index = ROUND_ORDER.indexOf(round);
+  if (index <= 0) return null;
+  let previous;
+  for (const candidate of ROUND_ORDER.slice(0, index)) {
+    if (previous && matches.filter(m => getTournamentMatchRound(m) === candidate).some(m => [m.teamAId, m.teamBId].filter(Boolean).some(id => !previous.includes(id)))) return null;
+    previous = getCompleteRoundWinners(candidate, matches, results, teams);
+    if (!previous) return null;
+  }
+  return previous;
+}
+
+export function getActiveTournamentRound(matches, results = [], firstRound, teams = []) {
+  if (normalizeRound(firstRound) === "SUPER32") {
+    let previous;
+    for (const round of ROUND_ORDER) {
+      if (previous && matches.filter(m => getTournamentMatchRound(m) === round).some(m => [m.teamAId, m.teamBId].filter(Boolean).some(id => !previous.includes(id)))) return round;
+      previous = getCompleteRoundWinners(round, matches, results, teams);
+      if (!previous) return round;
+    }
+    return null;
+  }
   const active = sortTournamentMatches(matches).find(match => !isMatchCompleted(match, results));
   return active ? getTournamentMatchRound(active) : null;
 }
 
 export function getSelectableMatches(matches, results = [], teams = null, firstRound, resultsConfirmed = true) {
-  const activeRound = getActiveTournamentRound(matches, results);
+  const activeRound = getActiveTournamentRound(matches, results, firstRound, teams || []);
 
   if (!activeRound) {
     return [];
   }
 
+  const strict = normalizeRound(firstRound) === "SUPER32";
+  const prior = strict && activeRound !== "SUPER32" ? getSuper32PriorWinners(activeRound, matches, results, teams || []) : null;
   return sortTournamentMatches(matches).filter(match =>
     getTournamentMatchRound(match) === activeRound && !isMatchCompleted(match, results)
   ).map(match => resolveFinalMatch(match, matches, results, teams || [], firstRound))
-    .filter(match => isMatchReady(match, teams) && (getTournamentMatchRound(match) !== "F" || resultsConfirmed));
+    .filter(match => isMatchReady(match, teams) && (getTournamentMatchRound(match) !== "F" || resultsConfirmed) && (!strict || activeRound === "SUPER32" || (prior?.includes(match.teamAId) && prior?.includes(match.teamBId))));
 }
 
 export function getTeamDisplayName(team) {
@@ -292,7 +355,10 @@ export function getRoundWinnerTeams(round, results = [], matches = [], teams = [
 
   return roundMatches
     .map(match => {
-      const result = (results || []).find(r => resultMatchesTournamentMatch(r, match));
+      const recorded = (results || []).find(r => resultMatchesTournamentMatch(r, match));
+      const participants = [match.teamAId, match.teamBId].filter(Boolean);
+      const byeWinner = (match.bye || match.autoAdvanced || match.autoAdvance) && (match.winnerTeamId || (participants.length === 1 ? participants[0] : null));
+      const result = recorded || (byeWinner && participants.includes(byeWinner) ? { winnerTeamId: byeWinner } : null);
       if (!result) return null;
 
       const resolution = resolveLegacyWinnerTeam(result, teams);
