@@ -1745,3 +1745,6 @@ button:hover {
   .guide-print-topic .guide-topic-content { font-size: inherit; line-height: 1.35; }
   .guide-print-topic .guide-topic-content p, .guide-print-topic .guide-topic-content li { margin: 3pt 0; }
 }
+
+.profile-device-model { min-width: 0; overflow-wrap: anywhere; }
+.profile-device-model small { display: block; }

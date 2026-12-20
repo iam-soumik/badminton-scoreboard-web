@@ -26,7 +26,7 @@ export function activityLabel(value, now = Date.now()) {
 
 // Only a registration-shaped record with no authority history can establish
 // that this identity never held scoring authority under the current rules.
-const registrationKeys = ["deviceId","userId","permissions","mode","systemName","nickName","createdAt","lastHeartbeat"];
+const registrationKeys = ["deviceId","userId","permissions","mode","systemName","nickName","createdAt","lastHeartbeat","deviceModel","deviceModelName"];
 export function neverPrimary(device) {
   return Boolean(device?.deviceId && device.userId && ["standby","projector"].includes(device.mode) &&
     timestampMillis(device.createdAt) !== null && timestampMillis(device.lastHeartbeat) !== null && Array.isArray(device.permissions) &&

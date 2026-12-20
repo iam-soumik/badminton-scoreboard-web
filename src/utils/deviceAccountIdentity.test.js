@@ -40,3 +40,10 @@ test("account updates, deletion and device reassociation replace identity from t
   assert.equal(resolveDeviceAccount({ ...device, userId: "someone-else" }, changed).identifier, "Other User");
   assert.equal(resolveDeviceAccount({ ...device, userId: undefined }, changed).identifier, "Account UID not recorded");
 });
+
+test("device model search includes commercial name and manufacturer model number", () => {
+  const enriched = {...device, deviceModel:"SM-S911B", deviceModelName:"Samsung Galaxy S23"};
+  const identity = resolveDeviceAccount(enriched, records);
+  for (const needle of ["Samsung","s23","SM-S911B","court phone","Android"]) assert.ok(matchesDeviceSearch(enriched,identity,needle));
+  assert.equal(matchesDeviceSearch(enriched,identity,"Pixel"),false);
+});

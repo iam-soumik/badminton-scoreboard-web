@@ -210,3 +210,100 @@ No package/dependency, scoring engine, Firebase backend, production data or depl
 **Deployment command sequence for a later explicitly authorized release only:** verify the selected Firebase project and approved previous release, carefully review local rules and artifact; at a confirmed safe idle boundary deploy rules using `firebase deploy --only firestore:rules --project badminton-tournament-nasibpur`, then Hosting using `firebase deploy --only hosting --project badminton-tournament-nasibpur`. These commands were NOT run. If required, first restore the previous accepted Hosting release and then the matching reviewed rules; never roll back data, account-role changes or recovery journals automatically.
 
 **Final Git verification:** top level D:/BadminTonScoreBoardWeb/Github/badminton-scoreboard-web; HEAD remains bd462b9b25a7b6e1eae4059bda949e224d8dbae3. Working tree versus HEAD contains 43 intended changed files (including the reports and matrix); generated metrics match the initial HEAD in the working tree. git diff HEAD --check, git diff --cached --check and git diff --check all exited 0. Some intermediate snapshots were automatically staged, including a generated metric with its original contents restored in the working tree; inspect the index independently before any later commit. No commit or push was performed.
+
+
+## Phase 10G extension: Device model identification (20 December 2026 IST)
+
+### Scope and implementation
+
+Starting repository: clean c9c7e0b3a8055cc01f3157958de1bfcb4679b638. Previously accepted local baseline: 579 application + 27 core security/integration tests. Existing authorization, navigation, score synchronization, account/device retirement and team/tournament policy were retained.
+
+- **Detection**: src/utils/device.js keeps the existing platform/browser/device-type detection and generic systemName. src/utils/deviceModel.js requests just the Android model high-entropy hint via navigator.userAgentData.getHighEntropyValues(["model"]). It starts during initialization, alongside the normal transaction, with a 150 ms maximum hint wait. Missing, empty, rejected, throwing and stalled APIs fall back to explicit Android UA Build/model tokens where available, or to the existing generic identity. Reduced UA placeholder K, generic/empty labels, numeric-only values and invalid/overlong values are omitted. Apple UA exposes iPhone/iPad family only; no exact Apple or desktop model is inferred from resolution or other fingerprints. A late hint is ignored; no background metadata write is scheduled.
+- **Mapping**: exact case-insensitive allowlist after trim, not prefix guessing. S23 SM-S911, S23+ SM-S916, S23 Ultra SM-S918; S24 SM-S921, S24+ SM-S926 and S24 Ultra SM-S928 accept verified B, B/DS, U variants. U1 is included for all three S23 models and SM-S926. Pixel 9 / Pixel 9 Pro become Google Pixel 9 / Google Pixel 9 Pro. Unknown valid codes stay raw. Other regional variants are not guessed. Mapping source references: [Samsung US mobile model listings](https://www.samsung.com/us/accessibility/mobile/), [S23 repair guide](https://images.samsung.com/is/content/samsung/assets/co/support/sites/self-repair/guide/SM-S911B_RepairGuide_S23.pdf), [S23+ repair guide](https://images.samsung.com/is/content/samsung/assets/br/support/self-repair/guides/s23/SM-S916B_RepairGuide_Open_Por_Rev.1.1_231228_v2.pdf), [S23 Ultra repair guide](https://images.samsung.com/is/content/samsung/assets/br/support/self-repair/guides/s23/SM-S918B_RepairGuide_Open_Por_Rev.1.1_231227_v2.pdf), [Samsung India S24](https://www.samsung.com/in/support/model/SM-S921BZYCINS/), [S24+](https://www.samsung.com/in/business/smartphones/galaxy-s/galaxy-s24-plus-sm-s926bzabins/), [S24 Ultra](https://www.samsung.com/in/support/model.SM-S928BZKCW01/), and [Samsung US S24+ U1 listing](https://www.samsung.com/us/smartphones/galaxy-s-series/certified-re-newed-store/buy/galaxy-s24-plus-certified-re-newed-512gb-sm5s926uzkexaa/). Pixel examples follow the requested mapping. Browser capability references: [MDN userAgentData](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/userAgentData) and [MDN getHighEntropyValues](https://developer.mozilla.org/en-US/docs/Web/API/NavigatorUAData/getHighEntropyValues).
+- **Persistence**: optional paired strings deviceModel (1-80 chars) and deviceModelName (1-96 chars) in devices/{deviceId}; printable model code/name alphabet, no leading/trailing whitespace. The existing device registration transaction incorporates them where available. Existing owned devices can be enriched at next initialization without re-registration, registry count change, nickname/systemName replacement or role/mode/authority change. deviceModelPatch compares the stored pair with meaningful new information; absent/invalid detection does not clear old metadata. Role-only refresh does not re-run detection. The normal heartbeat/permission refresh is unchanged; a secondary-tab metadata-only update does not update lastHeartbeat. A definitive rejected optional metadata write (permission-denied/invalid-argument) retries once without either model field, repeating the original ownership, account, tombstone and transaction checks. Ambiguous network/authority failures are not treated as permission to bypass the normal verified bootstrap. No server/client trust is placed in the reported values.
+- **UI**: Admin Device card uses nickname as title when present, otherwise model then system name. Commercial model, generic system and distinct raw model code appear without duplication. Admin Audio Management rows/assignment summary, Users associated-device details, current signed-in device profile, Primary summary and existing assignment/deletion confirmations, and Tournament Readiness display the model using the shared presentation helper. Search matches raw/commercial model plus existing names, emails, IDs and system info. Compact wrapping styles retain the existing responsive card layout; sorting, mode, account identity, last activity, recovery restrictions, Deleted filters and control eligibility are unchanged. Role-filtered How to Use explains the difference between nickname, model label and identity. The exact existing confirmation counts remain unchanged.
+- **Security**: firestore.rules accepts either no metadata or a complete valid pair on self-owned approved-device creation. An approved owner of an open (not retired/deleted) device may update only the pair, or combine it with the already valid heartbeat/permission refresh; all old role/heartbeat constraints still apply to that combined path. An Admin cannot change another owner's model via the device Admin update path. Reject malformed/oversize/partial new pair, protected field substitutions and disabled, pending, deleted or retired access. No new rule-dependent document path. Both the application neverPrimary shape proof and rules neverPrimaryDevice recognize the two optional metadata keys without using their contents. Actual authority/recovery fields still prevent unsafe retirement/deletion. No rule changes outside devices/model validation and that shape proof.
+- **Privacy and limitations**: models are observation labels, not authenticated hardware identity; they can be inaccurate or spoofed, and never determine authorization. No IMEI, serial, MAC, persistent hardware IDs, screen-resolution fingerprint, external identification API, paid service or new dependencies. UA-CH support is experimental/limited and requires a secure context in supporting browsers. Actual model may be unavailable/redacted on Firefox, Safari, embedded or restricted browsers, or over insecure HTTP; reduced UA remains generic, and unknown/out-of-alphabet reports are not guessed. iPhone/iPad refers to family, not generation. Local verification cannot demonstrate that a particular physical Samsung/Pixel phone will return its exact hint; verify in manual acceptance.
+
+### Firestore operation impact
+
+| Operation | Incremental application document reads/writes compared with current Phase 10G |
+|---|---|
+| New registration with model | 0 reads / 0 writes (existing device create; existing device-registry account write only where previously required) |
+| Existing device, normal initialization/role refresh with model | 0 reads / 0 writes when included in existing heartbeat or permission write |
+| Existing device, otherwise read-only initialization (secondary tab) with newly detected/changed model | 0 reads / 1 device write, once per meaningful change. No heartbeat update. |
+| Existing unchanged model or unavailable detection | 0 reads / 0 writes |
+| Definitively rejected optional metadata write, fallback to previous compatible registration | One reattempt of existing transaction: +1 explicit device read for existing registration, or +1 device and +1 appUsers read for new registration; rejected commit adds no committed database write. Normal authorization and registry checks still apply. SDK transaction conflict retries can repeat existing reads as before. |
+| Render/search/sort/readiness/scoring/heartbeat | 0 additional explicit reads/writes, subscriptions, polling or heartbeat operations |
+
+The metadata conditions introduce no new rules get/exists calls; a standalone metadata-only write uses the existing approved-account check (one dependent appUsers document lookup, subject to Firestore's rule-read evaluation/billing). A denied fallback attempt can incur the existing rule-dependent reads again. Changed documents may generate normal billed deliveries to already subscribed listeners; there are no new listeners or lookup queries. No additional writes on every render, route change, heartbeat, rally, or device search. No quota inference from unobserved production usage.
+
+### Validation evidence
+
+| Validation | Outcome |
+|---|---:|
+| Targeted device model, UI, search, deletion policy tests | 42/42 |
+| Complete application regression | 588/588 (579 + 9) |
+| Tournament edit/switch security | 1/1 |
+| Player/team registration security | 1/1 |
+| Phase 10F swap synchronization | 1/1 |
+| Auth bootstrap, rules, account management (including 2 new model tests) | 21/21 |
+| Phase 10E deletion and retirement (extended existing fixture) | 2/2 |
+| Phase 8B authority, audio, recovery, listener/operation instrumentation | 1/1 |
+| Phase 10 readiness | 1/1 |
+| 22-match lifecycle (15 outdoor + 7 indoor) | 1/1 |
+| **Core total** | **617/617 (588 application + 29 emulator)** |
+| ESLint | Passed |
+| Production build / artifact verification | Passed locally |
+| Git diff validation | Passed |
+
+The model fixtures test the exact hint request, verified mappings, unknown codes, rejected/empty/stalled/unsupported browsers, Apple family and desktop fallback, preserving previously detected values, model display/search and responsive wrap CSS. Real emulator SDK tests create a model-enriched device, enrich an existing Projector without changing any other fields, assert unchanged updateTime for repeat/unavailable detection, combine model with an existing heartbeat refresh, deny foreign/unauthorized/malformed and protected-field writes, preserve Primary and audio assignment, and validate enriched never-Primary deletion plus retired/deleted metadata update denial. Existing Phase 8B metrics: zero ordinary Standby callbacks, zero Admin/Standby reads in rally window, six private/six public rally-window writes, 9 listeners started/stopped and zero left. Lifecycle: 22 matches, 754 rallies, 845 live write calls, 23 result saves, 1 Undo result delete. No application regression removed. Expected negative rule denials (including existing expression-budget errors) do not indicate failed tests. Emulator suite isolated against demo-badminton-security-tests, ports 18080/19099; no production connection. After initial full application regression, lint identified only an unnecessary regex escape; corrected without changing match semantics, model unit rerun 6/6 and final lint/build/verify passed. Optional legacy 20-device and separate historical normal15 workload were not rerun; prior results remain separate from this required baseline.
+
+Local verified artifact: 0.9.0, build ID 37c472db-6d91-4edb-8fea-aff11b7a8fe2, build time 2026-12-20T10:03:08.049Z, base commit c9c7e0b3a8055cc01f3157958de1bfcb4679b638, dirty true. Usual Vite >500 kB advisory only. Verification reads local artifact; no Hosting/rules deploy. Restored generated Phase 8B metrics to original HEAD bytes; no data or journal changes.
+
+### Manual acceptance checklist (pending; use approved test account/isolated environment)
+
+- [ ] New Samsung S23 in Android Chrome on HTTPS: model SM-S911B (or actual regional code) and Samsung Galaxy S23 when mapped, system Android/Chrome/Mobile separately.
+- [ ] Existing mobile after refresh/reinitialization: same device ID, nickname, account, mode, authority, audio assignment and last activity semantics; inspect only optional model fields added.
+- [ ] Same model on subsequent initialization; no additional metadata-only writes; no forced re-registration; restricted detection/unavailable hint does not erase stored valid data.
+- [ ] Samsung S24 and Pixel 9/9 Pro, unknown model and unsupported browser: mapped/observed/generic labels as appropriate, no guessed name.
+- [ ] iPhone/iPad Safari and Windows Chrome: only Apple family when explicit or original generic system; no guessed exact Apple or desktop model.
+- [ ] Admin Devices, Audio Management, Users associated devices, Primary assignment confirmation, current device profile and Readiness: accurate model label, nickname retained, no duplicate text; search Samsung/S23/raw code.
+- [ ] Narrow mobile and desktop card layout: model and raw code wrap; all existing labels, actions, filters and last activity visible; no horizontal overflow.
+- [ ] Confirm eligible enriched Standby still has original deletion/retirement safety; assigned Primary/audio/tombstones remain protected; check Referee/Viewer cannot edit others' metadata.
+
+### Deployment and rollback
+
+Both Firestore rules and Hosting are required for full functionality. Later, at a verified safe idle boundary and only with separately authorized deployment, release rules first (new optional fields, unchanged old create/heartbeat/role paths), then Hosting. Reload/initialize approved devices to opt in to enrichment; no migration or forced re-registration. Older clients continue ordinary use with new optional fields, but their old exact never-Primary proof may conservatively refuse deletion/retirement of enriched devices until refreshed. New client should not rely on successful enrichment against old rules; a definitive denial falls back to normal registration. If reverting Hosting, retain the reviewed model-compatible rules; blindly reverting to pre-model rules after model fields exist would make the old never-Primary proof fail closed for enriched records. Do not erase metadata or any journals to force deletion. No production data, deployment, commit, push or Phase 11 was performed.
+
+### Changed file inventory for this extension
+
+- firestore.rules
+- security-tests/device.bootstrap.spec.mjs
+- security-tests/phase10e-deletion.spec.mjs
+- src/components/AdminAudioSection.jsx
+- src/components/AdminDeviceCard.jsx
+- src/components/responsiveManagement.test.js
+- src/index.css
+- src/pages/AdminPanel.css
+- src/pages/AdminPanel.jsx
+- src/pages/MainMenu.jsx
+- src/pages/UserManagement.jsx
+- src/redux/hooks/useDeviceStatus.js
+- src/utils/adminDeletion.js
+- src/utils/adminDeletion.test.js
+- src/utils/audioPanelState.js
+- src/utils/device.js
+- src/utils/deviceAccountIdentity.js
+- src/utils/deviceAccountIdentity.test.js
+- src/utils/deviceModel.js (new)
+- src/utils/deviceModel.test.js (new)
+- src/utils/deviceRegistration.js
+- src/utils/guideContent.js
+- src/utils/tournamentReadiness.js
+- docs/phase10g-authorization-tournament-correction-progress.md
+- docs/phase10g-authorization-tournament-correction-report.md
+
+No scoring logic, tournament structure, authority/assignment transaction behavior, synchronization, recovery, dependencies or paid service changes.
+
+**Supplemental previous-rules compatibility diagnostic:** passed against the exact rules from starting HEAD, on isolated Auth/Firestore emulators. Actual password login, normal new registration with metadata rejected by old rules then accepted without metadata; existing read-only initialization likewise recovered, leaving the device document and heartbeat unchanged. Direct metadata update was denied as expected. The initial diagnostic used a mock token missing the password sign-in provider and was denied at the initial device read; corrected the fixture to real emulator password login, not the application or rules. Temporary fixture/config was not retained in the repository. The diagnostic is not included in the 617-test core count.

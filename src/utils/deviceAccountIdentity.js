@@ -25,6 +25,6 @@ export function resolveDeviceAccount(device, accountsByUid) {
 }
 
 export function matchesDeviceSearch(device, identity, search) {
-  const fields = [device.nickName, device.systemName, device.id, device.userId, identity?.displayName, identity?.email];
+  const fields = [device.nickName, device.systemName, device.deviceModel, device.deviceModelName, device.id, device.userId, identity?.displayName, identity?.email];
   return fields.map(clean).join(" ").toLowerCase().includes(clean(search).toLowerCase());
 }

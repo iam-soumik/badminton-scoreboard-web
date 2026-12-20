@@ -1,3 +1,4 @@
+import { deviceDisplayName } from "./deviceModel.js";
 import { canOpenScreen, resolveRoles } from "./rolePolicy.js";
 import { assignmentAfterRevocation } from "./accountPolicy.js";
 import { canWriteLiveState, isCurrentPrimary, isPrimaryPullConfirmed } from "./deviceAuthority.js";
@@ -19,7 +20,7 @@ const scopeOK = (item, id) => item.tournamentId == null || item.tournamentId ===
 const distinct = items => new Set(items).size === items.length;
 const asReady = records => ({ records, status: "ready" });
 const accountApproved = account => resolveRoles(account).length > 0;
-const name = d => d.nickName || d.systemName || d.id;
+const name = d => deviceDisplayName(d, d.id);
 const resultIdentity = r => r.matchId || r.tournamentMatchId;
 
 export function validateTournamentReadiness(tournament, snapshot) {

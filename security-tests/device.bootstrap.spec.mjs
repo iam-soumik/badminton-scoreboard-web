@@ -60,6 +60,60 @@ test("approved Referee and Viewer bootstrap without tournament or Primary; exist
   await registerApprovedDevice({...params(viewer),refreshExisting:()=>false});
   assert.deepEqual((await getDocFromServer(doc(viewer.db,"devices",viewer.deviceId))).data().lastHeartbeat,before.lastHeartbeat);
 });
+test("model metadata registration, one-time enrichment, no redundant write and authority-independent owner updates",async()=>{
+  const meta={deviceModel:"SM-S911B",deviceModelName:"Samsung Galaxy S23"};
+  const mobile={...ref,deviceId:"bootstrap-model-mobile"};
+  await registerApprovedDevice({...params(mobile),systemName:undefined,deviceInfo:Promise.resolve({platform:"Android",browser:"Chrome",deviceType:"Mobile",...meta})});
+  const mobileRecord=(await getDocFromServer(doc(mobile.db,"devices",mobile.deviceId))).data();
+  assert.equal(mobileRecord.deviceModel,meta.deviceModel);
+  assert.equal(mobileRecord.deviceModelName,meta.deviceModelName);
+  assert.equal(mobileRecord.systemName,"Android · Chrome · Mobile");
+  const d=doc(viewer.db,"devices",viewer.deviceId);
+  await updateDoc(doc(admin.db,"devices",viewer.deviceId),{nickName:"Hall Display"});
+  const before=(await getDocFromServer(d)).data();
+  await registerApprovedDevice({...params(viewer),deviceInfo:Promise.resolve(meta),refreshExisting:()=>false});
+  const enriched=(await getDocFromServer(d)).data();
+  assert.deepEqual(enriched,{...before,...meta});
+  // Emulator REST updateTime is server-generated; identical and failed
+  // detection initialization must leave the document entirely unchanged.
+  const updateTime=async()=>{
+    const result=await fetch(`http://127.0.0.1:18080/v1/projects/${projectId}/databases/(default)/documents/devices/${viewer.deviceId}`,{headers:{Authorization:"Bearer owner"}});
+    assert.ok(result.ok);return (await result.json()).updateTime;
+  };
+  const enrichedTime=await updateTime();
+  for(const info of [()=>meta,()=>({}),()=>Promise.reject(Error("detection unavailable"))]){
+    await registerApprovedDevice({...params(viewer),deviceInfo:info(),refreshExisting:()=>false});
+    assert.equal(await updateTime(),enrichedTime);
+    assert.deepEqual((await getDocFromServer(d)).data(),enriched);
+  }
+  await registerApprovedDevice({...params(viewer),deviceInfo:{deviceModel:"Pixel 9 Pro"},refreshExisting:()=>true});
+  const refreshed=(await getDocFromServer(d)).data();
+  assert.equal(refreshed.deviceModelName,"Google Pixel 9 Pro");
+  assert.equal(refreshed.mode,"projector");
+  assert.equal(refreshed.nickName,"Hall Display");
+  assert.deepEqual(refreshed.createdAt,before.createdAt);
+});
+test("model metadata rules deny foreign, malformed and protected-field updates",async()=>{
+  const meta={deviceModel:"SM-S911B",deviceModelName:"Samsung Galaxy S23"};
+  const target=doc(viewer.db,"devices",viewer.deviceId);
+  for(const other of [ref,admin]) await assert.rejects(updateDoc(doc(other.db,"devices",viewer.deviceId),meta),{code:"permission-denied"});
+  const before=(await getDocFromServer(target)).data();
+  for(const invalid of [{deviceModel:12},{deviceModel:""},{deviceModel:"x".repeat(81)},{deviceModelName:"x".repeat(97)},{deviceModelName:[]},{deviceModel:"bad\nmodel"},{...meta,mode:"primary"},{...meta,authorityEpoch:99},{...meta,permissions:["admin"]},{...meta,userId:ref.uid},{...meta,nickName:"forged"},{...meta,retired:true},{...meta,deleted:true}]) {
+    await assert.rejects(updateDoc(target,invalid),{code:"permission-denied"});
+  }
+  assert.deepEqual((await getDocFromServer(target)).data(),before);
+  const malformed=doc(viewer.db,"devices","malformed-model");
+  const create={deviceId:"malformed-model",userId:viewer.uid,permissions:["viewer"],mode:"standby",systemName:"test",nickName:"",createdAt:serverTimestamp(),lastHeartbeat:serverTimestamp()};
+  for(const invalid of [{deviceModel:"SM-S911B"},{deviceModel:42,deviceModelName:"Samsung"},{...meta,deviceModelName:""}]) await assert.rejects(setDoc(malformed,{...create,...invalid}),{code:"permission-denied"});
+  assert.equal((await getDocFromServer(malformed)).exists(),false);
+  const unapproved=await account("unapproved","model-unapproved");
+  await assert.rejects(updateDoc(doc(unapproved.db,"devices",viewer.deviceId),meta),{code:"permission-denied"});
+  const inactive=await account("viewer","model-disabled");
+  await registerApprovedDevice(params(inactive));
+  const response=await fetch(`http://127.0.0.1:18080/v1/projects/${projectId}/databases/(default)/documents/appUsers/${inactive.uid}?updateMask.fieldPaths=disabled`,{method:"PATCH",headers:{Authorization:"Bearer owner","Content-Type":"application/json"},body:JSON.stringify({fields:{disabled:{booleanValue:true}}})});
+  assert.ok(response.ok,await response.text());
+  await assert.rejects(updateDoc(doc(inactive.db,"devices",inactive.deviceId),meta),{code:"permission-denied"});
+});
 test("foreign identities, self-promotion and unapproved users are denied by actual rules",async()=>{
   await assert.rejects(registerApprovedDevice({...params(ref),deviceId:admin.deviceId}),{code:"permission-denied"});
   await assert.rejects(registerApprovedDevice({...params(admin),deviceId:ref.deviceId}),{code:"device-ownership-mismatch"});

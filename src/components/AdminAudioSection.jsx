@@ -1,3 +1,4 @@
+import { deviceLabels } from "../utils/deviceModel.js";
 import { audioDeviceName } from "../utils/audioPanelState";
 import { resolveDeviceAccount } from "../utils/deviceAccountIdentity";
 import DeviceAccountIdentity from "./DeviceAccountIdentity";
@@ -16,9 +17,11 @@ export default function AdminAudioSection({ state, isOnline, onChange, message, 
     {rows.length === 0 && <p>No registered devices available.</p>}
     {sortedRows.map(({ device, eligible, reasons, canAssign, pullRequired }) => {
       const id = `audio-reason-${device.id}`;
+      const { title, model, system, raw } = deviceLabels(device, device.id || "Unknown device");
       const targetReasons = reasons.filter(reason => !assignmentReasons.includes(reason));
       return <div key={device.id} className="admin-audio-row"><div className="audio-device-info" id={id}>
-        <strong>{audioDeviceName(device)}</strong> <span className={`admin-mode mode-${device.mode}`}>{device.mode}</span>
+        <strong>{title}</strong> <span className={`admin-mode mode-${device.mode}`}>{device.mode}</span>
+        {model && <p className="device-model">{model}</p>}{system && <p className="device-system">{system}</p>}{raw && <p className="device-model-code">Model: {raw}</p>}
         <DeviceAccountIdentity identity={resolveDeviceAccount(device, accountsByUid)} />
         <div className="audio-device-status">{eligible ? verified ? "Eligible device mode and authority" : "Potentially eligible — awaiting server confirmation" : "Not eligible for audio"}{verified && assigned && owner?.id === device.id ? " · Assigned output" : ""}</div>
         {targetReasons.map(reason => <p key={reason}>{reason}</p>)}

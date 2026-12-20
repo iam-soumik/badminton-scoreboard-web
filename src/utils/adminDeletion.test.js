@@ -107,3 +107,9 @@ test("tracked Referee and former Referee require zero open devices",()=>{
     assert.match(userDeletionBlock({...userBase,item:{...userBase.item,account:closed},devices:[device]}),/Retire/);
   }
 });
+
+test("optional model metadata does not change never-Primary or historical authority deletion safety",()=>{
+  const enriched={...device,deviceModel:"SM-S911B",deviceModelName:"Samsung Galaxy S23"};
+  assert.equal(deviceDeletionBlock({...base,device:enriched}),"");
+  assert.match(deviceDeletionBlock({...base,device:{...enriched,authorityReleasedAt:stamp}}),/Recovery safety/);
+});

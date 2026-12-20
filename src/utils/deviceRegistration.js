@@ -1,5 +1,7 @@
 import { protectUpdateOperation } from "./useUpdateGate.js";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { buildSystemName } from "./device.js";
+import { deviceModelPatch } from "./deviceModel.js";
 import { resolveRoles } from "./rolePolicy.js";
 
 export function bootstrapError(code, message) {
@@ -17,13 +19,15 @@ export function describeBootstrapError(error) {
 
 // The transaction is server-confirmed, and a concurrent create is re-read
 // before any update. Never replace mode, ownership or authority on refresh.
-export async function registerApprovedDevice({ db, uid, roles, deviceId, systemName, isCurrent = () => true, onRegistering = () => {}, refreshExisting = () => true }) {
+export async function registerApprovedDevice({ db, uid, roles, deviceId, systemName, deviceInfo, isCurrent = () => true, onRegistering = () => {}, refreshExisting = () => true }) {
     return protectUpdateOperation("device registration", async () => {
   if (!uid || !deviceId || !resolveRoles({ roles }).length) throw bootstrapError("permission-denied", "Approved account required");
   const checkCurrent = () => { if (!isCurrent()) throw bootstrapError("aborted", "Registration cancelled"); };
   checkCurrent();
   const ref = doc(db, "devices", deviceId);
-  await runTransaction(db, async tx => {
+  const infoPromise = Promise.resolve(deviceInfo).catch(() => null);
+  let attemptedMetadata = false;
+  const register = includeModel => runTransaction(db, async tx => {
     checkCurrent();
     const snapshot = await tx.get(ref);
     checkCurrent();
@@ -35,8 +39,12 @@ export async function registerApprovedDevice({ db, uid, roles, deviceId, systemN
       // Secondary tabs must not make a former scoring tab look online. Role
       // metadata still needs to follow the server-approved account.
       const sameRoles = Array.isArray(existing.permissions) && roles.length === existing.permissions.length && roles.every(role => existing.permissions.includes(role));
-      if (refreshExisting()) tx.update(ref, { permissions: roles, lastHeartbeat: serverTimestamp() });
-      else if (!sameRoles) tx.update(ref, { permissions: roles });
+      const info = await infoPromise;
+      checkCurrent();
+      const patch = includeModel ? deviceModelPatch(existing, info) : {};
+      attemptedMetadata ||= Object.keys(patch).length > 0;
+      if (refreshExisting()) tx.update(ref, { permissions: roles, lastHeartbeat: serverTimestamp(), ...patch });
+      else if (!sameRoles || Object.keys(patch).length) tx.update(ref, { ...(!sameRoles ? { permissions: roles } : {}), ...patch });
       return;
     }
     const accountRef = doc(db, "appUsers", uid);
@@ -47,9 +55,22 @@ export async function registerApprovedDevice({ db, uid, roles, deviceId, systemN
       if (!Number.isInteger(open) || open < 0) throw bootstrapError("permission-denied", "Device registry cannot be verified");
       tx.update(accountRef, { deviceRegistry: { open: open + 1, deviceId, changedAt: serverTimestamp() } });
     }
+    const info = await infoPromise;
+    checkCurrent();
+    const patch = includeModel ? deviceModelPatch(null, info) : {};
+    attemptedMetadata ||= Object.keys(patch).length > 0;
     onRegistering();
-    tx.set(ref, { deviceId, userId: uid, permissions: roles, mode: "standby", systemName, nickName: "", createdAt: serverTimestamp(), lastHeartbeat: serverTimestamp() });
+    tx.set(ref, { deviceId, userId: uid, permissions: roles, mode: "standby", systemName: systemName ?? buildSystemName(info || { platform: "Unknown", browser: "Unknown", deviceType: "Desktop" }), nickName: "", createdAt: serverTimestamp(), lastHeartbeat: serverTimestamp(), ...patch });
   }, { maxAttempts: 3 });
+  try {
+    await register(true);
+  } catch (error) {
+    // A rejected optional metadata commit (e.g. older deployed rules) must
+    // not block authorized initialization. Repeat all existing safety checks.
+    // Never retry an ambiguous network failure as a metadata rejection.
+    if (!attemptedMetadata || !["permission-denied", "invalid-argument"].includes(error?.code)) throw error;
+    await register(false);
+  }
 
     });
   }

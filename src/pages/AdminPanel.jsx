@@ -1,3 +1,4 @@
+import { deviceDisplayName } from "../utils/deviceModel.js";
 import DeleteConfirmation from "../components/DeleteConfirmation";
 import { deleteDevice, deleteUser } from "../firebase/adminDeletion.js";
 import { activityLabel, latestUserActivity, deviceDeletionBlock, userDeletionBlock } from "../utils/adminDeletion.js";
@@ -87,7 +88,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
       if (targetId && (!reviewed.rows.find(row => row.device.id === targetId)?.canAssign || reviewed.scope !== audioState.scope || audioAssignmentRevision(reviewed.assignment) !== audioAssignmentRevision(assignment))) throw new Error("Match or audio assignment changed. Review the refreshed state and retry.");
       if (!targetId && !reviewed.canDisable) throw new Error("Audio controls are not verified.");
       if (targetId && reviewed.assignment?.deviceId && reviewed.assignment.deviceId !== targetId &&
-          !window.confirm("Transfer audio? Previous playback may continue briefly if the device is disconnected. Verify that the previous speaker has stopped before relying on exclusive playback.")) return;
+          !window.confirm(`Transfer audio to ${deviceDisplayName(reviewed.rows.find(row => row.device.id === targetId)?.device, targetId)}? Previous playback may continue briefly if the device is disconnected. Verify that the previous speaker has stopped before relying on exclusive playback.`)) return;
       await assignMatchAudio({ tournamentId, actorId: getDeviceId(), targetId, expectedScope: reviewed.scope, expectedAssignmentRevision: targetId ? audioAssignmentRevision(reviewed.assignment) : undefined });
       setAudioMessage(targetId ? "Audio assignment acknowledged. Initialize playback on the selected device." : "All audio disabled on the server.");
     } catch (error) { setAudioMessage(operationErrorMessage(error, "change audio assignment")); }
@@ -139,13 +140,14 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     if (!adminAllowed || !activeTournament?.id) throw new Error("Activate a tournament before assigning Primary.");
     const currentPrimaries = devices.filter(device => device.mode === "primary" && device.id !== deviceId);
     const reviewedPrimaries = currentPrimaries.map(d => `${d.id}:${d.authorityEpoch}`).sort().join("|");
-    if (!currentPrimaries.length && !window.confirm("Assign Primary? The new Primary must Pull Latest Match State and confirm before scoring.")) return false;
+    const targetLabel = deviceDisplayName(devices.find(device => device.id === deviceId), deviceId);
+    if (!currentPrimaries.length && !window.confirm(`Assign Primary to ${targetLabel}? The new Primary must Pull Latest Match State and confirm before scoring.`)) return false;
     if (currentPrimaries.length) {
       const message = getPrimaryHandoverWarning({
         hasCurrentPrimary: true,
         currentPrimaryOnline: currentPrimaries.every(device => isOnline(device.lastHeartbeat)),
       });
-      if (!window.confirm(message)) return false;
+      if (!window.confirm(`New Primary: ${targetLabel}\n\n${message}`)) return false;
     }
     await runTransaction(db, async transaction => {
       const actorSnap = await transaction.get(doc(db, "devices", getDeviceId()));
@@ -264,7 +266,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   }
   const deviceGroups = selectDeviceGroups({ devices, identities, search, modeFilter, onlineFilter, isOnline, authority: liveData?.authority, tournamentId });
   const primary = devices.find(d => d.id === liveData?.authority?.deviceId);
-  const primarySummary = !tournamentId ? "No tournament" : !liveData ? "Unverified" : primary?.nickName || primary?.systemName || (liveData.authority?.deviceId ? "Verify device list" : "Unassigned");
+  const primarySummary = !tournamentId ? "No tournament" : !liveData ? "Unverified" : deviceDisplayName(primary, liveData.authority?.deviceId ? "Verify device list" : "Unassigned");
   const ready = adminAllowed && syncStatus === "connected" && !busy && !audioBusy && !deletion;
   const deletionVerified = adminAllowed && syncStatus === "connected" && accountDirectory.verified && (!tournamentId ? activeTournament === null && !tournamentError : Boolean(liveData));
   function deviceBlock(d) {
@@ -273,7 +275,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   function selectDevice(d) {
     if (deviceBlock(d)) return;
     const identity = identities.get(d.id);
-    setDeletion({ kind:"device", id:d.id, name:d.nickName || d.systemName || d.id, email:identity?.email,
+    setDeletion({ kind:"device", id:d.id, name:deviceDisplayName(d, d.id), email:identity?.email,
       details:"Associated user: " + (identity?.identifier || "Unknown") + " · Mode: " + d.mode, activity:activityLabel(deviceActivityMillis(d),now) });
   }
   function selectUser(item, associated) {
@@ -314,7 +316,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     {tab === "Devices" && <>
       <GuideHelp sectionId="devices" label="Device assignment help" />
       <div className="admin-filters">
-        <label>Search devices<input placeholder="Name, email, nickname, system, device ID or UID" value={search} onChange={e => setSearch(e.target.value)} /></label>
+        <label>Search devices<input placeholder="Name, email, nickname, model, system, device ID or UID" value={search} onChange={e => setSearch(e.target.value)} /></label>
         <label>Device mode<select value={modeFilter} onChange={e => setModeFilter(e.target.value)}>{[["all","All modes"],["primary","Primary"],["active","Active"],["standby","Standby"],["projector","Projector"]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label>Connection status<select value={onlineFilter} onChange={e => setOnlineFilter(e.target.value)}>{[["all","All non-deleted"],["online","Recent heartbeat"],["offline","Stale / missing heartbeat"],["retired","Retired"],["deleted","Deleted"]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       </div>

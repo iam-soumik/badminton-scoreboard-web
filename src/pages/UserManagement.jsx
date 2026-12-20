@@ -1,3 +1,4 @@
+import { deviceLabels, deviceDisplayName } from "../utils/deviceModel.js";
 import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, onSnapshot, query, where, getDocsFromServer } from "firebase/firestore";
@@ -51,7 +52,7 @@ function UserCard({ item, devices, associatedDevices, isOnline, authority, audio
       {account?.roles?.includes("admin") && <small>Another enabled Admin may change Admin + Referee to Referee. Admin accounts cannot be disabled or deleted here.</small>}</>}
     {!deleted && onDelete && <div className="device-action-group"><button className="action-delete" disabled={!ready || busy || !!deleteBlock} onClick={() => onDelete(item, associated)}>Delete User</button>{deleteBlock && <small>{deleteBlock}</small>}</div>}
     {self && <p>Your own authorization cannot be changed here.</p>}
-    <details><summary>Associated devices ({associated.length})</summary>{associated.length === 0 ? <p>No registered devices.</p> : <ul>{associated.map(d => <li key={d.id}>{d.nickName || d.systemName || "Device"} · {d.mode} · {deleted || d.deleted ? "Deleted" : d.retired ? "Retired" : isOnline(d.lastHeartbeat) ? "Recent heartbeat" : "Stale / missing heartbeat (connectivity unverified)"} · {dateLabel(d.lastHeartbeat)}{d.id === authority?.deviceId ? " · Primary owner" : ""}{d.id === audio?.deviceId ? " · Audio output" : ""}<br /><small>{d.id}</small></li>)}</ul>}</details>
+    <details><summary>Associated devices ({associated.length})</summary>{associated.length === 0 ? <p>No registered devices.</p> : <ul>{associated.map(d => { const labels = deviceLabels(d); return <li key={d.id}>{deviceDisplayName(d)} · {d.mode} · {deleted || d.deleted ? "Deleted" : d.retired ? "Retired" : isOnline(d.lastHeartbeat) ? "Recent heartbeat" : "Stale / missing heartbeat (connectivity unverified)"} · {dateLabel(d.lastHeartbeat)}{d.id === authority?.deviceId ? " · Primary owner" : ""}{d.id === audio?.deviceId ? " · Audio output" : ""}<br /><small>{labels.system && <>{labels.system} · </>}{labels.raw && <>Model: {labels.raw} · </>}{d.id}</small></li>; })}</ul>}</details>
     <button disabled={!ready || auditBusy} onClick={history}>View account authorization history</button>{typeof audit === "string" ? <p>{audit}</p> : audit && <ul>{audit.length === 0 && <li>No recorded authorization changes.</li>}{audit.map((a,i) => <li key={i}>{dateLabel(a.at)} · {a.action} · {roleLabel(a.previousRoles)} → {roleLabel(a.roles)} · {a.disabled ? "Disabled" : "Enabled"} · Admin {a.actorUid}</li>)}</ul>}
   </article>;
 }

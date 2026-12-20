@@ -1,3 +1,4 @@
+import { deviceLabels } from "../utils/deviceModel.js";
 import UiIcon from "./UiIcon";
 import DeviceAccountIdentity from "./DeviceAccountIdentity";
 import { resolveDeviceAccount } from "../utils/deviceAccountIdentity";
@@ -13,8 +14,7 @@ export default function AdminDeviceCard({
   const d = device;
   const deleted = d.deleted === true || accountIdentity?.deleted === true;
   const retired = d.retired === true;
-  const nick = typeof d.nickName === "string" ? d.nickName.trim() : "";
-  const title = nick || d.systemName || "Device";
+  const { title, model, system, raw } = deviceLabels(d);
   const mode = modeNames[d.mode] || "Unverified mode";
   const isPrimary = d.mode === "primary";
   const isProjector = d.mode === "projector";
@@ -29,7 +29,7 @@ export default function AdminDeviceCard({
   return <article className={`admin-device-card device-card${currentPrimary ? " current-primary" : ""}`}>
     <div className="admin-card-head">
       <div className="device-identity"><span className="device-icon"><UiIcon name={icon} /></span>
-        <div><h3>{title}</h3>{nick && d.systemName && nick !== d.systemName && <p className="device-system">{d.systemName}</p>}</div>
+        <div><h3>{title}</h3>{model && <p className="device-model">{model}</p>}{system && <p className="device-system">{system}</p>}{raw && <p className="device-model-code">Model: {raw}</p>}</div>
       </div>
       <span className={`admin-mode mode-${modeNames[d.mode] ? d.mode : "unknown"}`}>{deleted ? "Deleted" : retired ? "Retired" : currentPrimary ? "Current Primary" : mode}</span>
     </div>

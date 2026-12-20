@@ -70,8 +70,15 @@ test("Phase 10E emulator: deletion, tombstones, protected records, authorization
   await seed(device("r1"),{userId:uid("ref"),deviceId:uid("r1"),permissions:["referee"],mode:"primary",createdAt:stamp,lastHeartbeat:stamp,authorityEpoch:1,primaryAssignmentEpoch:1,authorityTournamentId:t,requiresManualPull:true,manualPullConfirmedEpoch:null});
   await setLive({authority});
   await denied(updateDoc(doc(admin,device("r1")),tomb()));
+  const model={deviceModel:"SM-S911B",deviceModelName:"Samsung Galaxy S23"};
+  const originalPrimary=(await read(ref,device("r1"))).data();
+  await registerApprovedDevice({db:ref,uid:uid("ref"),roles:["referee"],deviceId:uid("r1"),deviceInfo:model,refreshExisting:()=>false});
+  assert.deepEqual((await read(ref,device("r1"))).data(),{...originalPrimary,...model});
+  assert.deepEqual((await read(admin,live)).data().authority,authority);
+  await registerApprovedDevice({db:viewer,uid:uid("viewer"),roles:["viewer"],deviceId:uid("v4"),deviceInfo:model,refreshExisting:()=>false});
   await deleteDevice(admin,uid("admin"),uid("admin-d"),uid("v4"));
   assert.equal((await read(admin,device("v4"))).data().deleted,true);
+  await denied(updateDoc(doc(viewer,device("v4")),{deviceModel:"Pixel 9",deviceModelName:"Google Pixel 9"}));
   await denied((await deletionBatch("ref")).commit());
   await setLive({gameState:{matchStatus:"paused"}});
   await deleteDevice(admin,uid("admin"),uid("admin-d"),uid("v5"));
@@ -101,6 +108,7 @@ test("Phase 10E emulator: deletion, tombstones, protected records, authorization
   await setLive();
   await denied(updateDoc(doc(ref,device("r1")),{retired:false}));
   await denied(updateDoc(doc(ref,device("r1")),{lastHeartbeat:serverTimestamp()}));
+  await denied(updateDoc(doc(ref,device("r1")),model));
   // Keep r1 retired for the rest of this test. Use a new legacy Referee
   // registration for later independent authority scenarios.
   await deleteDevice(admin,uid("admin"),uid("admin-d"),uid("r1"));
@@ -128,6 +136,10 @@ test("Phase 10E emulator: deletion, tombstones, protected records, authorization
   await updateDoc(doc(admin,device("v1")),{mode:"projector"});
   const assignment={deviceId:uid("v1"),mode:"projector",tournamentId:t,authorityEpoch:null,scope:"test",revision:1,updatedBy:uid("admin-d"),updatedAt:stamp};
   await setLive({audioAssignment:assignment});
+  const audioBefore=(await read(viewer,device("v1"))).data();
+  await registerApprovedDevice({db:viewer,uid:uid("viewer"),roles:["viewer"],deviceId:uid("v1"),deviceInfo:model,refreshExisting:()=>false});
+  assert.deepEqual((await read(viewer,device("v1"))).data(),{...audioBefore,...model});
+  assert.deepEqual((await read(admin,live)).data().audioAssignment,assignment);
   await denied(updateDoc(doc(admin,device("v1")),tomb()));
   await denied((await deletionBatch("viewer")).commit());
   await assert.rejects(deleteDevice(admin,uid("admin"),uid("admin-d"),uid("v1")),/audio assignment/);

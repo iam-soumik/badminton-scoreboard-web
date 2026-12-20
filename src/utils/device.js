@@ -1,3 +1,5 @@
+import { detectDeviceModel } from "./deviceModel.js";
+
 const LEGACY_PRODUCTION_PROJECT = "badminton-tournament-nasibpur";
 let boundDeviceId = null;
 
@@ -37,9 +39,10 @@ export function bindDeviceToUser(uid, storage = localStorage, newId = () => cryp
 
 export function clearDeviceBinding() { boundDeviceId = null; }
 
-export const getDeviceInfo = async () => {
-  const ua = navigator.userAgent;
-  const uaData = navigator.userAgentData;
+export const getDeviceInfo = async (browserNavigator = globalThis.navigator, { timeoutMs = 150 } = {}) => {
+  const ua = browserNavigator?.userAgent || "";
+  let uaData;
+  try { uaData = browserNavigator?.userAgentData; } catch { /* unsupported */ }
 
   let platform = "Unknown";
   let browser = "Unknown";
@@ -83,7 +86,7 @@ export const getDeviceInfo = async () => {
     deviceType = /Mobi|Android/i.test(ua) ? "Mobile" : "Desktop";
   }
 
-  return { platform, browser, deviceType };
+  return { platform, browser, deviceType, ...await detectDeviceModel(ua, uaData, timeoutMs) };
 };
 
 export const buildSystemName = (info) => {

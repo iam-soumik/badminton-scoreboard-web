@@ -1,3 +1,4 @@
+import { deviceDisplayName, deviceLabels } from "../utils/deviceModel.js";
 import { useRef, useState } from "react";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase/auth";
@@ -25,13 +26,14 @@ export default function MainMenu({ navigate, device, permissions, user, roles, a
     catch { setSignOutError("Sign out failed. Check your connection and retry; local recovery records are preserved."); }
     finally { signOutLock.current=false; setSignOutBusy(false); }
   }
+  const labels = deviceLabels(device);
   const profile = resolveUserProfile({ user, accountDisplayName, roles, permissions, device });
   return <main className="menu-container"><div className="menu-card">
     <ActiveTournamentBanner compact />
     <section className="menu-profile" aria-label="Signed-in account">
       <div className="profile-identity"><span className="profile-avatar" aria-hidden="true">{profile.initials || <UiIcon name="user" />}</span><strong className="profile-name">{profile.name}</strong></div>
       <div className="profile-facts"><div><span className="profile-label">Account role</span><div className="profile-roles">{profile.roles.map(role => <span key={role} className="role-badge">{role}</span>)}</div></div>
-        <div><span className="profile-label">Device mode</span><span className={"mode-badge " + (profile.mode || "")}>{profile.mode || "Unknown"}</span></div></div>
+        <div><span className="profile-label">Device mode</span><span className={"mode-badge " + (profile.mode || "")}>{profile.mode || "Unknown"}</span></div>{device?.deviceModel && <div className="profile-device-model"><span className="profile-label">Device</span><span>{deviceDisplayName(device)}</span>{labels.system && <small>{labels.system}</small>}{labels.raw && <small>Model: {labels.raw}</small>}</div>}</div>
       <button type="button" className="profile-signout" disabled={signOutBusy} onClick={leave}><UiIcon name="logout" />Sign out</button>
     {signOutError && <p role="alert">{signOutError}</p>}</section>
     <h1 className="menu-title">Tournament menu</h1>

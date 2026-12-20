@@ -178,3 +178,8 @@
 .admin-delete-dialog { width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; color: var(--ui-text, #f1f5f9); background: var(--ui-surface, #182334); }
 .admin-delete-dialog::backdrop { background: #000a; }
 .admin-delete-dialog .admin-actions { justify-content: flex-end; }
+
+.device-model, .device-model-code, .device-system { overflow-wrap: anywhere; }
+.device-model { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
+.device-model-code { margin: 3px 0 0; color: var(--ui-muted); font-size: 12px; }
+.audio-device-info, .device-identity > div { overflow-wrap: anywhere; }

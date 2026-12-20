@@ -1,7 +1,8 @@
+import { deviceDisplayName } from "./deviceModel.js";
 import { audioEligible, audioScope, authorizedAdmin, verifiedTournamentLiveData } from "./audioManagement.js";
 import { isPrimaryPullConfirmed } from "./deviceAuthority.js";
 
-export function audioDeviceName(device) { return device?.nickName || device?.systemName || device?.id || "Unknown device"; }
+export function audioDeviceName(device) { return deviceDisplayName(device, device?.id || "Unknown device"); }
 
 // Reflect the existing assignment transaction's client-side gates. Heartbeat
 // freshness and local speech initialization are advisories, not assignment gates.

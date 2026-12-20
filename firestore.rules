@@ -222,10 +222,25 @@ service cloud.firestore {
         (t == null || audio(liveData(t)).get('deviceId',null) != id || old.mode == next.mode ||
           audio(getAfter(livePath(t)).data).get('deviceId',null) == null);
     }
+    function validDeviceModel(d) {
+      return d.get('deviceModel',null) is string && d.deviceModel.size() > 0 && d.deviceModel.size() <= 80 &&
+        d.get('deviceModelName',null) is string && d.deviceModelName.size() > 0 && d.deviceModelName.size() <= 96 &&
+        d.deviceModel.matches('^[A-Za-z0-9][A-Za-z0-9 ._+()/\\-]*$') &&
+        d.deviceModelName.matches('^[A-Za-z0-9][A-Za-z0-9 ._+()/\\-]*$') &&
+        !d.deviceModel.matches('.* $') && !d.deviceModelName.matches('.* $');
+    }
+    function optionalDeviceModel(d) {
+      return !d.keys().hasAny(['deviceModel','deviceModelName']) || validDeviceModel(d);
+    }
+    function modelChanged(old,next) {
+      return next.diff(old).affectedKeys().hasAny(['deviceModel','deviceModelName']);
+    }
     function ownerDeviceUpdate(id,old,next) {
       return approved() && !old.get('deleted',false) && !old.get('retired',false) && owner(old) && (
-        (changed(old,next,['lastHeartbeat','permissions']) &&
-          (next.lastHeartbeat == request.time || (changed(old,next,['permissions']) && old.get('permissions',[]) != next.permissions)) &&
+        (changed(old,next,['deviceModel','deviceModelName']) && modelChanged(old,next) && validDeviceModel(next)) ||
+        (changed(old,next,['lastHeartbeat','permissions','deviceModel','deviceModelName']) &&
+          (!modelChanged(old,next) || validDeviceModel(next)) &&
+          (next.lastHeartbeat == request.time || (changed(old,next,['permissions','deviceModel','deviceModelName']) && old.get('permissions',[]) != next.permissions)) &&
           next.get('permissions',roles(request.auth.uid)).toSet() == roles(request.auth.uid).toSet()) ||
         (referee() && old.mode == 'primary' && assignmentNotRevoked(request.auth.uid,old) &&
           changed(old,next,['requiresManualPull','lastPulledAuthorityEpoch','manualPullConfirmedEpoch','manualPullConfirmedAt','authorityTournamentId']) &&
@@ -474,7 +489,7 @@ service cloud.firestore {
       return exists(pointerPath()) ? get(pointerPath()).data.tournamentId is string && existsAfter(pointerPath()) && getAfter(pointerPath()).data == get(pointerPath()).data : !existsAfter(pointerPath());
     }
     function neverPrimaryDevice(d) {
-      return d.keys().hasOnly(['deviceId','userId','permissions','mode','systemName','nickName','createdAt','lastHeartbeat']) &&
+      return d.keys().hasOnly(['deviceId','userId','permissions','mode','systemName','nickName','createdAt','lastHeartbeat','deviceModel','deviceModelName']) &&
         d.keys().hasAll(['deviceId','userId','permissions','mode','systemName','nickName','createdAt','lastHeartbeat']) &&
         d.createdAt is timestamp && d.lastHeartbeat is timestamp && d.permissions is list && d.systemName is string && d.nickName is string && d.mode in ['standby','projector'];
     }
@@ -569,7 +584,8 @@ service cloud.firestore {
       allow list: if admin();
       allow create: if approved() && owner(request.resource.data) && request.resource.data.deviceId == id &&
         request.resource.data.mode == 'standby' && request.resource.data.permissions.toSet() == roles(request.auth.uid).toSet() &&
-        request.resource.data.keys().hasOnly(['deviceId','userId','permissions','mode','systemName','nickName','createdAt','lastHeartbeat']) &&
+        request.resource.data.keys().hasOnly(['deviceId','userId','permissions','mode','systemName','nickName','createdAt','lastHeartbeat','deviceModel','deviceModelName']) &&
+        optionalDeviceModel(request.resource.data) &&
         request.resource.data.createdAt == request.time && request.resource.data.lastHeartbeat == request.time && registryStep(request.auth.uid,id,1);
       allow update: if request.resource.data.userId == resource.data.userId && request.resource.data.deviceId == resource.data.deviceId &&
         (request.resource.data.get('deleted',false) ? deviceDeletion(id,resource.data,request.resource.data) : request.resource.data.get('retired',false) ? deviceRetirement(id,resource.data,request.resource.data) : (ownerDeviceUpdate(id,resource.data,request.resource.data) || deviceAdminUpdate(id,resource.data,request.resource.data)));

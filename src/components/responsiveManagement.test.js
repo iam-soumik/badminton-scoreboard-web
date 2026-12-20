@@ -325,3 +325,14 @@ test("10G registration screen exposes both player inputs and team save to staff,
   assert.match(css,/\.team-layout\s*\{[^}]*grid-template-columns:\s*minmax\(260px, 400px\) minmax\(0, 1fr\)/);
   assert.match(css,/\.match-screen, \.team-layout\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
 });
+
+test("device model card retains nickname, system, raw model and existing eligibility", () => {
+  const model={...baseDevice,nickName:"Referee Mobile",systemName:"Android · Chrome · Mobile",deviceModel:"SM-S911B",deviceModelName:"Samsung Galaxy S23"};
+  const markup=deviceMarkup(model);
+  assert.match(markup,/<h3>Referee Mobile<\/h3>.*Samsung Galaxy S23.*Android.*Chrome.*Mobile.*Model: SM-S911B/);
+  assert.equal((markup.match(/Samsung Galaxy S23/g)||[]).length,1);
+  assert.equal(isDisabled(markup,"Set Primary"),false);
+  assert.match(deviceMarkup({...model,nickName:""}),/<h3>Samsung Galaxy S23<\/h3>/);
+  const css=readFileSync("src/pages/AdminPanel.css","utf8");
+  assert.match(css,/\.device-model, \.device-model-code, \.device-system \{ overflow-wrap: anywhere/);
+});
