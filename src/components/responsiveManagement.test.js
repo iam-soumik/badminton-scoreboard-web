@@ -43,14 +43,16 @@ const isDisabled = (markup, label) => {
 
 const tournament = { id: "t1", name: "Outdoor tournament", edition: "2", teamCount: 8, firstRound: "QF", gameFormat: 15, _serverVerified: true };
 const banner = load("./ActiveTournamentBanner.jsx", { "../utils/tournament": { useActiveTournament: () => tournament }, "../utils/tournamentDisplay": tournamentDisplay });
-const menu = load("../pages/MainMenu.jsx", {
+const menuDependencies = {
   "firebase/auth": { signOut: () => { throw new Error("Unexpected sign out"); } },
   "../firebase/auth": { auth: {} },
   "../components/ActiveTournamentBanner": banner,
   "../utils/rolePolicy": rolePolicy,
   "../utils/userProfile": userProfile,
   "../components/UiIcon": icon,
-});
+};
+const menu = load("../pages/MainMenu.jsx", menuDependencies);
+const directHooks = { useState: value => [value, () => {}], useRef: value => ({current:value}) };
 
 test("header renders a reusable accessible arrow and readable date/time, with no back control on home", () => {
   const page = render(top, { showBack: true, onBack() {} });
@@ -93,7 +95,7 @@ test("home profile uses approved account name, separates role from device mode, 
 test("home menu has distinct styles and icons while retaining each permitted navigation target", () => {
   const destinations = [];
   const props = { navigate: screen => destinations.push(screen), permissions: rolePolicy.permissionsFor(["admin", "referee"]) };
-  const root = menu.default(props);
+  const root = load("../pages/MainMenu.jsx", {...menuDependencies, react:directHooks}).default(props);
   const grid = root.props.children.props.children.find(child => child.props?.className === "menu-buttons");
   const buttons = grid.props.children;
   assert.equal(buttons.length, 10);
@@ -116,21 +118,22 @@ test("home pastel palette and sign out retain strong dark-text contrast", () => 
   assert.ok((luminance(signOut[1]) + .05) / (luminance(signOut[2]) + .05) >= 4.5);
 });
 
-test("profile Sign out keeps confirmation and delegates only to existing Firebase signOut", () => {
+test("profile Sign out keeps confirmation and delegates only to existing Firebase signOut", async () => {
   const auth = {}, calls = [];
   const signoutMenu = load("../pages/MainMenu.jsx", {
     "firebase/auth": { signOut: value => calls.push(value) }, "../firebase/auth": { auth },
     "../components/ActiveTournamentBanner": banner, "../utils/rolePolicy": rolePolicy,
     "../utils/userProfile": userProfile, "../components/UiIcon": icon,
+    react:directHooks, "../utils/useUpdateGate": {updateGate:{navigationReasons:()=>[]},protectUpdateOperation:(_label,fn)=>fn()},
   });
   const profile = signoutMenu.default({ permissions: rolePolicy.permissionsFor(["viewer"]) }).props.children.props.children[1];
   const signOut = profile.props.children[2].props.onClick;
   const previous = globalThis.window;
   try {
     globalThis.window = { confirm(message) { assert.equal(message, "Sign out? Local recovery records remain on this device."); return false; } };
-    signOut(); assert.deepEqual(calls, []);
+    await signOut(); assert.deepEqual(calls, []);
     globalThis.window.confirm = () => true;
-    signOut(); assert.deepEqual(calls, [auth]);
+    await signOut(); assert.deepEqual(calls, [auth]);
   } finally { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; }
 });
 
@@ -167,7 +170,7 @@ test("round disclosure has a native keyboard button, matching ARIA target and hi
 });
 
 const baseDevice = { id: "device-1", userId: "account-1", systemName: "Windows · Chrome · Desktop", mode: "standby", permissions: ["referee"] };
-const deviceMarkup = (device = baseDevice, props = {}) => render(card, { device, ready: true, recentHeartbeat: true, tournamentId: "t1", ...props });
+const deviceMarkup = (device = baseDevice, props = {}) => render(card, { device, ready: true, recentHeartbeat: true, tournamentId: "t1", accountIdentity: deviceAccounts.resolveDeviceAccount(device, new Map([[device.userId, { roles: device.permissions }]])), ...props });
 
 test("eligible Referee receives Primary action, Admin-only and Viewer remain denied", () => {
   assert.equal(isDisabled(deviceMarkup(), "Set Primary"), false);
@@ -180,6 +183,12 @@ test("eligible Referee receives Primary action, Admin-only and Viewer remain den
   assert.equal(isDisabled(deviceMarkup(baseDevice, { tournamentId: undefined }), "Set Primary"), true);
 });
 
+test("10G existing device with stale Admin-only metadata uses current approved combined roles", () => {
+  const device = {...baseDevice, permissions:["admin"]};
+  const identity = deviceAccounts.resolveDeviceAccount(device, new Map([[device.userId, {roles:["admin","referee"]}]]));
+  assert.equal(isDisabled(deviceMarkup(device, {accountIdentity:identity}), "Set Primary"), false);
+  assert.equal(isDisabled(deviceMarkup(device, {accountIdentity:deviceAccounts.resolveDeviceAccount(device)}), "Set Primary"), true);
+});
 test("current Primary indicator moves reassignment into details and keeps other mode actions disabled", () => {
   const primary = { ...baseDevice, mode: "primary", authorityEpoch: 4, authorityTournamentId: "t1", requiresManualPull: true };
   const authority = { deviceId: primary.id, epoch: 4, tournamentId: "t1" };
@@ -227,8 +236,8 @@ test("device cards distinguish accounts with the same system name and keep accou
   assert.ok(markup.slice(0, 2).every(html => html.includes("first@example.test") && !html.includes("second@example.test")));
   assert.match(markup[2], /Hall Viewer.*second@example.test.*Account disabled.*Account roles.*viewer.*Device roles: referee/);
   assert.doesNotMatch(markup[2], /first@example.test/);
-  // The UI enhancement is display only; existing server/transaction gating is unchanged.
-  assert.equal(isDisabled(markup[2], "Set Primary"), false);
+  // Verified account status overrides stale device metadata.
+  assert.equal(isDisabled(markup[2], "Set Primary"), true);
 });
 
 test("device cards use email once when no display name and expose only shortened UID for missing profile", () => {
@@ -239,7 +248,7 @@ test("device cards use email once when no display name and expose only shortened
   assert.match(legacy.split("<details>")[0], /Legacy account \(abcdef\.\.\.6789\).*Email not recorded/);
   assert.doesNotMatch(legacy.split("<details>")[0], /abcdefghijklmnop123456789/);
   assert.match(legacy, /Account ID.*abcdefghijklmnop123456789/);
-  const waiting = deviceMarkup(device);
+  const waiting = deviceMarkup(device, {accountIdentity:deviceAccounts.resolveDeviceAccount(device)});
   assert.match(waiting, /Account unverified/);
   assert.doesNotMatch(waiting, /Legacy account/);
 });
@@ -294,7 +303,7 @@ test("Match Creator disables refresh while loading and keeps stale mutation guar
 test("10G registration screen exposes both player inputs and team save to staff, management only to Admin, and remains responsive", () => {
   const data = { teams: { records: [{id:"registered",teamName:"Test",players:["Alice","Bob"]}], status:"ready" } };
   const screen = load("../pages/TeamRegistrationScreen.jsx", {
-    "../utils/useUpdateGate": { protectUpdateOperation: (_label, fn) => fn() },
+    "../utils/useUpdateGate": { useNavigationRisk() {}, protectUpdateOperation: (_label, fn) => fn() },
     "../firebase/firebase": { db: {} },
     "../utils/tournament": { useActiveTournament: () => tournament, useActiveTournamentError: () => null },
     "../utils/useTournamentData": {useTournamentData:()=>({data,cache:{}})},

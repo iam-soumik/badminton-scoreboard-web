@@ -35,7 +35,8 @@ export async function registerApprovedDevice({ db, uid, roles, deviceId, systemN
       // Secondary tabs must not make a former scoring tab look online. Role
       // metadata still needs to follow the server-approved account.
       const sameRoles = Array.isArray(existing.permissions) && roles.length === existing.permissions.length && roles.every(role => existing.permissions.includes(role));
-      if (refreshExisting() || !sameRoles) tx.update(ref, { permissions: roles, lastHeartbeat: serverTimestamp() });
+      if (refreshExisting()) tx.update(ref, { permissions: roles, lastHeartbeat: serverTimestamp() });
+      else if (!sameRoles) tx.update(ref, { permissions: roles });
       return;
     }
     const accountRef = doc(db, "appUsers", uid);

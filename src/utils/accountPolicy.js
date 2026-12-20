@@ -12,11 +12,18 @@ export function validateRegistration({ name, email, password, confirmation }) {
 export function accountChangeBlock({ actorUid, uid, previous, roles, disabled, devices = [], authority, audio }) {
   if (actorUid === uid) return "You cannot change your own authorization.";
   if (!validAccountRoles(roles)) return "Select a supported role combination.";
-  if (previous?.roles?.includes("admin") && (disabled || !roles.includes("admin"))) return "Existing Admin access can only be removed by trusted provisioning.";
+  if (previous?.deleted) return "Deleted accounts cannot be restored.";
+  if (previous?.roles?.includes("admin") && disabled) return "Admin accounts cannot be disabled here.";
+  if (previous?.roles?.includes("admin") && !roles.includes("admin") && !(previous.roles.includes("referee") && roles.length === 1 && roles.includes("referee"))) return "Only Admin + Referee can be changed to Referee here. Other Admin account changes require trusted provisioning.";
   const losesReferee = previous?.roles?.includes("referee") && !roles.includes("referee");
   if (previous && (disabled || losesReferee) && devices.some(d => d.userId === uid && (d.mode === "primary" || d.id === authority?.deviceId))) return "Transfer Primary authority safely before revoking this account.";
   if (disabled && devices.some(d => d.userId === uid && d.id === audio?.deviceId)) return "Disable the user's audio assignment before disabling access.";
   return "";
+}
+// Only scoring entitlement/revocation changes invalidate local scoring state.
+export function scoringSessionKey(uid, roles, status, revokedAt) {
+  return [uid, roles.length ? "approved" : status, roles.includes("referee") ? "referee" : "display",
+    revokedAt?.seconds ?? "", revokedAt?.nanoseconds ?? ""].join(":");
 }
 export function onboardingStatus(data) {
   return data?.deleted === true ? "deleted" : data?.disabled === true ? "disabled" : "unapproved";

@@ -1,4 +1,4 @@
-import { protectUpdateOperation } from "../utils/useUpdateGate";
+import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useEffect, useRef, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { reload, sendEmailVerification, signOut } from "firebase/auth";
@@ -15,6 +15,7 @@ export default function PendingApprovalScreen({ user, approval, retry }) {
   const [message, setMessage] = useState("");
   const [cooldown, setCooldown] = useState(false);
   const lock = useRef(false);
+  useNavigationRisk("draft", () => name !== (user.displayName || "") ? "Unsaved form changes may be lost if you leave." : "");
   const deleted = approval.status === "deleted" || request?.status === "deleted";
   const disabled = approval.status === "disabled" || approval.status === "deleted";
   useEffect(() => {

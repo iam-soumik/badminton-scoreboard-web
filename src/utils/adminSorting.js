@@ -48,8 +48,9 @@ export function deviceActivityMillis(device) {
 const deviceId = device => device.id ?? device.deviceId;
 
 // Identical to the existing Current Primary card label/control predicate.
-export function isConfirmedPrimaryDevice(device, authority, tournamentId) {
-  return Boolean(device?.id && device.mode === "primary" && device.permissions?.includes("referee") && authority?.deviceId === device.id &&
+export function isConfirmedPrimaryDevice(device, authority, tournamentId, identity) {
+  const referee = identity?.confirmed ? !identity.disabled && !identity.deleted && identity.roles?.includes("referee") : device?.permissions?.includes("referee");
+  return Boolean(device?.id && device.mode === "primary" && referee && authority?.deviceId === device.id &&
     authority.tournamentId === tournamentId && device.authorityTournamentId === tournamentId &&
     Number(authority.epoch) === Number(device.authorityEpoch));
 }
@@ -73,7 +74,7 @@ export function selectDeviceGroups({ devices, identities, search, modeFilter, on
   const sorted = ranked(filtered, device => {
     if (device.deleted || identities.get(device.id)?.deleted) return 5;
     if (device.retired) return 4;
-    if (isConfirmedPrimaryDevice(device, authority, tournamentId)) return 0;
+    if (isConfirmedPrimaryDevice(device, authority, tournamentId, identities.get(device.id))) return 0;
     // The confirmed account directory exposes disabled access. Historical
     // authority revocation alone is not device-wide or current account revocation.
     if (identities.get(device.id)?.disabled === true) return 3;

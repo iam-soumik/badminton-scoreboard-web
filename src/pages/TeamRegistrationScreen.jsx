@@ -1,4 +1,4 @@
-import { protectUpdateOperation } from "../utils/useUpdateGate";
+import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useRef, useState } from "react";
 import { db } from "../firebase/firebase";
 import { useActiveTournament, useActiveTournamentError } from "../utils/tournament";
@@ -27,6 +27,7 @@ function TournamentTeams({ tournament, canManage }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
   const lock = useRef(false);
+  useNavigationRisk("draft", () => (editingId || Object.keys(initial).some(key => form[key] !== initial[key])) ? "Unsaved form changes may be lost if you leave." : "");
   const { cache, data } = useTournamentData(tournament.id, TEAM_DATA);
   const teams = data.teams.records;
   const configBlock = registrationTournamentBlock(tournament);

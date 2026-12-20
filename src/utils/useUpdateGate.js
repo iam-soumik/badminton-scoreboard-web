@@ -17,6 +17,14 @@ export function useUpdateGuard(name, read) {
   useLayoutEffect(() => { const owner = token.current; return () => updateGate.remove(name, owner); }, [name]);
 }
 
+// These readers are local, committed screen state only. Update and navigation
+// policies deliberately differ: an idle management screen is not a critical
+// unload condition, but a changed form or in-flight mutation is.
+export function useNavigationRisk(name, read) {
+  const token = useRef(Symbol(name));
+  useLayoutEffect(() => { updateGate.setNavigation(token.current, read); });
+  useLayoutEffect(() => { const owner = token.current; return () => updateGate.removeNavigation(owner); }, []);
+}
 export function beginUpdateOperation(label) { return updateGate.begin(label); }
 export async function protectUpdateOperation(label, run) {
   const done = beginUpdateOperation(label);

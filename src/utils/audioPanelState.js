@@ -5,7 +5,7 @@ export function audioDeviceName(device) { return device?.nickName || device?.sys
 
 // Reflect the existing assignment transaction's client-side gates. Heartbeat
 // freshness and local speech initialization are advisories, not assignment gates.
-export function audioPanelState({ activeTournament, tournamentError, live, liveError, devices, localDevice, uid, tabGranted, syncStatus, audioBusy }) {
+export function audioPanelState({ activeTournament, tournamentError, live, liveError, devices, localDevice, uid, tabGranted, syncStatus, audioBusy, identities }) {
   const tournamentId = activeTournament?.id;
   const liveData = verifiedTournamentLiveData(live, tournamentId);
   const scope = audioScope(liveData?.gameState);
@@ -22,14 +22,17 @@ export function audioPanelState({ activeTournament, tournamentError, live, liveE
   const assignmentReasons = [...controlsReasons];
   if (liveData && !scope) assignmentReasons.push("Select a match in Primary Prematch after completing mandatory Pull and confirmation, then wait for the preparation to synchronize.");
   const rows = devices.map(device => {
-    const eligible = audioEligible(device, authority, tournamentId);
+    const identity = identities?.get(device.id);
+    const accountAllowed = !identities || Boolean(identity?.confirmed && !identity.disabled && !identity.deleted && identity.roles?.some(role => ["admin","referee","viewer"].includes(role)) && (device.mode !== "primary" || identity.roles.includes("referee")));
+    const eligible = audioEligible(device, authority, tournamentId) && accountAllowed;
     const reasons = [...assignmentReasons];
-    if (!eligible) reasons.push(device.mode === "primary" ? "Primary authority is not confirmed for this tournament. Verify the Primary assignment." : "Only the current Primary or an assigned Projector can receive audio.");
+    if (!accountAllowed) reasons.push("Verify this device has an enabled, approved account with the required role before assigning audio.");
+    if (!audioEligible(device, authority, tournamentId)) reasons.push(device.mode === "primary" ? "Primary authority is not confirmed for this tournament. Verify the Primary assignment." : "Only the current Primary or an assigned Projector can receive audio.");
     const pullRequired = eligible && device.mode === "primary" && !isPrimaryPullConfirmed(device, tournamentId);
     return { device, eligible, reasons, canAssign: reasons.length === 0, pullRequired };
   });
   const owner = devices.find(device => device.id === assignment?.deviceId);
-  const assigned = Boolean(scope && owner && assignment?.deviceId && assignment.tournamentId === tournamentId && assignment.scope === scope && assignment.mode === owner.mode && audioEligible(owner, authority, tournamentId) && (owner.mode !== "primary" || Number(assignment.authorityEpoch) === Number(authority?.epoch)));
+  const assigned = Boolean(scope && owner && assignment?.deviceId && assignment.tournamentId === tournamentId && assignment.scope === scope && assignment.mode === owner.mode && rows.some(row => row.device.id === owner.id && row.eligible) && (owner.mode !== "primary" || Number(assignment.authorityEpoch) === Number(authority?.epoch)));
   const verified = Boolean(liveData && syncStatus === "connected");
   const summary = !verified ? "Unverified" : assigned ? audioDeviceName(owner) : assignment?.deviceId ? "Assignment needs verification" : "Muted";
   return { liveData, scope, assignment, owner, assigned, verified, summary, controlsReasons, assignmentReasons, rows, canDisable: controlsReasons.length === 0 };

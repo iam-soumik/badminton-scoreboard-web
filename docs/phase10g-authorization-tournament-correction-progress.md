@@ -21,3 +21,16 @@ Implementation started 17 December 2026 (IST); final targeted validation resumed
 **Scope/status:** 598/598 baseline-plus-new automated tests passed (572 application + 26 emulator); one additional legacy tournament stress scenario passed. Local implementation of the approved player/team registration and tournament editing/switching extensions. The broader Phase 10G brief (Admin role demotion, combined-role scoring diagnostics and general feedback outside registration/tournament management) was not present as implemented code in this checkout. Those separate items are not closed by this report. No Phase 11 work; no production data, rules or Hosting deployment; no commit/push.
 
 See [implementation and validation report](phase10g-authorization-tournament-correction-report.md) for the registration permission matrix, quota, legacy direct-write limitation, rollout plan and validation evidence.
+
+## Remaining authorization, operation feedback and navigation protection (20 Dec 2026)
+
+Resumed from clean commit bd462b9 (572 application + 26 security/integration tests = 598). The prior sorting, team registration, tournament editing/switching, deletion, swapped-team synchronization and recovery implementations were preserved. No scoring-engine, package or dependency changes. The new restriction matrix is in phase10g-operation-restriction-matrix.md.
+
+- [x] Confirmed root causes: blanket Admin removal prohibition in both accountPolicy and safeAccountUpdate; stale device role used as a Primary gate and client scoring gate; role-key remount/reset on additive role changes.
+- [x] Implemented targeted dual-role-to-Referee downgrade by another enabled Admin, with post-write actor Admin requirement; retained self, Admin disable/delete, Primary, audio, and retirement/recovery checks.
+- [x] Account directory drives Primary availability; server rules remain authority for scoring and role checks. Existing device role-only metadata refresh retains heartbeat, registration and authority; additive Admin changes retain the mounted Referee scoring session.
+- [x] Added one Back confirmation with cancel/confirm and context warnings, local history handling, native unload interlock for critical work, role-based guide.
+- [x] Improved visible feedback on Admin operations, match creation, result/history reads, recovery, sign-out, form drafts and blocked device/audio controls; retained existing scoring and deletion prompts.
+- [x] Documented remaining direct-write roster global duplicate/capacity and old Admin participant mutation limitations; no insecure count/index migration or new backend.
+- [x] Targeted app tests and eight required emulator groups passed. Final source application suite 579/579; core security/integration 27/27; optional older 22-match workload passed 1/1 on isolated retry after an initial emulator lock timeout. Final build, artifact verification and ESLint passed. Optional 20-device stress remains unverified.
+- [ ] Production deployment and physical desktop/mobile acceptance NOT performed. Review remaining limitations and confirm manual acceptance before any production deployment or Phase 11.

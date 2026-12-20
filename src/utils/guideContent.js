@@ -4,6 +4,12 @@ const [QUICK, OPERATE, EMERGENCY, TROUBLE] = GUIDE_CATEGORIES;
 const refereeModes = ["primary", "active", "standby"];
 export const GUIDE_CONTENT = [
   {
+    id: "navigation-protection", category: OPERATE, title: "Back, refresh and closing the application", screen: "guide", keywords: ["back", "cancel", "reload", "close", "unsaved"],
+    description: "Avoid accidental navigation while working.",
+    steps: ["Use the screen Back button. Select Cancel to stay on the current screen without changing data, or Go Back to return to the menu.", "Review any displayed warnings before leaving; finish critical work and wait for acknowledgement first.", "Browser or Android Back may show the same confirmation when supported; critical reload/close uses the browser native warning where available."],
+    warnings: ["Leaving does not pause a match, acknowledge a result or discard recovery records. Resolve pending changes and recovery first. Browsers may suppress close warnings; do not rely on them as a recovery guarantee."]
+  },
+  {
     id: "quick-admin", category: QUICK, title: "Administrator setup", screen: "admin", keywords: ["first time", "setup", "approval"],
     description: "Prepare the tournament, accounts and devices before the first match.", prerequisites: "Approved Admin, registered device and server confirmation.",
     path: "Home → Tournament Management / Player & Team Registration / Create Match / Admin Panel",
@@ -62,7 +68,7 @@ export const GUIDE_CONTENT = [
     id: "accounts", category: OPERATE, title: "User approval and account roles", screen: "admin", keywords: ["user management", "register", "approve", "reject", "save roles", "disable access"],
     description: "Manage access separately from device mode.", path: "Home → Admin Panel → Users", prerequisites: "Server-confirmed user information.",
     steps: ["Share the login page. The new user registers, verifies email and submits a registration request.", "Find the pending user with Search users or Account status. Select Application roles (Admin, Referee, Viewer or Admin + Referee) as appropriate. Choose Approve or Reject.", "For an existing account use Save roles, Enable access or Disable access when permitted; confirm the operation.", "Use Associated devices and View account activity when reviewing authorization changes."],
-    warnings: ["You cannot change your own authorization here. Existing Admin removal or disable requires trusted provisioning. Transfer Primary and disable assigned audio before removing access where required."]
+    warnings: ["You cannot change your own authorization here. Another enabled Admin may remove Admin from Admin + Referee while retaining Referee. Admin-only demotion, disabling, deletion and self-management remain protected. Transfer Primary and disable assigned audio before removing access where required."]
   },
   {
     id: "devices", category: OPERATE, title: "Identify and assign devices", screen: "admin", keywords: ["device card", "nickname", "heartbeat", "set primary", "active", "standby", "projector"],

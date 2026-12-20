@@ -18,11 +18,11 @@ export default function AdminDeviceCard({
   const mode = modeNames[d.mode] || "Unverified mode";
   const isPrimary = d.mode === "primary";
   const isProjector = d.mode === "projector";
-  const referee = d.permissions?.includes("referee");
+  const referee = accountIdentity?.confirmed && !accountIdentity.disabled && !accountIdentity.deleted && accountIdentity.roles?.includes("referee");
   const canAssignPrimary = ready && Boolean(tournamentId) && referee;
   // Even a matching assignment can need trusted revalidation after external
   // account changes. Keep that existing action in details rather than removing it.
-  const currentPrimary = isConfirmedPrimaryDevice(d, authority, tournamentId);
+  const currentPrimary = isConfirmedPrimaryDevice(d, authority, tournamentId, accountIdentity);
   const icon = /(?:^|[\s·])mobile$/i.test(d.systemName || "") ? "mobile" :
     /(?:^|[\s·])desktop$/i.test(d.systemName || "") ? "monitor" : "device";
 
@@ -44,14 +44,14 @@ export default function AdminDeviceCard({
     {retired ? <div className="device-action-group"><p>Registration retired on {formatActivityDate(d.retiredAt)}. Recovery records retained; assignment unavailable.</p><small>Device ID: {d.id}</small></div> : <>
     {isPrimary && <p className={`device-pull-status${d.requiresManualPull ? " pull-required" : ""}`}>{d.requiresManualPull ? "Mandatory Pull required" : "Pull confirmation recorded"}{!currentPrimary && " · Verify assignment"}</p>}
     <div className="device-action-group">
-      <h4>Scoring device controls</h4>
+      <h4>Scoring device controls</h4>{!ready && <small>Wait for verified device information and any current Admin operation to finish.</small>}{isPrimary && <small>Transfer Primary authority to another approved Referee before changing this device mode.</small>}
       <div className="device-scoring-actions">
         {!currentPrimary &&
           <button className="action-primary" disabled={!canAssignPrimary} onClick={onPrimary}>{isPrimary ? "Reassign Primary" : "Set Primary"}</button>}
         <button className="action-active" disabled={!ready || isPrimary} onClick={onActive}>Set Active</button>
         <button disabled={!ready || isPrimary} onClick={onStandby}>Standby</button>
       </div>
-      {!referee && <small>Primary requires an approved Referee account.</small>}
+      {!referee && <small>{!accountIdentity?.confirmed ? "Verify the device owner in the account directory before assigning Primary." : "Primary requires an approved Referee account with enabled access."}</small>}
       {referee && !tournamentId && <small>Activate a tournament before assigning Primary.</small>}
     </div>
     <div className="device-action-group projector-action">

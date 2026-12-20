@@ -29,6 +29,7 @@ export function operationErrorMessage(error, action = "complete the operation") 
   if (error?.code === "permission-denied") return "The server rejected this operation. Verify your current permissions and tournament state, refresh the data, and try again.";
   if (error?.code === "unauthenticated") return "Your sign-in could not be verified. Sign in again before retrying.";
   if (["unavailable", "deadline-exceeded", "cancelled", "network-request-failed"].includes(error?.code)) return "Server confirmation is unavailable. Check your connection and refresh before retrying.";
+  if (error?.code === "resource-exhausted") return "Server capacity or quota is unavailable. Preserve your work and contact an Admin; do not repeatedly retry.";
   if (error?.code === "aborted") return "The data changed during this operation. Refresh and retry.";
   if (error?.code) return `Unable to ${action}. Refresh and try again; contact an Admin if it persists.`;
   return error?.message || `Unable to ${action}. Refresh and try again.`;

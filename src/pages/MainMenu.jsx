@@ -1,10 +1,11 @@
+import { useRef, useState } from "react";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase/auth";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 import { canOpenScreen } from "../utils/rolePolicy";
 import { resolveUserProfile, confirmProfileSignOut } from "../utils/userProfile";
 import UiIcon from "../components/UiIcon";
-import { protectUpdateOperation } from "../utils/useUpdateGate";
+import { protectUpdateOperation, updateGate } from "../utils/useUpdateGate";
 const entries = [
   ["tournaments", "Tournament Management", "tournament", "trophy"], ["teams", "Player & Team Registration", "teams", "users"],
   ["create-match", "Create Match", "match", "calendar"], ["scoreboard", "Scoreboard", "primary", "scoreboard"],
@@ -14,6 +15,16 @@ const entries = [
   ["guide", "How to Use", "guide", "book"],
 ];
 export default function MainMenu({ navigate, device, permissions, user, roles, accountDisplayName, footer, onRetire, retireMessage, retirementReady }) {
+  const [signOutError,setSignOutError]=useState("");
+  const [signOutBusy,setSignOutBusy]=useState(false);
+  const signOutLock=useRef(false);
+  async function leave() {
+    if (signOutLock.current) return;
+    signOutLock.current=true; setSignOutBusy(true); setSignOutError("");
+    try { await confirmProfileSignOut(message => window.confirm([message,...updateGate.navigationReasons()].join("\n\n")), () => protectUpdateOperation("sign out", () => signOut(auth))); }
+    catch { setSignOutError("Sign out failed. Check your connection and retry; local recovery records are preserved."); }
+    finally { signOutLock.current=false; setSignOutBusy(false); }
+  }
   const profile = resolveUserProfile({ user, accountDisplayName, roles, permissions, device });
   return <main className="menu-container"><div className="menu-card">
     <ActiveTournamentBanner compact />
@@ -21,8 +32,8 @@ export default function MainMenu({ navigate, device, permissions, user, roles, a
       <div className="profile-identity"><span className="profile-avatar" aria-hidden="true">{profile.initials || <UiIcon name="user" />}</span><strong className="profile-name">{profile.name}</strong></div>
       <div className="profile-facts"><div><span className="profile-label">Account role</span><div className="profile-roles">{profile.roles.map(role => <span key={role} className="role-badge">{role}</span>)}</div></div>
         <div><span className="profile-label">Device mode</span><span className={"mode-badge " + (profile.mode || "")}>{profile.mode || "Unknown"}</span></div></div>
-      <button type="button" className="profile-signout" onClick={() => confirmProfileSignOut(message => window.confirm(message), () => protectUpdateOperation("sign out", () => signOut(auth)))}><UiIcon name="logout" />Sign out</button>
-    </section>
+      <button type="button" className="profile-signout" disabled={signOutBusy} onClick={leave}><UiIcon name="logout" />Sign out</button>
+    {signOutError && <p role="alert">{signOutError}</p>}</section>
     <h1 className="menu-title">Tournament menu</h1>
     <div className="menu-buttons">{entries.filter(([screen]) => canOpenScreen(screen, permissions)).map(([screen, label, style, icon]) =>
       <button type="button" key={screen} className={"menu-btn " + style} onClick={() => navigate(screen)}><UiIcon name={icon} />{label}</button>)}</div>

@@ -78,6 +78,7 @@ test("6C actual Match Creator render hides match-number input for Final and rend
     const module = { exports: {} };
     const mockRequire = name => {
       if (name === "../utils/tournament") return { useActiveTournament: () => ({ id: "A", firstRound }), tournamentCollection: () => {} };
+      if (name === "../utils/useUpdateGate") return { useNavigationRisk() {}, protectUpdateOperation: (_label, fn) => fn() };
       if (name === "../utils/utility") return utilities;
       if (name === "../utils/useTournamentData") return mockTournamentData;
       if (name === "../utils/tournamentDataCache") return cacheUtilities;
@@ -148,11 +149,12 @@ test("6C Match Creator actual round-change handler restores numbered options", (
   const code = transformSync(readFileSync(new URL("../pages/MatchCreatorScreen.jsx", import.meta.url), "utf8"), { loader: "jsx", jsx: "automatic", format: "cjs" }).code;
   const require = createRequire(import.meta.url), module = { exports: {} };
   const state = []; let cursor = 0;
-  const mockHooks = { useState(initial) { const i = cursor++; if (!(i in state)) state[i] = typeof initial === "function" ? initial() : initial; return [state[i], value => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; }, useEffect() {} };
+  const mockHooks = { useState(initial) { const i = cursor++; if (!(i in state)) state[i] = typeof initial === "function" ? initial() : initial; return [state[i], value => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; }, useEffect() {}, useRef: value => ({ current: value }) };
   new Function("require", "module", "exports", code)(name => {
     if (name === "react") return mockHooks;
     if (name === "../utils/tournament") return { useActiveTournament: () => ({ id: "A", firstRound: "QF" }) };
-    if (name === "../utils/utility") return utilities;
+    if (name === "../utils/useUpdateGate") return { useNavigationRisk() {}, protectUpdateOperation: (_label, fn) => fn() };
+      if (name === "../utils/utility") return utilities;
     if (name === "../utils/useTournamentData") return mockTournamentData;
     if (name === "../utils/tournamentDataCache") return cacheUtilities;
     if (name === "../firebase/tournamentMatchManagement" || name === "firebase/firestore") return {};

@@ -1,4 +1,9 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { useSelector } from "react-redux";
+import { useAppNavigation } from "./utils/useAppNavigation.js";
+import { installCriticalUnload } from "./utils/navigationSafety.js";
+import { inspectRecoveryForUpdate } from "./utils/durableRecovery.js";
+import BackConfirmation from "./components/BackConfirmation.jsx";
 import { useRecoveryTabLock } from "./utils/useRecoveryTabLock";
 import OfflineRecoveryScreen from "./pages/OfflineRecoveryScreen";
 import { db, app } from "./firebase/firebase";
@@ -19,7 +24,7 @@ import { reset } from "./redux/gameSlice";
 import { auth } from "./firebase/auth";
 import LoginScreen from "./pages/LoginScreen";
 import PendingApprovalScreen from "./pages/PendingApprovalScreen";
-import { onboardingStatus, assignmentAfterRevocation, acceptAccountSnapshot } from "./utils/accountPolicy";
+import { onboardingStatus, assignmentAfterRevocation, acceptAccountSnapshot, scoringSessionKey } from "./utils/accountPolicy";
 import ResultsScreen from "./pages/ResultsScreen";
 import TeamRegistrationScreen from "./pages/TeamRegistrationScreen";
 import MatchCreatorScreen from "./pages/MatchCreatorScreen";
@@ -31,7 +36,7 @@ import { TournamentDataProvider } from "./utils/useTournamentData";
 import ApplicationVersion from "./components/ApplicationVersion";
 import { retireDevice } from "./firebase/deviceRetirement.js";
 import { verifyLocalRetirement } from "./utils/deviceRetirement.js";
-import { useUpdateGuard, protectUpdateOperation, updateGate } from "./utils/useUpdateGate";
+import { useUpdateGuard, useNavigationRisk, protectUpdateOperation, updateGate } from "./utils/useUpdateGate";
 import { deviceUpdatePolicy } from "./utils/updateSafety";
 import UserGuideScreen from "./pages/UserGuideScreen";
 import { GuideAccessContext } from "./utils/guideContext.js";
@@ -40,14 +45,17 @@ import { VersionNoticeOutlet } from "./utils/versionContext.js";
 
 export default function App() {
   const [user, setUser] = useState(undefined);
+  useEffect(() => installCriticalUnload(window, updateGate), []);
   const [approval, setApproval] = useState(null);
   const roleKey = useRef(null);
+  const sessionKey = useRef(null);
   const [approvalAttempt, setApprovalAttempt] = useState(0);
   useUpdateGuard("auth", () => user === null ? (auth.currentUser ? "blocked" : "login") : user && approval?.uid === user.uid && roleKey.current === approval.key && auth.currentUser?.uid === user.uid && permissionsFor(approval.roles).approved ? "authorized" : "blocked");
   useEffect(() => onAuthStateChanged(auth, next => {
     if (next) bindDeviceToUser(next.uid, localStorage, () => crypto.randomUUID(), app.options.projectId);
     else clearDeviceBinding();
     roleKey.current = null;
+    sessionKey.current = null;
     setApproval(null);
     store.dispatch(reset());
     setUser(next);
@@ -69,8 +77,10 @@ export default function App() {
       const key = user.uid + ":" + roles.join(",") + ":" + status + ":" + (refereeRevokedAt?.seconds ?? "") + ":" + (refereeRevokedAt?.nanoseconds ?? "");
       if (roleKey.current !== key) {
         roleKey.current = key;
-        store.dispatch(reset());
-        setApproval({ uid: user.uid, roles, status, refereeRevokedAt, key, displayName });
+        const scoringKey = scoringSessionKey(user.uid, roles, status, refereeRevokedAt);
+        if (sessionKey.current !== scoringKey) store.dispatch(reset());
+        sessionKey.current = scoringKey;
+        setApproval({ uid: user.uid, roles, status, refereeRevokedAt, key, scoringKey, displayName });
       } else {
         setApproval(current => current?.uid === user.uid && current.displayName !== displayName ? { ...current, displayName } : current);
       }
@@ -79,6 +89,7 @@ export default function App() {
       if (!stillCurrent()) return;
       generation++;
       roleKey.current = null;
+      sessionKey.current = null;
       store.dispatch(reset());
       setApproval({ uid: user.uid, roles: [], error: error.message });
     };
@@ -112,7 +123,7 @@ export default function App() {
   if (approval?.uid !== user.uid) return <><VersionNoticeOutlet /><p>Verifying account approval (connection required). <button onClick={() => setApprovalAttempt(n => n + 1)}>Retry</button> <button onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign out</button></p></>;
   const permissions = permissionsFor(approval.roles);
   if (!permissions.approved) return <><VersionNoticeOutlet /><PendingApprovalScreen key={user.uid + ":" + approvalAttempt} user={user} approval={approval} retry={() => { roleKey.current = null; setApprovalAttempt(n => n + 1); }} /></>;
-  return <AuthorizedApp key={approval.key} user={user} roles={approval.roles} permissions={permissions} refereeRevokedAt={approval.refereeRevokedAt} accountDisplayName={approval.displayName} />;
+  return <AuthorizedApp key={approval.scoringKey} user={user} roles={approval.roles} permissions={permissions} refereeRevokedAt={approval.refereeRevokedAt} accountDisplayName={approval.displayName} />;
 }
 
 function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisplayName }) {
@@ -123,9 +134,16 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
   const retirementMounted = useRef(false);
   useEffect(() => { retirementMounted.current = true; return () => { retirementMounted.current = false; }; }, []);
   const screenKey = "currentScreen:" + JSON.stringify([app.options.projectId, user.uid]);
-  const [screen, setScreen] = useState(() => {
-    return localStorage.getItem(screenKey) || "menu";
-  });
+  const navigation = useAppNavigation(screenKey, next => canOpenScreen(next, permissions));
+  const { screen, navigate: setScreen } = navigation;
+  const matchStatus = useSelector(state => state.game.matchStatus);
+  const [durableRisk, setDurableRisk] = useState("");
+  useEffect(() => {
+    let active = true;
+    inspectRecoveryForUpdate().then(reason => { if (active) setDurableRisk(reason ? "Unresolved local recovery exists on this browser. Resolve it before leaving." : ""); })
+      .catch(() => { if (active) setDurableRisk(""); });
+    return () => { active = false; };
+  }, [screen, matchStatus]);
   const deviceId = getDeviceId();
   const recoveryScope = { projectId: app.options.projectId, userId: user.uid, deviceId };
   const tabGranted = useRecoveryTabLock(recoveryScope);
@@ -137,6 +155,11 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
     const revokedPrimary = registeredDevice.mode === "primary" && (!permissions.referee || !assignmentAfterRevocation(registeredDevice.authorityClaimedAt, refereeRevokedAt));
     return { ...registeredDevice, ...(revokedPrimary ? { mode: "standby", requiresManualPull: true, manualPullConfirmedEpoch: null } : {}), permissions: roles, role: permissions.admin ? "admin" : permissions.referee ? "referee" : "viewer" };
   }, [registeredDevice, roles, user.uid, permissions.admin, permissions.referee, refereeRevokedAt]);
+  useNavigationRisk("device", () => [
+    ...(durableRisk ? [durableRisk] : []),
+    ...(device?.mode === "primary" && device.requiresManualPull ? ["Primary handover is incomplete. Complete mandatory Pull and confirmation."] : []),
+    ...(device?.mode === "primary" && ["live","paused"].includes(matchStatus) ? [`A match is ${matchStatus}. Leaving does not pause or complete it.`] : []),
+  ]);
   const guideAccess = useMemo(() => createGuideAccess(roles, deviceReady ? device?.mode : null), [roles, deviceReady, device?.mode]);
   const [online, setOnline] = useState(navigator.onLine);
   useUpdateGuard("device", () => {
@@ -148,16 +171,12 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
     window.addEventListener("online", update); window.addEventListener("offline", update);
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
-  /* Restore only the current project/account screen. */
-  useEffect(() => {
-    localStorage.setItem(screenKey, screen);
-  }, [screen, screenKey]);
 
   if (!user) {
     return <><VersionNoticeOutlet /><LoginScreen /></>;
   }
 
-  const authorizedView = children => <GuideAccessContext.Provider value={guideAccess}><VersionNoticeOutlet />{children}</GuideAccessContext.Provider>;
+  const authorizedView = children => <GuideAccessContext.Provider value={guideAccess}><VersionNoticeOutlet />{initialization.metadataError && <p role="alert">{initialization.metadataError} <button onClick={initialization.retryMetadata}>Retry device role refresh</button></p>}{children}{navigation.confirmation && <BackConfirmation reasons={navigation.confirmation.reasons} onCancel={navigation.cancel} onConfirm={navigation.confirm} />}</GuideAccessContext.Provider>;
   if (!deviceReady) {
     const status = initialization.status;
     const busy = status === "initializing" || status === "registering";

@@ -95,7 +95,9 @@ test("real Auth registration, verified onboarding, atomic approval, secure devic
   await denied(updateDoc(own(ref,"appUsers"),{roles:["admin"]}));
   await denied(getDocsFromServer(collection(viewer.db,"accountManagementAudit")));
   const update=(target,roles,disabled=false)=>manageAccount(admin.db,admin.uid,target.uid,{action:"update",roles,disabled});
-  await assert.rejects(update(admin,["referee"]));await assert.rejects(update(otherAdmin,["referee"]));await assert.rejects(update(otherAdmin,["admin","referee"],true));
+  await assert.rejects(update(admin,["referee"]));await assert.rejects(update(otherAdmin,["admin","referee"],true)); await update(otherAdmin,["referee"]);
+  assert.deepEqual((await getDocFromServer(own(otherAdmin,"appUsers"))).data().roles,["referee"]);
+  await assert.rejects(manageAccount(otherAdmin.db,otherAdmin.uid,admin.uid,{action:"update",roles:["referee"]}));
   await update(ref,["viewer"]);assert.deepEqual((await getDocFromServer(own(ref,"appUsers"))).data().roles,["viewer"]);
   await denied(getDocFromServer(doc(ref.db,"tournaments","none","live","current")));
   await update(ref,["referee"],true);await denied(getDocFromServer(doc(ref.db,"devices",deviceId)));
@@ -104,7 +106,7 @@ test("real Auth registration, verified onboarding, atomic approval, secure devic
   await denied(updateDoc(doc(ref.db,"devices",deviceId),{lastHeartbeat:serverTimestamp()}));
   await update(ref,["referee"]);assert.equal((await getDocFromServer(doc(ref.db,"devices",deviceId))).data().mode,"standby");
   assert.equal((await getDocFromServer(own(ref,"appUsers"))).data().disabled,false);
-  const audits=await getDocsFromServer(collection(admin.db,"accountManagementAudit"));assert.equal(audits.size,6);
+  const audits=await getDocsFromServer(collection(admin.db,"accountManagementAudit"));assert.equal(audits.size,7);
   await denied(updateDoc(audits.docs[0].ref,{action:"forged"}));
   await sendPasswordResetEmail(ref.auth,ref.user.email);
   const codes=await (await fetch(`http://127.0.0.1:19099/emulator/v1/projects/${projectId}/oobCodes`)).json();
@@ -120,9 +122,9 @@ test("real Auth registration, verified onboarding, atomic approval, secure devic
 
 
 test("active Primary revocation requires handover, and restored Referee requires a fresh assignment", {timeout:90000}, async () => {
-  const admin=await account("authority-admin",["admin"]), primary=await account("authority-primary",["referee"]), standby=await account("authority-standby",["referee"]);
+  const admin=await account("authority-admin",["admin"]), primary=await account("authority-primary",["admin"]), standby=await account("authority-standby",["referee"]);
   const t=`phase4b-${prefix}-authority`, p=`${t}-primary`, s=`${t}-standby`;
-  for(const [a,id] of [[primary,p],[standby,s]]) await registerApprovedDevice({db:a.db,uid:a.uid,roles:["referee"],deviceId:id,systemName:"test"});
+  for(const [a,id,roles] of [[primary,p,["admin"]],[standby,s,["referee"]]]) await registerApprovedDevice({db:a.db,uid:a.uid,roles,deviceId:id,systemName:"test"});
   await setDoc(doc(admin.db,"tournaments",t),{name:"Authority approval test",firstRound:"QF"});
   // Set only the isolated fixture pointer directly so this test is independent of other suites.
   await seed("appConfig/activeTournament",{tournamentId:{stringValue:t}});
@@ -137,6 +139,10 @@ test("active Primary revocation requires handover, and restored Referee requires
     await batch.commit();
   }
   const confirm=(a,id,epoch)=>updateDoc(doc(a.db,"devices",id),{requiresManualPull:false,manualPullConfirmedEpoch:epoch,lastPulledAuthorityEpoch:epoch,manualPullConfirmedAt:serverTimestamp(),authorityTournamentId:t});
+  await denied(assign(p,1)); // Admin-only account cannot become Primary.
+  await manageAccount(admin.db,admin.uid,primary.uid,{action:"update",roles:["admin","referee"]});
+  const staleMetadata = (await getDocFromServer(doc(primary.db,"devices",p))).data();
+  assert.deepEqual(staleMetadata.permissions,["admin"]);
   await assign(p,1);await confirm(primary,p,1);
   // Set up a legitimate match using the authenticated Admin, then publish via
   // the same live-state adapter used by the application. This is a positive
@@ -150,6 +156,17 @@ test("active Primary revocation requires handover, and restored Referee requires
   assert.equal((await writeMatchState(primary,engine.getState(),p,t,1)).written,true,"prematch positive control");
   engine.startMatch(); const baseline=engine.getState();
   assert.equal((await writeMatchState(primary,baseline,p,t,1)).written,true,"started match positive control");
+  // The same existing Primary may continue after removing only Admin.
+  await manageAccount(admin.db,admin.uid,primary.uid,{action:"update",roles:["referee"]});
+  assert.equal((await getDocFromServer(own(primary,"appUsers"))).data().refereeRevokedAt,null);
+  const beforeRefresh=(await getDocFromServer(doc(primary.db,"devices",p))).data();
+  await registerApprovedDevice({db:primary.db,uid:primary.uid,roles:["referee"],deviceId:p,systemName:"test",refreshExisting:()=>false});
+  const afterRefresh=(await getDocFromServer(doc(primary.db,"devices",p))).data();
+  assert.deepEqual(afterRefresh.permissions,["referee"]);
+  assert.equal(afterRefresh.lastHeartbeat.toMillis(),beforeRefresh.lastHeartbeat.toMillis());
+  assert.equal(afterRefresh.authorityEpoch,1); assert.equal(afterRefresh.manualPullConfirmedEpoch,1);
+  assert.equal((await getDocFromServer(live)).data().revision,baseline.revision);
+  assert.equal((await getDocFromServer(live)).data().authority.deviceId,p);
   const scope={projectId,userId:primary.uid,deviceId:p,tournamentId:t}; const memory=new Map();
   const storage={async put(record){memory.set(record.key,structuredClone(record));},async get(key){return memory.get(key);},async delete(key){memory.delete(key);}};
   const journal=createRecoveryJournal(scope,{storage}); journal.initialize(baseline,1);
@@ -189,4 +206,24 @@ test("active Primary revocation requires handover, and restored Referee requires
   assert.equal((await writeMatchState(primary,offlineRally,p,t,1)).reason,"obsolete-authority-epoch");
   assert.equal((await getDocFromServer(live)).data().revision,baseline.revision);
   assert.equal((await getDocFromServer(doc(primary.db,"devices",p))).data().manualPullConfirmedEpoch,3);
+});
+
+test("10G concurrent reciprocal Admin downgrade preserves an enabled Admin and audit integrity", {timeout:90000}, async () => {
+  const a=await account("dual-a",["admin","referee"]), b=await account("dual-b",["admin","referee"]);
+  const outcomes=await Promise.allSettled([
+    manageAccount(a.db,a.uid,b.uid,{action:"update",roles:["referee"]}),
+    manageAccount(b.db,b.uid,a.uid,{action:"update",roles:["referee"]})
+  ]);
+  assert.equal(outcomes.filter(result=>result.status==="fulfilled").length,1);
+  const [aa,bb]=await Promise.all([getDocFromServer(own(a,"appUsers")),getDocFromServer(own(b,"appUsers"))]);
+  assert.equal([aa,bb].filter(s=>s.data().roles.includes("admin")).length,1);
+  const [actor,target]=aa.data().roles.includes("admin")?[a,b]:[b,a];
+  assert.deepEqual((await getDocFromServer(own(target,"appUsers"))).data().roles,["referee"]);
+  await assert.rejects(manageAccount(actor.db,actor.uid,actor.uid,{action:"update",roles:["referee"]}));
+  await assert.rejects(manageAccount(target.db,target.uid,actor.uid,{action:"update",roles:["referee"]}));
+  // Direct self-demotion with a complete-looking audit remains forbidden.
+  const batch=writeBatch(actor.db), id=`self-${prefix}`;
+  batch.update(own(actor,"appUsers"),{roles:["referee"],disabled:false,updatedAt:serverTimestamp(),updatedBy:actor.uid,lastAuditId:id,refereeRevokedAt:null});
+  batch.set(doc(actor.db,"accountManagementAudit",id),{uid:actor.uid,actorUid:actor.uid,action:"update",previousRoles:["admin","referee"],previousDisabled:false,roles:["referee"],disabled:false,at:serverTimestamp()});
+  await denied(batch.commit());
 });

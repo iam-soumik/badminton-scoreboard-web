@@ -117,3 +117,96 @@ This extension requires **both Firestore rules and Hosting**, unlike the Phase 1
 Final full combined emulator command used the isolated `demo-badminton-security-tests` project (auth 19099, Firestore 18080), resetting local emulator data between the eight groups. All eight exited zero on the final rules. Initial failing emulator experiments are not reported as passes: the evaluator exception and expression-limit problem were addressed by the stable-record rule approach; the later expanded fixture initially mismatched its `gameInitialStates` on the expected positive result. It was corrected to use exact history and the mismatch retained as a negative case. The expanded final fixture passed without changing production code or rules. Emulator rejection traces may still include evaluation-limit messages on denied requests; tested allowed exact-history switches, empty scopes and structural cases all succeed. Full application, lint, local build and artifact verification passed as described above. No physical-device/browser manual acceptance performed. Historical generated Phase 8 metric files were restored to their original committed contents in the working tree; Git working-tree-vs-HEAD whitespace validation passed. The environment has automatically staged intermediate snapshots; the final working tree is the authoritative review state and the staging area should be reviewed before any future user-authorized commit.
 
 **Release status:** The registration and tournament-safety extensions are implemented and baseline validation is green. Do not treat this as closure of all broader Phase 10G work (separate account demotion/combined-role scoring/general feedback scope was not present in the checked-out base). Review the documented legacy structural, collection-wide direct-write registration and inaccessible remote-recovery limitations before authorizing deployment. No production data, Hosting, rules deployment, commit, push or Phase 11 work performed.
+
+## Phase 10G remaining-scope correction (20 Dec 2026)
+
+### Baseline, root cause and security design
+
+Repository: D:\BadminTonScoreBoardWeb\Github\badminton-scoreboard-web. Initially clean at bd462b9; checked top-level, status, diff/stat, cached diff and untracked files. No earlier implementation was restarted. The accepted previous baseline is 572 application + 26 emulator tests (598 total).
+
+1. accountPolicy.js and firestore.rules safeAccountUpdate previously refused every removal of Admin. Now an existing Admin + Referee can become exactly Referee through another enabled Admin's documented transaction with atomic audit. Admin disable, Admin-only downgrade, arbitrary Admin->Viewer, self-management, Admin deletion and deleted-account revival remain blocked. The actor must be Admin both before and after the write (getAfter), and the transaction reads the actor and target afresh. Reciprocal concurrent transactions cannot leave both demoted. No counting query across the user collection. Losing Referee separately continues to require removal of current Primary assignment; disabling requires removal of audio. Losing only Admin does not change refereeRevokedAt, authority epoch, Pull confirmation, devices, journal or historical matches. This deliberately is not a general Admin account retirement or forced recovery-discard path.
+2. Stored device permissions are descriptive and can be stale. AdminDeviceCard now checks the existing verified account directory for Referee eligibility. Rules targetPrimary still require actual roles, owner, mode, tournament, epoch and mandatory Pull. liveStateWriter and primaryAuthority no longer deny a valid server-authorized Referee merely because the device's stored role is stale; actor ownership remains checked and the server still enforces referee(), confirmed(), assignmentNotRevoked(), identity and revision. Existing Primary scoring session is keyed to scoring entitlement and revocation, not additive Admin membership, so Admin+Referee -> Referee (or reverse) does not unnecessarily reset Redux or remount. A role-only refresh uses the existing device transaction and onSnapshot; it updates only permissions, not heartbeat/mode/authority. A failed refresh can be explicitly retried. Actual Firestore authorization remains based on appUsers, not the metadata.
+3. Feedback fixes address false success on canceled/out-of-limit device actions, duplicate submissions, unknown permission-denied, failed roster/match operations, result/history load errors and retry, local recovery, sign-out, blocked Primary and audio assignment, and multi-reason match save controls. The existing rule-based tournament restriction distinctions from the earlier tranche are unchanged. The complete operation restriction matrix lists actual guards, messages and remaining gaps. Do not infer a precise failed Firestore rule predicate from SDK permission-denied. Existing result acknowledgement/scoring coalescing, recovery, retirement, deletion confirmations and version safety are intact.
+4. Back confirmation uses the existing native dialog/card styles. Every app Back attempt from a screen opens exactly one Go back? dialog with the exact requested text, Cancel and Go Back. Cancel does not set screen, reset form/Redux, write data, or discard recovery; confirm only navigates. Same-document browser Back uses a scoped menu/screen history entry and restores the current entry during confirmation; menu Back exits normally, repeated Back does not create duplicate modal/history depth. Unknown/external entries, browser back interventions, and mobile OS/browser process killing cannot be guaranteed. A local risk registry uses existing operation leases, scoreboard state, local IDB recovery inspection and unsaved forms. A native beforeunload listener is installed only while a risk is known, and removed when risk resolves/unmounts; browser controls the native prompt, and may suppress it. There is no new Firebase listener, polling, heartbeat or per-rally op. Leaving does not pause, complete, merge, discard or guarantee durability. Explicit confirmed recovery discard is the pre-existing separate action.
+5. Team registration direct-write exposure was reviewed: guarded create enforces staff role, valid active tournament, valid payload, one guard revision per mutation and atomic pairing, not arbitrary whole collection pair uniqueness/capacity. App transaction validates after a server list read and serializes on revision. Legacy direct Admin team update/delete can bypass app participant history restrictions; Referee update/delete denied. See matrix. A new count/index/participant reference ledger needs a verified legacy migration and compatibility plan; no unsafe migration or fake enforcement introduced. This remains a limitation, not full direct-write protection.
+
+### Quota, deployment and safety
+
+- No new dependencies, paid Firebase features, continuous Firestore watchers, polling, heartbeat operations, scoring-time reads/writes or backend. Existing device bootstrap/heartbeat cadence unchanged; explicit account role metadata change uses one device transaction read and at most one metadata-only write (earlier role-change re-bootstrap updated heartbeat). A Retry is explicit; no timer. Existing account transaction reads actor/target/request/pointer and applicable live/assignment documents; two existing writes for account + audit. Rule adds an actor getAfter lookup for allowed dual-role downgrade (at most one additional dependent read; actual billed dependent reuse is service-controlled, not measured). Owner role-only update uses the existing account role lookup. No changes to live/public/result rules, quotas or history. Navigation reads local state/IndexedDB only; explicit result/history retry reuses existing on-demand reads.
+- Both Firestore rules and Hosting changes are needed. At a safe idle window, review Git diff and manual acceptance, deploy reviewed rules first, then compatible Hosting, close/reload old tabs only after acknowledgements and recovery safety. Old UI continues to refuse Admin downgrade until refreshed; new client role-only metadata write needs updated rules. Role changes already committed would persist across rollback. Safest rollback is to restore previously approved Hosting then rules while idle, after reviewing compatible account state: do not restore Admin roles or erase audit/recovery via rollback. No deploy/production writes/commit/push were performed by this task.
+- Manual acceptance required: dual-role device with stale metadata, Primary Pull/start/score/Undo/Pause/Resume/results, another Admin downgrade during live match and continued scoring, self/last Admin protection; Admin/Referee registration and Match Creator; Viewer/disabled/deleted denial; metadata versus structural edits and safe switch; Back Cancel keeps unsaved form, Go Back returns to menu; repeated browser Back and Forward, Android Chrome hardware Back, native reload/close during live/paused/pending recovery and clean idle; mutation in-flight, result/error/retry and audio feedback; exactly one Delete User/Device confirmation. No physical Android or production manual checks were run here.
+- Remaining limitations: direct global roster and legacy Admin participant-reference rule limitation as documented above; no remote proof of an inaccessible local IndexedDB journal; browser-native warning best effort, not a guarantee. Some pre-existing controls still expose a first blocker rather than every possible combination, and some SDK/network error display paths are not individually rendered/reproduced by automated tests. Manual acceptance is mandatory before treating this broad feedback scope as exhaustive.
+
+### Current validation and changed files
+
+| Validation | Tests | Outcome |
+| --- | ---: | --- |
+| Targeted role/navigation/management/optimization tests | 80/80 | Passed; following final feedback changes, targeted component/navigation tests 24/24 passed |
+| Complete application regression (final source) | 579/579 | Passed (572 prior + 7 added; no skipped) |
+| Phase 10G tournament safety | 1/1 | Passed |
+| Phase 10G team registration | 1/1 | Passed |
+| Phase 10F swapped-match integration, combined Admin + Referee Primary | 1/1 | Passed |
+| Firestore security, device bootstrap and account management | 19/19 | Passed (18 prior + 1 concurrent downgrade; existing authority scenario expanded) |
+| Phase 10E deletion integration | 2/2 | Passed |
+| Phase 8B authority/audio/recovery optimization | 1/1 | Passed |
+| Phase 10 readiness | 1/1 | Passed |
+| Full 22-match lifecycle | 1/1 | Passed |
+| **Required baseline and new tests** | **606/606** | **579 app + 27 security/integration; 598 prior + 8 new** |
+| Supplemental older Phase 8 normal15 workload | 1/1 (isolated retry) | Completed 16- and 8-team tournaments; first attempt failed with emulator transaction lock timeout (ABORTED). No application/rule correction between attempts. |
+| Optional older 20-device stress test | Not run this tranche | Earlier run interrupted; no complete evidence |
+| ESLint | — | Passed |
+| Production build / artifact verification | — | Passed, dirty local build only; usual Vite >500 kB bundle advisory |
+
+Production artifact verified locally: version 0.9.0; build ID 01090336-c777-4295-8aae-e35e7188f5f0; base commit bd462b9b25a7b6e1eae4059bda949e224d8dbae3; built 2026-12-20T09:44:39.956Z, dirty true. Not deployed. Tests were isolated against demo-badminton-security-tests using port 18080 Firestore and 19099 Auth. Emulator negative rule traces include expected permission denials and existing expression-budget errors on denied requests; all eight core groups exited zero. An initial application run exposed fixture problems (direct render mock had no navigation or new sign-out hooks); corrected those test adapters and final application suite passed. No tests were removed. The supplemental workload passed on isolated retry (111497 ms for its test) and is tracked separately from the required 606-test baseline: 607 passing tests including this optional older workload. The initial lock timeout is not counted as a pass; isolated success suggests contention/environment sensitivity, but is not proof of the exact timeout cause.
+
+### File inventory (working tree versus starting HEAD)
+
+- `docs/phase10g-authorization-tournament-correction-progress.md`
+- `docs/phase10g-authorization-tournament-correction-report.md`
+- `docs/phase10g-operation-restriction-matrix.md`
+- `firestore.rules`
+- `security-tests/phase10f-swap.spec.mjs`
+- `security-tests/user.management.spec.mjs`
+- `src/App.jsx`
+- `src/components/AdminDeviceCard.jsx`
+- `src/components/adminSortingViews.test.js`
+- `src/components/BackConfirmation.jsx`
+- `src/components/phase10cMobileScoreboard.test.js`
+- `src/components/responsiveManagement.test.js`
+- `src/firebase/liveStateWriter.js`
+- `src/firebase/userManagement.js`
+- `src/pages/AdminPanel.jsx`
+- `src/pages/LoginScreen.jsx`
+- `src/pages/MainMenu.jsx`
+- `src/pages/MatchCreatorScreen.jsx`
+- `src/pages/MatchHistoryScreen.jsx`
+- `src/pages/OfflineRecoveryScreen.jsx`
+- `src/pages/PendingApprovalScreen.jsx`
+- `src/pages/ProjectorView.jsx`
+- `src/pages/ResultsScreen.jsx`
+- `src/pages/ScoreboardScreen.jsx`
+- `src/pages/TeamRegistrationScreen.jsx`
+- `src/pages/TournamentManagementScreen.jsx`
+- `src/pages/TournamentSetupScreen.jsx`
+- `src/pages/UserManagement.jsx`
+- `src/redux/hooks/useDeviceStatus.js`
+- `src/utils/accountPolicy.js`
+- `src/utils/accountPolicy.test.js`
+- `src/utils/adminSorting.js`
+- `src/utils/audioPanelState.js`
+- `src/utils/deviceRegistration.js`
+- `src/utils/finalMatch.test.js`
+- `src/utils/guideContent.js`
+- `src/utils/navigationSafety.js`
+- `src/utils/navigationSafety.test.js`
+- `src/utils/primaryAuthority.js`
+- `src/utils/teamRegistration.js`
+- `src/utils/updateSafety.js`
+- `src/utils/useAppNavigation.js`
+- `src/utils/useUpdateGate.js`
+
+No package/dependency, scoring engine, Firebase backend, production data or deployment changes. Historical metric outputs generated by emulator tests are not implementation changes; the tracked phase8b-modes.json, normal15-16.json, normal15-8.json and normal15.json were restored byte-for-byte to their original HEAD contents after the tests completed. The environment may automatically stage intermediate snapshots; this task did not stage changes, commit or push. Review staged and unstaged areas before any later authorized commit.
+
+**Deployment command sequence for a later explicitly authorized release only:** verify the selected Firebase project and approved previous release, carefully review local rules and artifact; at a confirmed safe idle boundary deploy rules using `firebase deploy --only firestore:rules --project badminton-tournament-nasibpur`, then Hosting using `firebase deploy --only hosting --project badminton-tournament-nasibpur`. These commands were NOT run. If required, first restore the previous accepted Hosting release and then the matching reviewed rules; never roll back data, account-role changes or recovery journals automatically.
+
+**Final Git verification:** top level D:/BadminTonScoreBoardWeb/Github/badminton-scoreboard-web; HEAD remains bd462b9b25a7b6e1eae4059bda949e224d8dbae3. Working tree versus HEAD contains 43 intended changed files (including the reports and matrix); generated metrics match the initial HEAD in the working tree. git diff HEAD --check, git diff --cached --check and git diff --check all exited 0. Some intermediate snapshots were automatically staged, including a generated metric with its original contents restored in the working tree; inspect the index independently before any later commit. No commit or push was performed.

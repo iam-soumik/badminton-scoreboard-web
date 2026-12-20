@@ -1,9 +1,10 @@
-import { protectUpdateOperation } from "../utils/useUpdateGate";
-import { useState } from "react";
+import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
+import { useRef, useState } from "react";
 import { useActiveTournament } from "../utils/tournament";
 import { useTournamentData } from "../utils/useTournamentData";
 import { tournamentDataReady } from "../utils/tournamentDataCache";
 import { ROUND_ORDER, getStartingRoundIssue, getSuper32PriorWinners, getMatchLabels, getRoundWinnerTeams, isMatchCompleted, getMatchDisplayLabel, getTournamentMatchRound, getTournamentMatchSequence, getFinalConflict, getFinalParticipants, normalizeRound, sortTournamentMatches } from "../utils/utility";
+import { operationErrorMessage } from "../utils/teamRegistration.js";
 import { saveTournamentMatch } from "../firebase/tournamentMatchManagement";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 import UiIcon from "../components/UiIcon";
@@ -30,7 +31,10 @@ function TournamentMatchCreator({ tournament, canDelete }) {
   const refreshing = Object.values(data).some(item => ["not-loaded", "loading", "refreshing"].includes(item.status));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [success, setSuccess] = useState("");
+  const operationLock = useRef(false);
   const [openRound, setOpenRound] = useState(form.round);
+  useNavigationRisk("draft", () => (form.editingId || form.label || form.teamAId || form.teamBId || form.gameFormat) ? "Unsaved form changes may be lost if you leave." : "");
   const { round, editingId } = form;
   const final = round === "F";
   const matches = data.matches.records, results = data.results.records, teams = data.teams.records;
@@ -50,20 +54,37 @@ function TournamentMatchCreator({ tournament, canDelete }) {
   const usedLabels = matches.filter(m => getTournamentMatchRound(m) === round && m.id !== editingId);
   const teamUsed = id => usedLabels.some(m => m.teamAId === id || m.teamBId === id);
   const duplicate = final ? finalExists : usedLabels.some(m => getTournamentMatchSequence(m) === getTournamentMatchSequence({ label }));
-  const canSave = !configurationIssue && priorReady && (!priorWinners || (priorWinners.includes(teamAId) && priorWinners.includes(teamBId))) && availableRounds.includes(round) && ready && !busy && !duplicate && !(final && conflict) && label && teamAId && teamBId && teamAId !== teamBId && (!automaticFinal || slots.ready);
+  const saveBlocks = [
+    configurationIssue,
+    !priorReady && "Complete the previous round before creating this match.",
+    priorWinners && (!priorWinners.includes(teamAId) || !priorWinners.includes(teamBId)) && "Select confirmed winners from the previous round.",
+    !availableRounds.includes(round) && "Select a supported round.",
+    !ready && "Refresh tournament data and wait for server confirmation.",
+    busy && "A match operation is in progress.",
+    duplicate && "This match number is already used.",
+    final && conflict,
+    !label && "Select a match number.",
+    (!teamAId || !teamBId) && "Select both teams.",
+    teamAId && teamAId === teamBId && "Select two distinct teams.",
+    automaticFinal && !slots.ready && "Confirm both Semi Final winners."
+  ].filter(Boolean);
+  const canSave = saveBlocks.length === 0;
   const update = patch => setForm(current => ({ ...current, ...patch }));
   const changeRound = next => { setForm(emptyForm(next)); setOpenRound(next); setError(""); };
 
   async function mutate(operation, matchId) {
     return protectUpdateOperation("match management", async () => {
-    if (configurationIssue || (operation === "delete" && !canDelete) || busy || !ready || !tournamentDataReady(cache.read(tournament.id)) || (operation !== "delete" && !canSave)) return;
-    setBusy(true); setError("");
+    if (operationLock.current) return;
+    if (operation === "delete" && !canDelete) return setError("Only an Admin can delete a scheduled match.");
+    if (configurationIssue || !ready || !tournamentDataReady(cache.read(tournament.id)) || (operation !== "delete" && !canSave)) return setError(configurationIssue || saveBlocks.join(" ") || "Refresh verified tournament data before making changes.");
+    operationLock.current = true; setBusy(true); setError(""); setSuccess("");
     try {
       const changed = await saveTournamentMatch(tournament.id, { operation, matchId, input: { round, label, teamAId, teamBId, gameFormat: form.gameFormat || tournament.gameFormat } });
       cache.expect(tournament.id, "matches", changed.id, changed.expected);
       setForm(emptyForm(round));
-    } catch (err) { setError(err.message || "Unable to save match."); }
-    finally { setBusy(false); }
+      setSuccess(operation === "delete" ? "Match deletion acknowledged." : "Match saved successfully.");
+    } catch (err) { setError(operationErrorMessage(err, "save the match")); }
+    finally { operationLock.current = false; setBusy(false); }
 
     });
   }
@@ -93,7 +114,7 @@ function TournamentMatchCreator({ tournament, canDelete }) {
         <h2>{editingId ? "Edit Match" : "Create Match"}</h2>
         <button type="button" className="match-refresh" disabled={refreshing || busy} onClick={() => cache.refresh(tournament.id)}><UiIcon name="refresh" />{refreshing ? "Refreshing…" : "Refresh Tournament Data"}</button>
       </div>
-      {error && <div className="round-info" role="alert">{error}</div>}
+      {error && <div className="round-info" role="alert">{error}</div>}{success && <div className="round-info" role="status">{success}</div>}
       {configurationIssue && <div className="round-info" role="alert">{configurationIssue} Match changes are disabled until configuration is resolved.</div>}
       {!priorReady && <div className="round-info">Complete every earlier round slot (including recorded byes) before configuring this round.</div>}
       {conflict && <div className="round-info" role="alert">{conflict}</div>}
@@ -111,6 +132,7 @@ function TournamentMatchCreator({ tournament, canDelete }) {
       {!final && winnerEntries.some(entry => !entry.team) && <div className="round-info">A previous-round winner could not be resolved to a unique team.</div>}
       {teamSelect(teamAId, "teamAId", automaticFinal ? "SF1 winner" : "Select Team A")}
       {teamSelect(teamBId, "teamBId", automaticFinal ? "SF2 winner" : "Select Team B")}
+      {saveBlocks.length > 0 && <ul className="round-info" role="status">{saveBlocks.map(reason => <li key={reason}>{reason}</li>)}</ul>}
       <div className="form-buttons">
         <button className="save-btn" disabled={!canSave} onClick={() => mutate(editingId ? "update" : "create", editingId)}>{busy ? "Saving..." : editingId ? "Update Match" : "Add Match"}</button>
         {editingId && <button className="cancel-btn" disabled={busy} onClick={() => changeRound(round)}>Cancel</button>}
@@ -127,6 +149,7 @@ function TournamentMatchCreator({ tournament, canDelete }) {
               return <div key={m.id} className="match-card">
                 <div className="match-label">{getMatchDisplayLabel(m)}{r === "F" && conflict ? ` (${m.label} / ${m.id})` : ""}</div>
                 <div className="match-teams">{teamDetails(resolvedFinal ? slots.teamA?.id : m.teamAId)} <span className="match-versus">vs</span> {teamDetails(resolvedFinal ? slots.teamB?.id : m.teamBId)}</div>
+                {completed && <small>Completed match: its historical record is protected.</small>}
                 <div className="team-actions">
                   <button className="edit-btn" disabled={Boolean(configurationIssue) || !ready || busy || completed || (r === "F" && Boolean(conflict))} onClick={() => startEdit(m)}>Edit</button>
                   {canDelete && <button className="delete-btn" disabled={Boolean(configurationIssue) || !ready || busy || completed} onClick={() => { if (window.confirm("Delete this match?")) mutate("delete", m.id); }}>Delete</button>}

@@ -30,7 +30,7 @@ export async function writeMatchState({ db, auth }, game, deviceId, tournamentId
     }
     const authority = snapshot.data()?.authority;
     const device = { id: deviceId, ...deviceSnapshot.data() };
-    if (!auth.currentUser || device.userId !== auth.currentUser.uid || !device.permissions?.includes("referee")) return { written: false, reason: "referee-account-required" };
+    if (!auth.currentUser || device.userId !== auth.currentUser.uid) return { written: false, reason: "referee-account-required" };
     const permission = canWriteLiveState({ device, authority, tournamentId });
     if (!permission.allowed) return { written: false, reason: permission.reason };
     if (expectedEpoch != null && Number(authority.epoch) !== expectedEpoch) return { written: false, reason: "obsolete-authority-epoch" };

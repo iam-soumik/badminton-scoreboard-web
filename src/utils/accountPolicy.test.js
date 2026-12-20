@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountChangeBlock, validAccountRoles, validateRegistration, onboardingStatus, assignmentAfterRevocation, acceptAccountSnapshot } from "./accountPolicy.js";
+import { accountChangeBlock, validAccountRoles, validateRegistration, onboardingStatus, assignmentAfterRevocation, acceptAccountSnapshot, scoringSessionKey } from "./accountPolicy.js";
 const good = {name:" Test Referee ",email:"ref@example.test",password:"local-password",confirmation:"local-password"};
 test("registration validates fields and exact password confirmation",()=>{
   assert.equal(validateRegistration(good), "");
@@ -10,11 +10,13 @@ test("only supported, nonduplicated roles are selectable",()=>{
   for(const roles of [["admin"],["referee"],["viewer"],["admin","referee"]]) assert.equal(validAccountRoles(roles),true);
   for(const roles of [[],["admin","admin"],["viewer","referee"],["primary"],null]) assert.equal(validAccountRoles(roles),false);
 });
-test("self management and existing Admin privilege removal blocked",()=>{
+test("self management and Admin disabling blocked; combined role may be reduced to Referee",()=>{
   const args={actorUid:"a",uid:"b",previous:{roles:["admin","referee"]},roles:["admin"],disabled:false};
   assert.equal(accountChangeBlock(args),"");
   assert.ok(accountChangeBlock({...args,uid:"a"}));
-  assert.ok(accountChangeBlock({...args,roles:["referee"]}));
+  assert.equal(accountChangeBlock({...args,roles:["referee"]}),"");
+  assert.ok(accountChangeBlock({...args,roles:["viewer"]}));
+  assert.ok(accountChangeBlock({...args,previous:{roles:["admin"]},roles:["referee"]}));
   assert.ok(accountChangeBlock({...args,disabled:true}));
 });
 test("Primary and audio owner revocation require safe reassignment",()=>{
@@ -48,4 +50,14 @@ test("account snapshot reconciliation never grants privileges from cache or pend
   assert.equal(acceptAccountSnapshot({data:{...old,disabled:true,updatedAt:later},metadata:{...metadata,hasPendingWrites:true},previous:old}),false);
   assert.equal(acceptAccountSnapshot({data:old,metadata:{fromCache:false,hasPendingWrites:false},previous:null}),true);
   assert.equal(acceptAccountSnapshot({data:old,metadata:{fromCache:false,hasPendingWrites:false},previous:{...old,disabled:true,updatedAt:later}}),false);
+});
+
+test("10G additive Admin role changes do not reset live Referee session; loss of scoring access does", () => {
+  const key = roles => scoringSessionKey("u",roles,"unapproved",null);
+  assert.equal(key(["referee"]),key(["admin","referee"]));
+  assert.notEqual(key(["admin"]),key(["admin","referee"]));
+  assert.notEqual(key(["referee"]),key([]));
+  assert.notEqual(key(["referee"]),scoringSessionKey("u",["referee"],"unapproved",{seconds:1,nanoseconds:1}));
+  const currentPrimary={id:"p",mode:"primary",userId:"u"};
+  assert.equal(accountChangeBlock({actorUid:"admin",uid:"u",previous:{roles:["admin","referee"]},roles:["referee"],disabled:false,devices:[currentPrimary],authority:{deviceId:"p"}}),"");
 });

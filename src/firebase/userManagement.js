@@ -32,7 +32,7 @@ export async function manageAccount(db, actorUid, uid, { action, roles, disabled
     const [actor, account, registration, pointer] = await Promise.all([
       tx.get(doc(db, "appUsers", actorUid)), tx.get(accountRef), tx.get(requestRef), tx.get(doc(db, "appConfig", "activeTournament")),
     ]);
-    if (actor.data()?.disabled || !actor.data()?.roles?.includes("admin")) throw new Error("Admin authorization required.");
+    if (actor.data()?.disabled || actor.data()?.deleted || !actor.data()?.roles?.includes("admin")) throw new Error("Admin authorization required.");
     const previous = account.data(), request = registration.data();
     if (previous?.deleted || request?.status === "deleted") throw new Error("Deleted accounts cannot be restored or approved.");
     if (action === "approve" && request?.status === "approved" && previous) {
@@ -72,7 +72,7 @@ export async function manageAccount(db, actorUid, uid, { action, roles, disabled
         getDocFromServer(doc(db, "appUsers", actorUid)), getDocFromServer(accountRef), getDocFromServer(requestRef),
       ]);
       const current = account.data();
-      if (!actor.data()?.disabled && actor.data()?.roles?.includes("admin") && registration.data()?.status === "approved" && current) {
+      if (!actor.data()?.disabled && !actor.data()?.deleted && actor.data()?.roles?.includes("admin") && registration.data()?.status === "approved" && current) {
         if (current.disabled === false && current.roles?.length === roles.length && roles.every(role => current.roles.includes(role))) return "Already approved";
         throw new Error("Registration was already approved with different authorization. Refresh the account before editing.");
       }

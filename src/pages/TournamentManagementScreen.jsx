@@ -1,4 +1,4 @@
-import { protectUpdateOperation } from "../utils/useUpdateGate";
+import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useEffect, useRef, useState } from "react";
 import { createTournament, useActiveTournament, listTournaments, setActiveTournament, updateTournament } from "../utils/tournament";
 
@@ -19,6 +19,7 @@ export default function TournamentManagementScreen({ device, permissions, recove
   const [repairStartingRound, setRepairStartingRound] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  useNavigationRisk("draft", () => (Object.keys(edits).length || repairStartingRound) ? "Unsaved form changes may be lost if you leave." : "");
 
   const refresh = async () => {
     const items = await listTournaments({serverOnly:true});

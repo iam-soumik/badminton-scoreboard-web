@@ -224,7 +224,7 @@ test("the actual public-live parent uses compact Scoreboard presentation for Adm
     "../components/AudioPlaybackStatus": Empty,
     "../components/GuideHelp.js": Empty,
     "../utils/scoreboardView": scoreboardView,
-    "../utils/useUpdateGate": { useUpdateGuard: noop },
+    "../utils/useUpdateGate": { useUpdateGuard: noop, useNavigationRisk: noop },
     "../utils/updateSafety": { displayUpdateReason: noop },
   }).default;
   const app = readFileSync(new URL("../App.jsx", import.meta.url), "utf8");

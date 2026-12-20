@@ -1,7 +1,7 @@
 import DeleteConfirmation from "../components/DeleteConfirmation";
 import { deleteDevice, deleteUser } from "../firebase/adminDeletion.js";
 import { activityLabel, latestUserActivity, deviceDeletionBlock, userDeletionBlock } from "../utils/adminDeletion.js";
-import { protectUpdateOperation } from "../utils/useUpdateGate";
+import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { writeProjectedLive } from "../utils/publicProjections";
 import "./AdminPanel.css";
 import UserManagement from "./UserManagement";
@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { db } from "../firebase/firebase";
 import { collection, doc, onSnapshot, updateDoc, runTransaction, serverTimestamp, getDocFromServer } from "firebase/firestore";
 import { tournamentLiveDoc, useActiveTournament, useActiveTournamentError, ACTIVE_TOURNAMENT_DOC } from "../utils/tournament";
+import { operationErrorMessage } from "../utils/teamRegistration.js";
 import { assignmentAfterRevocation } from "../utils/accountPolicy";
 import { nextAuthorityEpoch } from "../utils/deviceAuthority";
 import { getPrimaryHandoverWarning } from "../utils/primaryHandover";
@@ -50,6 +51,9 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   const [audioMessage, setAudioMessage] = useState("");
   const [deletion, setDeletion] = useState(null);
   const deletionLock = useRef(false);
+  const operationLock = useRef(false);
+  const audioLock = useRef(false);
+  useNavigationRisk("draft", () => (editingId) ? "Unsaved form changes may be lost if you leave." : "");
   const adminAllowed = tabGranted === true && authorizedAdmin(localDevice, auth.currentUser?.uid) && localDevice?._serverVerified;
   const accountDirectory = useAdminAccounts(adminAccountDirectoryUid(localDevice, auth.currentUser?.uid));
   // Do not use cached/pending account data to identify a target for handover.
@@ -59,7 +63,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   const tournamentId = activeTournament?.id;
   const canVerify = Boolean(adminAllowed && activeTournament?._serverVerified && tournamentId && syncStatus === "connected");
   const ordinaryDevices = devices.filter(d => !d.deleted && !d.retired && !identities.get(d.id)?.deleted);
-  const audioState = audioPanelState({ activeTournament, tournamentError, live: canVerify ? live : null, liveError: live?.tournamentId === tournamentId ? live?.code : null, devices: ordinaryDevices, localDevice, uid: auth.currentUser?.uid, tabGranted, syncStatus, audioBusy });
+  const audioState = audioPanelState({ activeTournament, tournamentError, live: canVerify ? live : null, liveError: live?.tournamentId === tournamentId ? live?.code : null, devices: ordinaryDevices, localDevice, uid: auth.currentUser?.uid, tabGranted, syncStatus, audioBusy, identities });
   const { liveData, assignment } = audioState;
   const verificationScope = useRef(null);
   const authoritySignature = adminAuthoritySignature(devices);
@@ -73,20 +77,21 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
 
   async function changeAudio(targetId) {
     return protectUpdateOperation("audio assignment", async () => {
-    if (targetId ? !audioState.rows.find(row => row.device.id === targetId)?.canAssign : !audioState.canDisable) return;
-    setAudioBusy(true); setAudioMessage("");
+    if (audioLock.current || operationLock.current || deletionLock.current) return;
+    if (targetId ? !audioState.rows.find(row => row.device.id === targetId)?.canAssign : !audioState.canDisable) { setAudioMessage("Audio assignment is not verified or eligible. Refresh match status and review the restrictions."); return; }
+    audioLock.current = true; setAudioBusy(true); setAudioMessage("");
     try {
       const fresh = await refreshLive();
       if (!fresh || verificationScope.current !== tournamentId) throw new Error("Unable to verify match state. Refresh and retry.");
-      const reviewed = audioPanelState({ activeTournament, tournamentError, live: fresh, devices: ordinaryDevices, localDevice, uid: auth.currentUser?.uid, tabGranted, syncStatus, audioBusy: false });
+      const reviewed = audioPanelState({ activeTournament, tournamentError, live: fresh, devices: ordinaryDevices, localDevice, uid: auth.currentUser?.uid, tabGranted, syncStatus, audioBusy: false, identities });
       if (targetId && (!reviewed.rows.find(row => row.device.id === targetId)?.canAssign || reviewed.scope !== audioState.scope || audioAssignmentRevision(reviewed.assignment) !== audioAssignmentRevision(assignment))) throw new Error("Match or audio assignment changed. Review the refreshed state and retry.");
       if (!targetId && !reviewed.canDisable) throw new Error("Audio controls are not verified.");
       if (targetId && reviewed.assignment?.deviceId && reviewed.assignment.deviceId !== targetId &&
           !window.confirm("Transfer audio? Previous playback may continue briefly if the device is disconnected. Verify that the previous speaker has stopped before relying on exclusive playback.")) return;
       await assignMatchAudio({ tournamentId, actorId: getDeviceId(), targetId, expectedScope: reviewed.scope, expectedAssignmentRevision: targetId ? audioAssignmentRevision(reviewed.assignment) : undefined });
       setAudioMessage(targetId ? "Audio assignment acknowledged. Initialize playback on the selected device." : "All audio disabled on the server.");
-    } catch (error) { setAudioMessage(error.message || "Audio assignment failed."); }
-    finally { if (verificationScope.current === tournamentId) await refreshLive(); setAudioBusy(false); }
+    } catch (error) { setAudioMessage(operationErrorMessage(error, "change audio assignment")); }
+    finally { try { if (verificationScope.current === tournamentId) await refreshLive(); } finally { audioLock.current = false; setAudioBusy(false); } }
 
     });
   }
@@ -134,13 +139,13 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     if (!adminAllowed || !activeTournament?.id) throw new Error("Activate a tournament before assigning Primary.");
     const currentPrimaries = devices.filter(device => device.mode === "primary" && device.id !== deviceId);
     const reviewedPrimaries = currentPrimaries.map(d => `${d.id}:${d.authorityEpoch}`).sort().join("|");
-    if (!currentPrimaries.length && !window.confirm("Assign Primary? The new Primary must Pull Latest Match State and confirm before scoring.")) return;
+    if (!currentPrimaries.length && !window.confirm("Assign Primary? The new Primary must Pull Latest Match State and confirm before scoring.")) return false;
     if (currentPrimaries.length) {
       const message = getPrimaryHandoverWarning({
         hasCurrentPrimary: true,
         currentPrimaryOnline: currentPrimaries.every(device => isOnline(device.lastHeartbeat)),
       });
-      if (!window.confirm(message)) return;
+      if (!window.confirm(message)) return false;
     }
     await runTransaction(db, async transaction => {
       const actorSnap = await transaction.get(doc(db, "devices", getDeviceId()));
@@ -201,7 +206,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   };
 
   const changeMode = async (deviceId, mode) => {
-    if (!adminAllowed) return;
+    if (!adminAllowed) throw new Error("Verify Admin authorization and the active device session.");
     await runTransaction(db, async tx => {
       const actorSnap = await tx.get(doc(db, "devices", getDeviceId()));
       if (!actorSnap.data()?.permissions?.includes("admin") || !authorizedAdmin(actorSnap.data(), auth.currentUser?.uid)) throw new Error("Admin authorization changed.");
@@ -221,10 +226,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     });
   };
   const setActive = async deviceId => {
-    if (ordinaryDevices.filter(device => device.mode === "active" || device.mode === "primary").length >= 2) {
-      alert("Maximum 2 active devices allowed.");
-      return;
-    }
+    if (ordinaryDevices.filter(device => device.id !== deviceId && (device.mode === "active" || device.mode === "primary")).length >= 2) throw new Error("Maximum 2 active devices allowed. Set another Active device to Standby before continuing.");
     await changeMode(deviceId, "active");
   };
   const setStandby = deviceId => changeMode(deviceId, "standby");
@@ -240,7 +242,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   };
 
   const saveNickName = async (deviceId) => {
-    if (!adminAllowed) return;
+    if (!adminAllowed) throw new Error("Verify Admin authorization and the active device session.");
     await updateDoc(doc(db, "devices", deviceId), {
       nickName: tempNick,
     });
@@ -251,18 +253,19 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
 
   async function run(action, verify = true) {
     return protectUpdateOperation("administrative mutation", async () => {
-    if (busy || !adminAllowed) return;
-    setBusy(true); setOperationMessage("");
-    try { await action(); setOperationMessage("Operation finished. Device state follows server confirmation."); }
-    catch (error) { setOperationMessage(error.message || "Operation failed."); }
-    finally { if (verify && verificationScope.current === tournamentId) await refreshLive(); setBusy(false); }
+    if (operationLock.current || audioLock.current || deletionLock.current) return;
+    if (!adminAllowed) { setOperationMessage("Verify Admin authorization and the active device session."); return; }
+    operationLock.current = true; setBusy(true); setOperationMessage("");
+    try { const outcome = await action(); setOperationMessage(outcome === false ? "Operation cancelled. No change made." : "Device operation acknowledged by the server."); }
+    catch (error) { setOperationMessage(operationErrorMessage(error, "manage the device")); }
+    finally { try { if (verify && verificationScope.current === tournamentId) await refreshLive(); } finally { operationLock.current = false; setBusy(false); } }
 
     });
   }
   const deviceGroups = selectDeviceGroups({ devices, identities, search, modeFilter, onlineFilter, isOnline, authority: liveData?.authority, tournamentId });
   const primary = devices.find(d => d.id === liveData?.authority?.deviceId);
   const primarySummary = !tournamentId ? "No tournament" : !liveData ? "Unverified" : primary?.nickName || primary?.systemName || (liveData.authority?.deviceId ? "Verify device list" : "Unassigned");
-  const ready = adminAllowed && syncStatus === "connected" && !busy && !deletion;
+  const ready = adminAllowed && syncStatus === "connected" && !busy && !audioBusy && !deletion;
   const deletionVerified = adminAllowed && syncStatus === "connected" && accountDirectory.verified && (!tournamentId ? activeTournament === null && !tournamentError : Boolean(liveData));
   function deviceBlock(d) {
     return deviceDeletionBlock({ device: d, account: accountsByUid?.get(d.userId), actorUid: auth.currentUser?.uid, actorDeviceId: getDeviceId(), live: liveData, primary, verified: deletionVerified });
@@ -280,7 +283,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
       activity:activityLabel(latestUserActivity(associated),now) });
   }
   async function confirmDeletion() {
-    if (deletionLock.current || !deletion || busy || audioBusy) return;
+    if (deletionLock.current || operationLock.current || audioLock.current || !deletion || busy || audioBusy) return;
     if (!adminAllowed || !deletionVerified) { setDeletion(null); setOperationMessage("Deletion blocked: server safety or authorization information is no longer verified. Refresh and retry."); return; }
     deletionLock.current = true;
     setBusy(true); setOperationMessage("");
@@ -289,7 +292,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
         ? deleteDevice(db, auth.currentUser?.uid, getDeviceId(), deletion.id)
         : deleteUser(db, auth.currentUser?.uid, deletion.id, devices.filter(d=>d.userId===deletion.id)));
       if (message) setOperationMessage(message);
-    } catch (error) { setOperationMessage(error.code === "permission-denied" ? "Deletion blocked by server safety or authorization checks. Refresh and review." : error.message || "Deletion failed."); }
+    } catch (error) { setOperationMessage(operationErrorMessage(error, "delete the registration")); }
     finally { deletionLock.current = false; setBusy(false); setDeletion(null); }
   }
   const renderDevice = d => <AdminDeviceCard key={d.id}
@@ -323,7 +326,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     {tab === "Tournament" && <section className="admin-device-card"><h2>{activeTournament?.name || "No active tournament"}</h2><p>Switching is subject to match and synchronization safety checks.</p><div className="admin-actions"><button onClick={() => navigate("tournaments")}>Manage tournaments</button><button onClick={() => navigate("teams")}>Manage teams</button><button onClick={() => navigate("create-match")}>Manage matches</button></div></section>}
     {tab === "Readiness" && canAccessReadiness(permissions) && <TournamentReadiness permissions={permissions} uid={auth.currentUser?.uid} tournament={activeTournament} tournamentError={tournamentError} canVerify={canVerify} devices={ordinaryDevices} devicesVerified={syncStatus === "connected"} accountsByUid={accountsByUid} refreshLive={refreshLive} navigate={navigate} selectTab={setTab} now={now} />}
     {tab === "Users" && <UserManagement accountDirectory={accountDirectory} devices={devices} isOnline={isOnline} authority={liveData?.authority} audio={assignment} ready={ready && (!tournamentId || Boolean(liveData))} deletionVerified={deletionVerified} now={now} live={liveData} primary={primary} onDelete={selectUser} onChanged={refreshLive} />}
-    {tab === "Security" && <section className="admin-device-card"><h2>Trusted account authorization</h2><p>Approve registrations and manage eligible accounts in Users. Device modes never grant account privileges. Only an approved Referee assigned Primary can score.</p><p>Current account: {auth.currentUser?.email || auth.currentUser?.uid}</p><p>Use separate authenticated accounts for independent scoring devices. Removing or disabling existing Admin privileges still requires trusted provisioning.</p></section>}
+    {tab === "Security" && <section className="admin-device-card"><h2>Trusted account authorization</h2><p>Approve registrations and manage eligible accounts in Users. Device modes never grant account privileges. Only an approved Referee assigned Primary can score.</p><p>Current account: {auth.currentUser?.email || auth.currentUser?.uid}</p><p>Use separate authenticated accounts for independent scoring devices. Another enabled Admin may change Admin + Referee to Referee. Self-management and disabling Admins are prohibited.</p></section>}
     {deletion && <DeleteConfirmation selection={deletion} busy={busy} onCancel={() => { if (!deletionLock.current) setDeletion(null); }} onDelete={confirmDeletion} />}
     <ApplicationVersion detailed />
   </main>;

@@ -81,7 +81,7 @@ test("10E actual Admin Devices route separates Projectors, preserves current Pri
       "../firebase/audioAssignment": { assignMatchAudio: io.forbid("assignMatchAudio") }, "../utils/device": { getDeviceId: () => "local" },
       "../utils/useAdminAccounts": { useAdminAccounts: () => ({ accounts: directory, verified: true }) },
       "../utils/tournament": { useActiveTournament: () => ({ id: "t", _serverVerified: true }), useActiveTournamentError: () => null, tournamentLiveDoc: io.forbid("tournamentLiveDoc") },
-      "../utils/useUpdateGate": { protectUpdateOperation: io.forbid("protectUpdateOperation") }, "../components/ApplicationVersion": empty, "../components/TournamentReadiness": empty,
+      "../utils/useUpdateGate": { useNavigationRisk() {}, protectUpdateOperation: io.forbid("protectUpdateOperation") }, "../components/ApplicationVersion": empty, "../components/TournamentReadiness": empty,
     });
     return render(Component, { device: localDevice, tabGranted: true, permissions: {}, navigate: io.forbid("navigate") });
   }
@@ -110,7 +110,7 @@ test("10E actual Users route sorts pending and enabled accounts, orders associat
   function userPanel(seeds = {}) {
     const Component = from("../pages/UserManagement.jsx", { react: seededReact({ 0: requests, 1: true, ...seeds }),
       "./AccountScreens.css": {}, "firebase/firestore": io.firestore, "../firebase/firebase": { db: {} }, "../firebase/auth": { auth: { currentUser: { uid: "admin" } } },
-      "../firebase/userManagement": { manageAccount: io.forbid("manageAccount") }, "../utils/accountPolicy": accountPolicy, "../utils/useUpdateGate": { protectUpdateOperation: io.forbid("protectUpdateOperation") } });
+      "../firebase/userManagement": { manageAccount: io.forbid("manageAccount") }, "../utils/accountPolicy": accountPolicy, "../utils/useUpdateGate": { useNavigationRisk() {}, protectUpdateOperation: io.forbid("protectUpdateOperation") } });
     return render(Component, { accountDirectory: { accounts: accountsInput, verified: true }, devices, isOnline, authority, ready: true });
   }
   const uids = html => [...html.matchAll(/<small>UID: ([^<]+)<\/small>/g)].map(match => match[1]);
@@ -131,7 +131,7 @@ test("10E actual Tournament Management list reorders when existing active pointe
     const Component = from("../pages/TournamentManagementScreen.jsx", { react: seededReact({ 0: tournaments }),
       "../utils/tournament": { listTournaments: io.forbid("listTournaments"), setActiveTournament: io.forbid("setActiveTournament"), createTournament: io.forbid("createTournament"), updateTournament: io.forbid("updateTournament"), useActiveTournament: () => ({ id: activeId }) },
       "../utils/durableRecovery": { listRecoveryRecords: io.forbid("listRecoveryRecords"), unresolved: () => false }, "../utils/utility.js": utility,
-      "../utils/adminSorting.js": sorting, "../utils/useUpdateGate": { protectUpdateOperation: io.forbid("protectUpdateOperation") } });
+      "../utils/adminSorting.js": sorting, "../utils/useUpdateGate": { useNavigationRisk() {}, protectUpdateOperation: io.forbid("protectUpdateOperation") } });
     return render(Component, { device: { role: "admin" }, tabGranted: true });
   }
   const names = html => [...html.matchAll(/<div class="team-name-registration">([^<]+)/g)].map(match => match[1].trim());

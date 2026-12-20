@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import GuideHelp from "../components/GuideHelp.js";
 import { listRecoveryRecords, getRecoveryJournal, unresolved } from "../utils/durableRecovery";
 import MatchHistoryView from "../components/MatchHistoryView";
@@ -8,19 +8,23 @@ export default function OfflineRecoveryScreen({ scope, canDiscard = false, onlin
   const [records, setRecords] = useState([]);
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState("");
+  const [loading,setLoading] = useState(true);
+  const [notice,setNotice] = useState("");
+  const [busy,setBusy] = useState(false);
+  const lock=useRef(false);
   const { projectId, userId, deviceId } = scope;
   useEffect(() => {
     let closed = false;
     listRecoveryRecords({ projectId, userId, deviceId }, { includePreviousDevices: true }).then(items => {
-      if (!closed) setRecords(items);
-    }).catch(e => { if (!closed) setError(e.message); });
+      if (!closed) { setRecords(items); setLoading(false); }
+    }).catch(e => { if (!closed) { setError(e.message || "Local recovery storage could not be read."); setLoading(false); } });
     return () => { closed = true; };
   }, [projectId, userId, deviceId]);
   return <div className="app-root">
     <h2>Local recovery — read only</h2>
     <GuideHelp sectionId="local-recovery" label="Local recovery help" />
     <p>Local records are not confirmed cloud scores. Open the active scoreboard while connected to validate recovery before scoring.</p>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}{loading && <p role="status">Reading local recovery records...</p>}{!loading && !error && !records.length && <p>No local recovery records found for this account.</p>}
     {navigator.storage?.persist && <button onClick={async () => {
       try { setError(await navigator.storage.persist() ? "Persistent browser storage granted." : "Persistent storage not granted; browser eviction remains possible."); }
       catch (e) { setError(e.message); }
@@ -31,15 +35,17 @@ export default function OfflineRecoveryScreen({ scope, canDiscard = false, onlin
     {selected && <><p>Tournament: {selected.scope.tournamentId} · Authority epoch: {selected.epoch} · {unresolved(selected) ? "Unresolved" : "Acknowledged"}</p>
       {selected.resultOperation && <p>Pending result: {selected.resultOperation.type} ({selected.resultOperation.id})</p>}
       {selected.scope.deviceId !== deviceId && <p role="status">Previous browser identity: read-only recovery record. It cannot be automatically restored or discarded from this identity.</p>}
-      {online && canDiscard && selected.scope.deviceId === deviceId && <button onClick={() => protectUpdateOperation("local recovery resolution", async () => {
-        if (!window.confirm("Permanently discard this local copy, including any pending points or result operations?")) return;
+      {(!online || !canDiscard) && <p role="status">Discard is unavailable until this browser is connected and holds the authorized recovery lock.</p>}
+      {online && canDiscard && selected.scope.deviceId === deviceId && <button disabled={busy} onClick={() => protectUpdateOperation("local recovery resolution", async () => {
+        if (lock.current || !window.confirm("Permanently discard this local copy, including any pending points or result operations?")) return;
+        lock.current=true; setBusy(true); setError(""); setNotice("");
         try {
           const journal = getRecoveryJournal(selected.scope, () => {});
           await journal.load();
           await journal.discard();
           setRecords(items => items.filter(item => item.key !== selected.key));
-          setSelected(null);
-        } catch (e) { setError(e.message); }
+          setSelected(null); setNotice("Local copy discarded after confirmation.");
+        } catch (e) { setError(e.message || "Unable to discard local recovery."); } finally { lock.current=false; setBusy(false); }
       })}>Discard local copy</button>}
       <h3>{selected.game?.teamInfo?.teamA} {selected.game?.score?.teamA} – {selected.game?.score?.teamB} {selected.game?.teamInfo?.teamB}</h3>
       <p>Game {selected.game?.gameNumber} · Status {selected.game?.matchStatus} · Games won {selected.game?.gamesWon?.teamA}–{selected.game?.gamesWon?.teamB}</p>

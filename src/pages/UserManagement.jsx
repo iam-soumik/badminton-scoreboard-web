@@ -1,10 +1,11 @@
-import { protectUpdateOperation } from "../utils/useUpdateGate";
+import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, onSnapshot, query, where, getDocsFromServer } from "firebase/firestore";
 import { db } from "../firebase/firebase";
 import { auth } from "../firebase/auth";
 import { manageAccount } from "../firebase/userManagement";
 import { activityLabel, formatActivityDate, latestUserActivity, userDeletionBlock } from "../utils/adminDeletion.js";
+import { operationErrorMessage } from "../utils/teamRegistration.js";
 import { accountChangeBlock, ROLE_CHOICES } from "../utils/accountPolicy";
 import { indexDevicesByAccount, mergeUserItems, selectUserItems, sortAssociatedDevices, userStatus } from "../utils/adminSorting.js";
 import "./AccountScreens.css";
@@ -15,6 +16,7 @@ function UserCard({ item, devices, associatedDevices, isOnline, authority, audio
   const [roles, setRoles] = useState(item.account?.roles || ["referee"]);
   const [audit, setAudit] = useState(null);
   const [auditBusy, setAuditBusy] = useState(false);
+  useNavigationRisk("draft", () => (item.account && (roles.length !== item.account.roles?.length || roles.some(role => !item.account.roles?.includes(role)))) ? "Unsaved form changes may be lost if you leave." : "");
   const account = item.account, request = item.request;
   const deleted = userStatus(item) === "deleted";
   const pending = !account && request?.status === "pending";
@@ -31,7 +33,7 @@ function UserCard({ item, devices, associatedDevices, isOnline, authority, audio
   }
   function perform(action, disabled = false) {
     if (action === "reject" && !window.confirm("Reject this registration? The account will remain without application access.")) return;
-    if (action !== "reject" && roles.includes("admin") && !account?.roles?.includes("admin") && !window.confirm("Grant Admin privileges? This account will be able to manage tournaments, devices and other accounts. Removing Admin access requires trusted provisioning.")) return;
+    if (action !== "reject" && roles.includes("admin") && !account?.roles?.includes("admin") && !window.confirm("Grant Admin privileges? This account will be able to manage tournaments, devices and other accounts. Another enabled Admin can later remove Admin access from a combined Admin + Referee account without removing Referee access.")) return;
     if (action === "update" && !window.confirm(disabled ? "Disable application access for this account? Local recovery records will be preserved." : "Confirm application authorization change?")) return;
     operate(item.uid, { action, roles, disabled });
   }
@@ -44,9 +46,9 @@ function UserCard({ item, devices, associatedDevices, isOnline, authority, audio
     {!deleted && Number.isInteger(account?.deviceRegistry?.open) && <p>Open device registrations: {account.deviceRegistry.open}</p>}
     {deleted && <p>Deleted: {dateLabel(account?.deletedAt || request?.deletedAt)}</p>}
     {!deleted && (pending || account) && !self && <><label>Application roles<select value={roleLabel(roles)} disabled={!ready || busy} onChange={e => setRoles(e.target.value.split(" + "))}>{!ROLE_CHOICES.some(r => roleLabel(r) === roleLabel(roles)) && <option>{roleLabel(roles)}</option>}{ROLE_CHOICES.map(r => <option key={roleLabel(r)}>{roleLabel(r)}</option>)}</select></label>
-      {roleBlock && <p role="status">{roleBlock}</p>}
+      {roleBlock && <p role="status">{roleBlock}</p>}{account && block(!account.disabled) && block(!account.disabled) !== roleBlock && <p role="status">{block(!account.disabled)}</p>}
       <div className="admin-actions">{pending ? <><button disabled={!ready || busy || !!roleBlock} onClick={() => perform("approve")}>Approve</button><button disabled={!ready || busy} onClick={() => perform("reject")}>Reject</button></> : <><button disabled={!ready || busy || !!roleBlock} onClick={() => perform("update", account.disabled === true)}>Save roles</button><button disabled={!ready || busy || !!block(!account.disabled)} title={block(!account.disabled)} onClick={() => perform("update", !account.disabled)}>{account.disabled ? "Enable access" : "Disable access"}</button></>}</div>
-      {account?.roles?.includes("admin") && <small>Admin removal and disabling require trusted provisioning.</small>}</>}
+      {account?.roles?.includes("admin") && <small>Another enabled Admin may change Admin + Referee to Referee. Admin accounts cannot be disabled or deleted here.</small>}</>}
     {!deleted && onDelete && <div className="device-action-group"><button className="action-delete" disabled={!ready || busy || !!deleteBlock} onClick={() => onDelete(item, associated)}>Delete User</button>{deleteBlock && <small>{deleteBlock}</small>}</div>}
     {self && <p>Your own authorization cannot be changed here.</p>}
     <details><summary>Associated devices ({associated.length})</summary>{associated.length === 0 ? <p>No registered devices.</p> : <ul>{associated.map(d => <li key={d.id}>{d.nickName || d.systemName || "Device"} · {d.mode} · {deleted || d.deleted ? "Deleted" : d.retired ? "Retired" : isOnline(d.lastHeartbeat) ? "Recent heartbeat" : "Stale / missing heartbeat (connectivity unverified)"} · {dateLabel(d.lastHeartbeat)}{d.id === authority?.deviceId ? " · Primary owner" : ""}{d.id === audio?.deviceId ? " · Audio output" : ""}<br /><small>{d.id}</small></li>)}</ul>}</details>
@@ -72,11 +74,12 @@ export default function UserManagement({ accountDirectory, devices, isOnline, au
   }, [attempt]);
   async function operate(uid, operation) {
     return protectUpdateOperation("account management", async () => {
-    if (lock.current || !ready || !accountsVerified || !requestsVerified) return;
+    if (lock.current) return;
+    if (!ready || !accountsVerified || !requestsVerified) { setMessage("Wait for verified account and assignment information before managing access."); return; }
     lock.current = true; setBusy(true); setMessage("");
     try { setMessage(await manageAccount(db, auth.currentUser?.uid, uid, operation)); }
-    catch (error) { setMessage(error.code === "permission-denied" ? "Server rejected the operation. Check authority, account status and permissions." : error.message || "Operation failed."); }
-    finally { await onChanged?.(); lock.current = false; setBusy(false); }
+    catch (error) { setMessage(operationErrorMessage(error, "manage the account")); }
+    finally { try { await onChanged?.(); } finally { lock.current = false; setBusy(false); } }
 
     });
   }

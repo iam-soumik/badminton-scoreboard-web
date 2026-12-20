@@ -224,7 +224,8 @@ service cloud.firestore {
     }
     function ownerDeviceUpdate(id,old,next) {
       return approved() && !old.get('deleted',false) && !old.get('retired',false) && owner(old) && (
-        (changed(old,next,['lastHeartbeat','permissions']) && next.lastHeartbeat == request.time &&
+        (changed(old,next,['lastHeartbeat','permissions']) &&
+          (next.lastHeartbeat == request.time || (changed(old,next,['permissions']) && old.get('permissions',[]) != next.permissions)) &&
           next.get('permissions',roles(request.auth.uid)).toSet() == roles(request.auth.uid).toSet()) ||
         (referee() && old.mode == 'primary' && assignmentNotRevoked(request.auth.uid,old) &&
           changed(old,next,['requiresManualPull','lastPulledAuthorityEpoch','manualPullConfirmedEpoch','manualPullConfirmedAt','authorityTournamentId']) &&
@@ -412,7 +413,9 @@ service cloud.firestore {
       let lose = next.disabled || (old.roles.hasAny(['referee']) && !next.roles.hasAny(['referee']));
       let t = exists(pointerPath()) ? get(pointerPath()).data.get('tournamentId',null) : null;
       let n = existsAfter(pointerPath()) ? getAfter(pointerPath()).data.get('tournamentId',null) : null;
-      return (!old.roles.hasAny(['admin']) || (!next.disabled && next.roles.hasAny(['admin']))) &&
+      return (!old.roles.hasAny(['admin']) || (!next.disabled &&
+        (next.roles.hasAny(['admin']) || (old.roles.hasAny(['referee']) && next.roles == ['referee'] &&
+          hasRole(afterRoles(request.auth.uid),'admin'))))) &&
         (lose ? next.refereeRevokedAt == request.time : next.refereeRevokedAt == old.get('refereeRevokedAt',null)) &&
         revocationSafe(uid,t,lose,next.disabled) && (n == t || revocationSafe(uid,n,lose,next.disabled));
     }

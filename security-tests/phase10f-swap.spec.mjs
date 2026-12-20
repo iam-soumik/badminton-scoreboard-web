@@ -43,15 +43,15 @@ try {
     // Only trusted account approval is seeded. Every match/authority write is rules-enforced.
     const response = await fetch("http://127.0.0.1:18080/v1/projects/"+projectId+"/databases/(default)/documents/appUsers/"+user.uid,{
       method:"PATCH",headers:{Authorization:"Bearer owner","Content-Type":"application/json"},
-      body:JSON.stringify({fields:{roles:{arrayValue:{values:[{stringValue:role}]}},disabled:{booleanValue:false}}})
+      body:JSON.stringify({fields:{roles:{arrayValue:{values:(Array.isArray(role)?role:[role]).map(stringValue=>({stringValue}))}},disabled:{booleanValue:false}}})
     });
     assert.ok(response.ok,await response.text());
     const deviceId="phase10f-"+label;
-    await registerApprovedDevice({db:d,uid:user.uid,roles:[role],deviceId,systemName:"Diagnostic"});
+    await registerApprovedDevice({db:d,uid:user.uid,roles:Array.isArray(role)?role:[role],deviceId,systemName:"Diagnostic"});
     return {email,uid:user.uid,deviceId};
   }
   const admin=await account(auth,db,"admin","admin"); await signOut(auth);
-  const ref=await account(auth,db,"referee","ref"); await signOut(auth);
+  const ref=await account(auth,db,["admin","referee"],"ref"); await signOut(auth);
   const nextRef=await account(auth,db,"referee","next"); await signOut(auth);
   viewerApp=initializeApp({projectId,apiKey:"demo-test-only"},"phase10f-viewer");
   const viewerAuth=getAuth(viewerApp); connectAuthEmulator(viewerAuth,"http://127.0.0.1:19099",{disableWarnings:true});

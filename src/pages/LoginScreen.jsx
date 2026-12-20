@@ -1,4 +1,4 @@
-import { protectUpdateOperation } from "../utils/useUpdateGate";
+import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useRef, useState } from "react";
 import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase/auth";
@@ -15,6 +15,7 @@ export default function LoginScreen({ footer } = {}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const lock = useRef(false);
+  useNavigationRisk("draft", () => (email || name || password || confirmation) ? "Unsaved form changes may be lost if you leave." : "");
   function change(next) { setMode(next); setPassword(""); setConfirmation(""); setShow(false); setMessage(""); }
   async function submit(e) {
     return protectUpdateOperation("authentication request", async () => {
@@ -31,7 +32,7 @@ export default function LoginScreen({ footer } = {}) {
         setMessage("If this email can receive a reset link, Firebase will send password reset instructions.");
       } else await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (error) {
-      const messages = { "auth/email-already-in-use": "Unable to register. Try signing in or resetting your password.", "auth/invalid-credential": "Sign-in failed. Check your email and password.", "auth/network-request-failed": "Connection failed. Check your network and try again.", "auth/too-many-requests": "Too many requests. Please try later.", "auth/invalid-email": "Enter a valid email address." };
+      const messages = { "auth/email-already-in-use": "Unable to register. Try signing in or resetting your password.", "auth/invalid-credential": "Sign-in failed. Check your email and password.", "auth/network-request-failed": "Connection failed. Check your network and try again.", "auth/too-many-requests": "Too many requests. Please try later.", "auth/user-disabled": "This sign-in is disabled. Contact an Admin.", "auth/invalid-email": "Enter a valid email address." };
       setMessage(messages[error.code] || (error.code ? "Authentication request failed. Please try again." : error.message));
     } finally { lock.current = false; setBusy(false); }
 

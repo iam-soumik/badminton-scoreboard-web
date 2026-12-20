@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import MatchHistoryView from "../components/MatchHistoryView";
 import { listTournaments, tournamentCollection, tournamentLiveDoc, useActiveTournament } from "../utils/tournament";
 import { getMatchDisplayLabel, getTournamentMatchRound, sortMatchResultsNewestFirst } from "../utils/utility";
+import { operationErrorMessage } from "../utils/teamRegistration.js";
 import { getResultHistoryGame } from "../utils/rallyHistory";
 
 export default function MatchHistoryScreen() {
@@ -13,13 +14,14 @@ export default function MatchHistoryScreen() {
   const [loaded, setLoaded] = useState(null);
   const [selectedMatch, setSelectedMatch] = useState("");
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     listTournaments().then(items => { if (!cancelled) setTournaments(items); })
-      .catch(() => { if (!cancelled) setError("Unable to load tournaments."); });
+      .catch(error => { if (!cancelled) setError(operationErrorMessage(error, "load tournaments")); });
     return () => { cancelled = true; };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (!tournamentId) return;
@@ -40,12 +42,12 @@ export default function MatchHistoryScreen() {
         }
         setLoaded({ tournamentId, game: snap.data()?.gameState || null, results: sortMatchResultsNewestFirst([...unique.values()]) });
       } catch (err) {
-        if (!cancelled) setError(err.message || "Unable to load match history.");
+        if (!cancelled) setError(operationErrorMessage(err, "load match history"));
       }
     }
     loadHistory();
     return () => { cancelled = true; };
-  }, [tournamentId]);
+  }, [tournamentId, attempt]);
 
   const data = loaded?.tournamentId === tournamentId ? loaded : null;
   const results = data?.results || [];
@@ -61,7 +63,7 @@ export default function MatchHistoryScreen() {
         {!tournamentId && <option value="">Choose tournament</option>}
         {tournaments.map(item => <option key={item.id} value={item.id}>{item.name}{item.id === activeTournament?.id ? " (Active)" : ""}</option>)}
       </select></label>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error} {data && "Showing previously loaded history."} <button onClick={() => { setError(""); setAttempt(n => n + 1); }}>Retry</button></p>}
       {tournamentId && !data && !error && <p>Loading match history…</p>}
       {data && <>
         {conflictingFinals && <p role="alert">Multiple historical Final results exist. Original identities are shown for review.</p>}

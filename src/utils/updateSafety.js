@@ -51,8 +51,8 @@ export function displayUpdateReason({ activeTournament, tournamentError, syncSta
 }
 
 export function createUpdateGate({ online = () => true, localReason = () => "", audioBusy = () => false } = {}) {
-  const readers = new Map(), operations = new Map(), subscribers = new Set();
-  let previous;
+  const readers = new Map(), navigationReaders = new Map(), operations = new Map(), subscribers = new Set(), navigationSubscribers = new Set();
+  let previous, previousNavigation;
   function reason() {
     try {
       if (!online()) return "Reconnect before updating.";
@@ -76,9 +76,28 @@ export function createUpdateGate({ online = () => true, localReason = () => "", 
       return localReason() || "";
     } catch { return "Cannot verify update safety."; }
   }
-  function notify() { const next = reason(); if (next !== previous) { previous = next; subscribers.forEach(fn => fn()); } }
+  function navigationReasons() {
+    const reasons = [...operations.values()].map(label => `Wait for ${label} to finish; an operation is in progress.`);
+    for (const { read } of navigationReaders.values()) {
+      try { const result = read(); if (result) reasons.push(...(Array.isArray(result) ? result : [result])); }
+      catch { reasons.push("Current operation safety could not be verified."); }
+    }
+    try { if (localReason()) reasons.push("Unresolved or unsaved local recovery exists. Resolve recovery before leaving."); }
+    catch { reasons.push("Local recovery safety could not be verified."); }
+    return [...new Set(reasons.filter(Boolean))];
+  }
+  function notify() {
+    const next = reason();
+    if (next !== previous) { previous = next; subscribers.forEach(fn => fn()); }
+    const navigation = navigationReasons().join("\n");
+    if (navigation !== previousNavigation) { previousNavigation = navigation; navigationSubscribers.forEach(fn => fn()); }
+  }
+  function setNavigation(token, read) { navigationReaders.set(token, { read }); notify(); }
+  function removeNavigation(token) { navigationReaders.delete(token); notify(); }
   function set(name, token, read) { readers.set(name, { token, read }); notify(); }
   function remove(name, token) { if (readers.get(name)?.token === token) { readers.delete(name); notify(); } }
   function begin(label) { const token = Symbol(); operations.set(token, label); notify(); return () => { operations.delete(token); notify(); }; }
-  return { reason, notify, set, remove, begin, subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); } };
+  return { reason, notify, set, remove, begin, navigationReasons, setNavigation, removeNavigation,
+    subscribeNavigation(fn) { navigationSubscribers.add(fn); return () => navigationSubscribers.delete(fn); },
+    subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); } };
 }

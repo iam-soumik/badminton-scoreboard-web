@@ -7,7 +7,8 @@ import { useMatchAudio } from "../utils/useMatchAudio";
 import AudioPlaybackStatus from "../components/AudioPlaybackStatus";
 import GuideHelp from "../components/GuideHelp.js";
 import { displaySnapshotUpdate, hasDisplayedMatch, liveErrorStatus, readOnlyDescription, readOnlyWaitingMessage, tournamentWaitingMessage } from "../utils/scoreboardView";
-import { useUpdateGuard } from "../utils/useUpdateGate";
+import { useUpdateGuard, useNavigationRisk } from "../utils/useUpdateGate";
+import { matchNavigationReasons } from "../utils/navigationSafety.js";
 import { displayUpdateReason } from "../utils/updateSafety";
 
 export default function ProjectorView({ device, tabGranted, projectorView = true }) {
@@ -25,6 +26,7 @@ function TournamentProjector({ activeTournament, tournamentError, device, tabGra
   const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
   useUpdateGuard("match", () => displayUpdateReason({ activeTournament, tournamentError, syncStatus: latest.current?.status || syncStatus, game: latest.current?.game ?? game,
     audioBusy: Boolean(globalThis.speechSynthesis?.speaking || globalThis.speechSynthesis?.pending) }));
+  useNavigationRisk("display", () => matchNavigationReasons({ game: latest.current?.game ?? game }));
 
   useEffect(() => {
     if (!activeTournament?.id) return undefined;
