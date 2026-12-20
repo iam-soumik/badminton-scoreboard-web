@@ -12,6 +12,7 @@ import * as tournamentDataCache from "../utils/tournamentDataCache.js";
 import * as userProfile from "../utils/userProfile.js";
 import * as audioPanel from "../utils/audioPanelState.js";
 import * as deviceAccounts from "../utils/deviceAccountIdentity.js";
+import * as registration from "../utils/teamRegistration.js";
 
 // Render the real presentation components in Node; Firebase and data hooks
 // are isolated fixtures, and no browser or network is involved.
@@ -73,6 +74,7 @@ test("home preserves every role's allowed menu but does not repeat tournament br
     assert.match(markup, /Sign out<\/button>/);
     assert.equal(markup.includes("Admin Panel</button>"), roles.includes("admin"));
     assert.equal(markup.includes("Create Match</button>"), roles.includes("admin") || roles.includes("referee"));
+    assert.equal(markup.includes("Player &amp; Team Registration</button>"), roles.includes("admin") || roles.includes("referee"));
     assert.equal(markup.includes("Local Recovery</button>"), roles.includes("referee"));
   }
 });
@@ -286,4 +288,31 @@ test("Match Creator disables refresh while loading and keeps stale mutation guar
   assert.equal(isDisabled(markup, "Edit"), true);
   assert.equal(isDisabled(markup, "Delete"), true);
   assert.doesNotMatch(render(matchCreator("failed"), {}), /<button[^>]+class="match-refresh"[^>]+disabled/);
+});
+
+
+test("10G registration screen exposes both player inputs and team save to staff, management only to Admin, and remains responsive", () => {
+  const data = { teams: { records: [{id:"registered",teamName:"Test",players:["Alice","Bob"]}], status:"ready" } };
+  const screen = load("../pages/TeamRegistrationScreen.jsx", {
+    "../utils/useUpdateGate": { protectUpdateOperation: (_label, fn) => fn() },
+    "../firebase/firebase": { db: {} },
+    "../utils/tournament": { useActiveTournament: () => tournament, useActiveTournamentError: () => null },
+    "../utils/useTournamentData": {useTournamentData:()=>({data,cache:{}})},
+    "../utils/tournamentDataCache": tournamentDataCache, "../utils/rolePolicy.js": rolePolicy,
+    "../utils/teamRegistration.js": registration, "../firebase/teamRegistration.js": {},
+    "../components/ActiveTournamentBanner": banner, "../components/GuideHelp.js": () => null
+  });
+  for (const roles of [["admin"],["referee"],["admin","referee"],["viewer"],[]]) {
+    const page = render(screen,{permissions:rolePolicy.permissionsFor(roles)});
+    const allowed = roles.includes("admin") || roles.includes("referee");
+    assert.equal(page.includes('aria-label="Player 1"'),allowed);
+    assert.equal(page.includes('aria-label="Player 2"'),allowed);
+    assert.equal(page.includes('Save Team</button>'),allowed);
+    assert.equal(page.includes('Edit</button>'),roles.includes("admin"));
+    assert.equal(page.includes('Delete</button>'),roles.includes("admin"));
+    if (!allowed) assert.match(page,/requires an approved Admin or Referee/);
+  }
+  const css = readFileSync(new URL("../index.css",import.meta.url),"utf8");
+  assert.match(css,/\.team-layout\s*\{[^}]*grid-template-columns:\s*minmax\(260px, 400px\) minmax\(0, 1fr\)/);
+  assert.match(css,/\.match-screen, \.team-layout\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
 });

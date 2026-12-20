@@ -23,13 +23,14 @@ test("Phase8 concurrent SDK clients, idle, pressure, recovery, handover, audio a
   const checkpoint=()=>metricFile("devices-progress",{...metrics,sdk:fs.metrics(),elapsedMs:elapsed(started)});
   let primary,engine,epoch,tid,liveRef,publicRef,baseline;
   try {
+    const {saveRegisteredTeam}=await f.load("firebase/teamRegistration.js");
     const admin=await f.account(["admin","referee"],"primary",f.main);primary=admin;admin.mode="primary";
     const roster=[admin];tid=`${f.prefix}-outdoor`;const otherTid=`${f.prefix}-semi-indoor`;
     for(const [id,n]of [[tid,16],[otherTid,8]])await f.tournament.createTournament({id,name:id,teamCount:n,firstRound:n===16?"PREQF":"QF",gameFormat:15});
     await f.tournament.setActiveTournament(tid);epoch=await f.assign(admin,tid,admin,roster);
     liveRef=fs.doc(admin.db,"tournaments",tid,"live","current");publicRef=fs.doc(admin.db,"tournaments",tid,"livePublic","current");
     const pulled=await f.pull.pullLatestMatchState({deviceId:admin.deviceId,tournamentId:tid,dispatch:()=>{}});assert.equal(pulled.authorityEpoch,epoch);await f.pull.confirmLatestMatchState({deviceId:admin.deviceId,tournamentId:tid,authorityEpoch:epoch});
-    for(const team of ["A","B"])await fs.setDoc(f.tournament.tournamentSubDoc(tid,"teams",team),{teamName:team,players:[team+"1",team+"2"]});
+    for(const team of ["A","B"])await saveRegisteredTeam(admin.db,tid,{action:"create",teamId:team,input:{teamName:team,player1:team+"1",player2:team+"2",ageGroup:"Open",address:""}});
     const created=await f.schedule.saveTournamentMatch(tid,{operation:"create",input:{round:"PREQF",label:getMatchLabels("PREQF")[0],teamAId:"A",teamBId:"B",gameFormat:15}});
     const matchId=created.id;engine=createScoringEngine();engine.loadPrematchData({matchId,tournamentMatchId:matchId,matchLabel:created.expected.label,round:"PREQF",teamAId:"A",teamBId:"B",teamA:{name:"A",players:["A1","A2"]},teamB:{name:"B",players:["B1","B2"]},gameFormat:15});baseline=stateToken(null);
     const ackMs=[];let calls=0;

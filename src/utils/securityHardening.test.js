@@ -18,7 +18,7 @@ for (const [roles, admin, referee] of roleCases) test("trusted roles: " + (roles
   assert.equal(p.admin, admin); assert.equal(p.referee, referee);
   assert.equal(canOpenScreen("admin", p), admin);
   assert.equal(canOpenScreen("tournaments", p), admin);
-  assert.equal(canOpenScreen("teams", p), admin);
+  assert.equal(canOpenScreen("teams", p), admin || referee);
   assert.equal(canOpenScreen("match-history", p), admin || referee);
   assert.equal(canOpenScreen("create-match", p), admin || referee);
   assert.equal(canOpenScreen("local-recovery", p), referee);

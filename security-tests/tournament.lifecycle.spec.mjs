@@ -1,3 +1,4 @@
+import { saveRegisteredTeam } from "../src/firebase/teamRegistration.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
@@ -92,7 +93,7 @@ test("22-match emulator lifecycle with real application adapters, audio, server-
         await batch.commit();
       }
       const teams = Array.from({ length: plan.count }, (_, i) => ({ id: `team${i+1}`, teamName: `${plan.id} team ${i+1}`, players: [`P${i+1}a`, `P${i+1}b`] }));
-      for (const team of teams) await setDoc(tournamentSubDoc(plan.id, "teams", team.id), { teamName: team.teamName, players: team.players });
+      for (const team of teams) await saveRegisteredTeam(db,plan.id,{action:"create",teamId:team.id,input:{teamName:team.teamName,player1:team.players[0],player2:team.players[1],ageGroup:"Open",address:""}});
       await as(ref);
       let hydrated;
       const pulled = await pullLatestMatchState({ deviceId: ref.deviceId, tournamentId: plan.id, dispatch: () => {}, onHydrate: game => { hydrated = game; } });

@@ -6,7 +6,7 @@ import { resolveUserProfile, confirmProfileSignOut } from "../utils/userProfile"
 import UiIcon from "../components/UiIcon";
 import { protectUpdateOperation } from "../utils/useUpdateGate";
 const entries = [
-  ["tournaments", "Tournament Management", "tournament", "trophy"], ["teams", "Team Registration", "teams", "users"],
+  ["tournaments", "Tournament Management", "tournament", "trophy"], ["teams", "Player & Team Registration", "teams", "users"],
   ["create-match", "Create Match", "match", "calendar"], ["scoreboard", "Scoreboard", "primary", "scoreboard"],
   ["admin", "Admin Panel", "admin", "shield"], ["projector", "Projector Display", "projector", "monitor"],
   ["results", "Match Results", "results", "chart"], ["match-history", "Match History", "history", "history"],

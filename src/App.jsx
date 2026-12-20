@@ -235,7 +235,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <TeamRegistrationScreen navigate={setScreen} />
+          <TeamRegistrationScreen navigate={setScreen} permissions={permissions} />
         </>
       );
 
@@ -259,7 +259,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <TournamentManagementScreen device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} />
+          <TournamentManagementScreen device={device} permissions={permissions} recoveryScope={recoveryScope} tabGranted={tabGranted} />
         </>
       );
 

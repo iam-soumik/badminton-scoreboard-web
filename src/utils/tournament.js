@@ -12,7 +12,7 @@ import {
   runTransaction,
   serverTimestamp,
 } from "firebase/firestore";
-import { getTournamentSwitchBlockReason } from "./tournamentSwitchValidation";
+import { getTournamentSwitchBlockReason, switchingGame, switchResultMatches } from "./tournamentSwitchValidation";
 import { writeProjectedLive } from "./publicProjections";
 import { revokeAudio } from "./audioManagement";
 import { watchActiveTournament } from "./activeTournamentSubscription";
@@ -54,8 +54,8 @@ export function subscribeActiveTournament(onChange, onError) {
   });
 }
 
-export async function listTournaments() {
-  const snap = await getDocs(collection(db, "tournaments"));
+export async function listTournaments({ serverOnly = false } = {}) {
+  const snap = await (serverOnly ? getDocsFromServer : getDocs)(collection(db, "tournaments"));
   return snap.docs.map((item) => ({ id: item.id, ...item.data() }));
 }
 
@@ -72,14 +72,15 @@ export async function updateTournament(tournamentId, input, { repairStartingRoun
     return snap.size;
   };
   return runTransaction(db, transaction => editTournamentConfiguration({
-    transaction, input, repairStartingRound, assertLocalSafe, timestamp: serverTimestamp(),
-    refs: { tournament: tournamentDoc(tournamentId), live: tournamentLiveDoc(tournamentId), guard: tournamentSubDoc(tournamentId, "matchManagement", "revision"), finalSlot: tournamentSubDoc(tournamentId, "matchSlots", "final") },
+    transaction, input, repairStartingRound, assertLocalSafe, timestamp: serverTimestamp(), tournamentId,
+    verifyPrimary: async (tx,id) => (await tx.get(doc(db,"devices",id))).data(),
+    refs: { tournament: tournamentDoc(tournamentId), live: tournamentLiveDoc(tournamentId), guard: tournamentSubDoc(tournamentId, "matchManagement", "revision"), registrationGuard: tournamentSubDoc(tournamentId, "teamRegistration", "revision"), finalSlot: tournamentSubDoc(tournamentId, "matchSlots", "final") },
     readBracketEvidence: async () => (await Promise.all(["tournamentMatches", "matchResults", "resultSummaries"].map(name => read(name, 1)))).some(Boolean),
     readTeamCount: count => read("teams", count + 1),
   }));
 }
 
-export async function setActiveTournament(tournamentId, { canSwitch = true } = {}) {
+export async function setActiveTournament(tournamentId, { canSwitch = true, assertLocalSafe } = {}) {
   if (!canSwitch) throw new Error("Tournament switching is not allowed on this device");
   if (!tournamentId) throw new Error("A target tournament is required");
   const activeRef = doc(db, ...ACTIVE_TOURNAMENT_DOC);
@@ -89,16 +90,20 @@ export async function setActiveTournament(tournamentId, { canSwitch = true } = {
     if (!targetSnap.exists()) throw new Error("The selected tournament no longer exists");
     if (activeSnap.data()?.tournamentId === tournamentId) return;
     const currentId = activeSnap.data()?.tournamentId;
+    await assertLocalSafe?.(currentId, tournamentId);
     const liveSnap = currentId ? await transaction.get(tournamentLiveDoc(currentId)) : null;
+    const liveData = liveSnap?.data();
+    const primaryId = liveData?.authority?.deviceId;
+    const primary = primaryId ? (await transaction.get(doc(db,"devices",primaryId))).data() : null;
     const reason = getTournamentSwitchBlockReason({
-      liveData: liveSnap?.data(),
-      activeData: activeSnap.data(),
+      liveData, activeData: activeSnap.data(), primary, verifyPrimary: true, tournamentId: currentId,
     });
     if (reason) throw new Error(reason);
-    const currentGame = liveSnap?.data()?.gameState;
+    const currentGame = switchingGame(liveData, activeSnap.data());
     if (currentGame?.matchStatus === "finished") {
       const matchId = currentGame.prematch?.tournamentMatchId || currentGame.prematch?.matchId;
-      if (!matchId || !(await transaction.get(tournamentSubDoc(currentId, "matchResults", matchId))).exists()) {
+      const saved = matchId ? await transaction.get(tournamentSubDoc(currentId, "matchResults", matchId)) : null;
+      if (!switchResultMatches(currentGame, saved?.data(), currentId)) {
         throw new Error("Tournament switching is blocked until the completed result is acknowledged in canonical permanent storage.");
       }
     }
@@ -107,7 +112,7 @@ export async function setActiveTournament(tournamentId, { canSwitch = true } = {
         audioAssignment: { ...revokeAudio(liveSnap.data().audioAssignment, currentId, liveSnap.data().gameState), updatedAt: serverTimestamp() },
       });
     }
-    transaction.set(activeRef, { tournamentId, updatedAt: serverTimestamp() }, { merge: true });
+    transaction.set(activeRef, { tournamentId, updatedAt: serverTimestamp() });
   });
 }
 

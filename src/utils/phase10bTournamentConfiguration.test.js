@@ -31,7 +31,7 @@ test("10B actual creation transaction derives SUPER32 and refuses to overwrite a
 });
 
 function editFixture(current = legacy, {live, guard, finalSlot, history = false, count = 0, localError} = {}) {
-  const docs = new Map([["A/config", current], ["B/config", { ...tournament, id: "B" }]]);
+  const docs = new Map([["A/config", {...current, configurationSafetyVersion:1}], ["B/config", { ...tournament, id: "B" }]]);
   for(const [key,value] of [["A/live",live],["A/guard",guard],["A/slot",finalSlot]]) if(value !== undefined) docs.set(key,value);
   const reads = [], writes = [], queries = [];
   const tx = {get:async key => {reads.push(key); return {exists:()=>docs.has(key),data:()=>docs.get(key)};},set:(key,patch)=>{writes.push([key,patch]);docs.set(key,{...docs.get(key),...patch});}};
@@ -56,7 +56,7 @@ test("10B live, paused, prepared, pending sync/result, audio and local recovery 
 });
 test("10B reject shrinking beneath registered team count, preserve teams; metadata and format remain scoped", async () => {
   const f=editFixture(tournament,{count:24});await assert.rejects(f.run({teamCount:16}),/registered team count/); assert.equal(f.writes.length,0);
-  const g=editFixture(tournament,{guard:{revision:1}});await g.run({gameFormat:21});assert.equal(g.docs.get("A/config").gameFormat,21);assert.deepEqual(g.queries,[]);
+  const g=editFixture(tournament,{guard:{revision:1}});await assert.rejects(g.run({gameFormat:21}),/bracket activity/);assert.equal(g.docs.get("A/config").gameFormat,15);assert.deepEqual(g.queries,[]);
   assert.equal(planTournamentConfigurationEdit(legacy,{firstRound:"SUPER32"}).shapeChanged,false);
 });
 
@@ -111,3 +111,15 @@ test("10B legacy mismap is reported and blocks new match/start even with verifie
   const f=bracketFixture(legacy);await assert.rejects(f.transact(a),/expected SUPER32/);assert.equal(f.matches.length,0);
 });
 for(const size of [8,16]) test(`10B ${size}-team configuration and progression remain compatible`,()=>{const first=getStartingRound(size),rounds=ROUND_ORDER.slice(ROUND_ORDER.indexOf(first)),cfg={...tournament,teamCount:size,firstRound:first},roster=teams.slice(0,size);let entrants=roster.map(t=>t.id),matches=[],results=[];for(const round of rounds){const slots=[];for(let i=0;i<entrants.length;i+=2)slots.push(match(round,i/2,entrants[i],entrants[i+1]));matches.push(...slots);assert.deepEqual(getConfirmedPrematchOptions(data(matches,results,roster),cfg).map(m=>m.id),slots.map(m=>m.id));results.push(...slots.map(result));entrants=slots.map(m=>m.teamAId);}assert.equal(results.length,size-1);assert.deepEqual(getConfirmedPrematchOptions(data(matches,results,roster),cfg),[]);});
+
+
+test("10G metadata-only edit of a legacy or live tournament does not read scoring state; structural safety is target-scoped and fail-closed", async()=>{
+  const docs=new Map([["config",{name:"Old",teamCount:8,firstRound:"QF",gameFormat:15}],["live",{gameState:{matchStatus:"live"}}]]), reads=[], writes=[];
+  const transaction={get:async key=>{reads.push(key);return{exists:()=>docs.has(key),data:()=>docs.get(key)}},set:(key,patch)=>{writes.push(patch);docs.set(key,{...docs.get(key),...patch})}};
+  const edit=input=>editTournamentConfiguration({transaction,refs:{tournament:"config",live:"live",guard:"guard",finalSlot:"slot",registrationGuard:"registration"},input,timestamp:1,assertLocalSafe:async()=>{},readBracketEvidence:async()=>false,readTeamCount:async()=>0});
+  await edit({name:"Renamed",date:"2027-01-01"});assert.deepEqual(reads,["config"]);assert.equal(docs.get("config").name,"Renamed");
+  await assert.rejects(edit({teamCount:16}),/ongoing/);docs.set("live",{gameState:{matchStatus:"idle"}});await assert.rejects(edit({teamCount:16}),/legacy tournament/);
+  docs.set("config",{...docs.get("config"),configurationSafetyVersion:1});await edit({teamCount:16}); assert.equal(docs.get("config").firstRound,"PREQF");
+  docs.set("guard",{revision:1});await assert.rejects(edit({gameFormat:21}),/bracket activity/);
+  assert.equal(planTournamentConfigurationEdit({name:"Missing size"},{name:"Renamed"}).shapeChanged,false);
+});

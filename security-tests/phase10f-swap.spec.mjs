@@ -1,3 +1,4 @@
+import { saveRegisteredTeam } from "../src/firebase/teamRegistration.js";
 // Permanent Phase 10F regression derived from the Phase 10C diagnostic. Emulator only.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -76,7 +77,7 @@ try {
   }
   await assign(ref.deviceId,10);
   const teams=Array.from({length:8},(_,i)=>({id:"team"+(i+1),teamName:"Team "+(i+1),players:["P"+(i+1)+"a","P"+(i+1)+"b"]}));
-  for(const team of teams) await setDoc(tournamentSubDoc(tournamentId,"teams",team.id),{teamName:team.teamName,players:team.players});
+  for(const team of teams) await saveRegisteredTeam(db,tournamentId,{action:"create",teamId:team.id,input:{teamName:team.teamName,player1:team.players[0],player2:team.players[1],ageGroup:"Open",address:""}});
   await as(ref);
   const pulled=await pullLatestMatchState({deviceId:ref.deviceId,tournamentId,dispatch:()=>{}});
   assert.equal(pulled.hasLiveMatch,false);

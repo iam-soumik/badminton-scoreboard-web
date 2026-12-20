@@ -30,6 +30,7 @@ test(`Phase8 ${scenario}: complete 16 and 8 team tournaments`,{timeout:900000},a
   const start=performance.now(),f=await fixture(scenario);let stop=()=>{};
   const summary={scenario,format,defaultFormat:15,accelerated:true,burstSize:maximum?24:1,tournaments:[],elapsedMs:0};
   try{
+    const {saveRegisteredTeam}=await f.load("firebase/teamRegistration.js");
     const primary=await f.account(["admin","referee"],"primary",f.main), viewer=await f.account(["viewer"],"projector");
     const standby=optimized?await f.account(["referee"],"standby"):null, admin=optimized?await f.account(["admin"],"admin"):null;
     await fs.updateDoc(fs.doc(primary.db,"devices",viewer.deviceId),{mode:"projector"});
@@ -44,7 +45,7 @@ test(`Phase8 ${scenario}: complete 16 and 8 team tournaments`,{timeout:900000},a
       const pulled=await f.pull.pullLatestMatchState({tournamentId:tid,deviceId:primary.deviceId,dispatch:()=>{}});assert.equal(pulled.hasLiveMatch,false);const epoch=pulled.authorityEpoch;
       await f.pull.confirmLatestMatchState({tournamentId:tid,deviceId:primary.deviceId,authorityEpoch:epoch});
       const teams=Array.from({length:count},(_,i)=>({id:`team${i+1}`,teamName:`Team ${i+1}`,players:[`P${i+1}a`,`P${i+1}b`]}));
-      for(const team of teams)await fs.setDoc(f.tournament.tournamentSubDoc(tid,"teams",team.id),{teamName:team.teamName,players:team.players});
+      for(const team of teams)await saveRegisteredTeam(primary.db,tid,{action:"create",teamId:team.id,input:{teamName:team.teamName,player1:team.players[0],player2:team.players[1],ageGroup:"Open",address:""}});
       let projection,listenerError;const ctrl=createAudioController({play:()=>t.announcements++,cancel:()=>{}});
       const pubRef=fs.doc(viewer.db,"tournaments",tid,"livePublic","current");stop=fs.onSnapshot(pubRef,{includeMetadataChanges:true},snap=>{if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;projection=snap.data();t.publicCallbacks++;if(projection)t.publicMaxBytes=Math.max(t.publicMaxBytes,documentBytes(pubRef.path,projection));ctrl.observe({data:projection,verified:true,online:true,initialized:true,device:{id:viewer.deviceId,mode:"projector"},tournamentId:tid});},e=>listenerError=e);
       const publicStop=stop, extraStops=[];stop=()=>{publicStop();for(const close of extraStops.splice(0))close();};

@@ -9,7 +9,8 @@ export function permissionsFor(roles) {
 }
 export function canOpenScreen(screen, permissions) {
   if (!permissions.approved) return false;
-  if (["admin", "teams", "tournaments", "tournament-setup"].includes(screen)) return permissions.admin;
+  if (["admin", "tournaments", "tournament-setup"].includes(screen)) return permissions.admin;
+  if (screen === "teams") return permissions.admin || permissions.referee;
   if (["match-history", "create-match"].includes(screen)) return permissions.history;
   if (screen === "local-recovery") return permissions.referee;
   return ["menu", "scoreboard", "projector", "results", "guide"].includes(screen);

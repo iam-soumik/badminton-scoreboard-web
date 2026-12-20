@@ -6,8 +6,8 @@ export const GUIDE_CONTENT = [
   {
     id: "quick-admin", category: QUICK, title: "Administrator setup", screen: "admin", keywords: ["first time", "setup", "approval"],
     description: "Prepare the tournament, accounts and devices before the first match.", prerequisites: "Approved Admin, registered device and server confirmation.",
-    path: "Home → Tournament Management / Team Registration / Create Match / Admin Panel",
-    steps: ["Create the tournament, set its team count and game format, and select Make Active.", "Register both players per team in Team Registration. Create first-round matches in Create Match.", "In Admin Panel → Users, review registration requests, select Application roles and Approve.", "In Devices, verify device identities, assign an approved Referee as Primary and configure displays. The assigned Referee must complete the required verification.", "After the Primary has prepared and synchronized a match, refresh match status and assign one eligible audio device if needed. Test the speaker on that device."],
+    path: "Home → Tournament Management / Player & Team Registration / Create Match / Admin Panel",
+    steps: ["Create the tournament, set its team count and game format, and select Make Active.", "Register both players per team in Player & Team Registration. Create first-round matches in Create Match.", "In Admin Panel → Users, review registration requests, select Application roles and Approve.", "In Devices, verify device identities, assign an approved Referee as Primary and configure displays. The assigned Referee must complete the required verification.", "After the Primary has prepared and synchronized a match, refresh match status and assign one eligible audio device if needed. Test the speaker on that device."],
     outcome: "The active tournament, eligible matches, accounts and devices are ready.", warnings: ["Admin permission alone does not authorize scoring. Grant only the roles needed."]
   },
   {
@@ -32,14 +32,20 @@ export const GUIDE_CONTENT = [
     id: "tournaments", category: OPERATE, title: "Tournament Management", screen: "tournaments", keywords: ["create tournament", "edit", "format", "activate"],
     description: "Create or edit separate tournament configurations.", path: "Home → Tournament Management", prerequisites: "Authorized Admin with connection.",
     steps: ["Enter Tournament name, Edition, Venue and Date.", "Choose Number of teams (4, 8, 16 or 32) and Game format (15-point default or 21-point). First round follows team count.", "Choose Create Tournament, or Edit an existing entry and Update Tournament (or Cancel).", "When safe, select Make Active and confirm the (ACTIVE) label."],
-    outcome: "The intended tournament is available separately.", warnings: ["Verify the active tournament before entering data. Do not change configuration blindly during ongoing play."],
+    outcome: "The intended tournament is available separately.", warnings: ["Verify the active tournament before entering data. Name, edition, venue and date can be edited during play without altering scoring. Structural changes require verifiably unused configuration; legacy structural history may require trusted migration."],
     troubleshooting: ["If Make Active is blocked, resolve the current match, synchronization, result and recovery before switching."]
   },
   {
-    id: "teams", category: OPERATE, title: "Team Registration", screen: "teams", keywords: ["add team", "players", "duplicate", "delete"],
-    description: "Maintain registered teams for the active tournament.", path: "Home → Team Registration", prerequisites: "Active valid tournament and verified team data.",
-    steps: ["Enter Player 1 and Player 2; Team Name is optional. Choose Age Group and add Address if needed.", "Select Save Team and check the Registered Teams list.", "For corrections choose Edit, then Update Team or Cancel. Use Delete only for an unneeded team, after checking its matches."],
-    warnings: ["A duplicate pair is rejected even if player order is reversed."], troubleshooting: ["Use Refresh Teams if verification is needed; wait for server confirmation."]
+    id: "teams", category: OPERATE, title: "Player & Team Registration", screen: "teams", keywords: ["register player", "register team", "add team", "players", "duplicate", "capacity"],
+    description: "Register two players as a team for the active tournament.", path: "Home → Player & Team Registration", prerequisites: "Approved Admin or Referee in any device mode; active valid tournament and verified team data.",
+    steps: ["Enter Player 1 and Player 2; Team Name is optional. Choose Age Group and add Address if needed.", "Select Save Team and wait for confirmation. The registered team becomes available in Create Match."],
+    warnings: ["A duplicate pair is rejected even if player order is reversed. Registration cannot exceed the configured capacity."], troubleshooting: ["Use Refresh Teams if verification is needed. Ask an Admin to activate or correct the tournament."]
+  },
+  {
+    id: "team-management", category: OPERATE, title: "Edit or delete an unassigned team", screen: "teams", permission: "admin", keywords: ["edit team", "delete team"],
+    description: "Admin-only corrections to an existing registration.", path: "Home → Player & Team Registration",
+    steps: ["Choose Edit, then Update Team or Cancel. Choose Delete only for an unassigned team and confirm once."],
+    warnings: ["Teams associated with scheduled, loaded or completed matches cannot be modified. Referees can register but cannot edit or delete existing teams."]
   },
   {
     id: "matches", category: OPERATE, title: "Create Match and edit pending matches", screen: "create-match", keywords: ["match creator", "QF", "SF", "final", "bracket"],
@@ -195,8 +201,8 @@ export const GUIDE_CONTENT = [
   {
     id: "admin-switch", category: EMERGENCY, title: "Incorrect active tournament / safe switching", screen: "tournaments", keywords: ["incorrect tournament", "make active", "switch", "result acknowledgement"],
     description: "Change the global active tournament only when safe.", path: "Home → Tournament Management → Created Tournaments",
-    steps: ["Verify target and current (ACTIVE) tournament; stop new preparations.", "Finish live/paused match and wait for result and sync acknowledgement. Resolve local recovery and ensure the tab can perform the switch.", "Select Make Active; wait for Active tournament updated and confirm the banner on other devices."],
-    warnings: ["Live/paused match, unresolved synchronization or recovery block switching. Never delete data or bypass the error."]
+    steps: ["Verify target and current (ACTIVE) tournament; stop new preparations.", "Finish live/paused match and wait for result and sync acknowledgement. Verify Mandatory Pull is confirmed and check recovery/sync on each scoring device; resolve local recovery and use the authorized tab.", "Select Make Active; wait for Active tournament updated and confirm the banner on other devices."],
+    warnings: ["Live/paused match, unresolved synchronization or recovery and incomplete handover block switching. Firestore cannot inspect an inaccessible device�s local journal. Never delete data or bypass the error."]
   },
   {
     id: "display-connection", category: EMERGENCY, title: "Display connection failure or incorrect tournament", screen: "projector", keywords: ["projector connection", "offline", "no active tournament", "waiting", "permission denied"],

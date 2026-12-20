@@ -7,6 +7,8 @@ service cloud.firestore {
     function publicPath(t) { return /databases/$(database)/documents/tournaments/$(t)/livePublic/current; }
     function resultPath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/matchResults/$(id); }
     function summaryPath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/resultSummaries/$(id); }
+    function teamPath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/teams/$(id); }
+    function teamRegistrationPath(t) { return /databases/$(database)/documents/tournaments/$(t)/teamRegistration/revision; }
     function schedulePath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/tournamentMatches/$(id); }
     function slotPath(t) { return /databases/$(database)/documents/tournaments/$(t)/matchSlots/final; }
     function guardPath(t) { return /databases/$(database)/documents/tournaments/$(t)/matchManagement/revision; }
@@ -241,6 +243,43 @@ service cloud.firestore {
       return !exists(resultPath(t,id)) && identity(game(liveData(t))) != id &&
         (!existsAfter(livePath(t)) || identity(game(getAfter(livePath(t)).data)) != id);
     }
+    // A Referee can only create a valid new two-player registration;
+    // no device mode, scoring authority or unrelated Admin permissions.
+    function registrationName(n,max) {
+      return n is string && n.size() > 0 && n.size() <= max && n.matches('^\\S(.*\\S)?$');
+    }
+    function validRegistrationTournament(t) {
+      let d = getAfter(/databases/$(database)/documents/tournaments/$(t)).data;
+      let size = d.get('teamCount',0);
+      let round = d.get('firstRound','');
+      return round is string && ((size in [2,'2'] && round.upper().matches('^\\s*(F|FINAL|FINALS)\\s*$')) ||
+        (size in [4,'4'] && round.upper().matches('^\\s*(SF|SEMI[ _-]*FINALS?)\\s*$')) ||
+        (size in [8,'8'] && round.upper().matches('^\\s*(QF|QUARTER[ _-]*FINALS?)\\s*$')) ||
+        (size in [16,'16'] && round.upper().matches('^\\s*(PRE[ _-]*QF|PQF|PRE[ _-]*QUARTER[ _-]*FINALS?|PRELIMINARY[ _-]*QUARTER[ _-]*FINAL)\\s*$')) ||
+        (size in [32,'32'] && round.upper().matches('^\\s*(SUPER[ _-]*32|S32)\\s*$')));
+    }
+    function validTeamRegistration(d) {
+      return d.keys().hasOnly(['teamName','players','ageGroup','address','createdAt']) &&
+        registrationName(d.teamName,250) && d.players is list && d.players.size() == 2 &&
+        registrationName(d.players[0],100) && registrationName(d.players[1],100) &&
+        d.players[0].lower() != d.players[1].lower() &&
+        d.ageGroup in ['Open','Under 18','Under 21','35+'] && d.address is string && d.address.size() <= 250 &&
+        d.createdAt == request.time;
+    }
+    function registrationGuard(t,id,action) {
+      let path = teamRegistrationPath(t);
+      let next = getAfter(path).data;
+      return next.teamId == id && next.action == action &&
+        next.revision == (exists(path) ? get(path).data.revision : 0) + 1;
+    }
+    function validRegistrationGuard(t,d) {
+      let path = teamPath(t,d.teamId);
+      return d.keys().hasOnly(['revision','teamId','action']) && d.teamId is string &&
+        d.revision is int && d.revision == (resource == null ? 0 : resource.data.revision) + 1 &&
+        (d.action == 'create' ? staff() && !exists(path) && existsAfter(path) && validTeamRegistration(getAfter(path).data) :
+          admin() && exists(path) && (d.action == 'delete' ? !existsAfter(path) :
+            d.action == 'update' && existsAfter(path) && getAfter(path).data != get(path).data));
+    }
     function validSchedule(t,d) {
       return d.keys().hasOnly(['round','label','teamAId','teamBId','gameFormat','createdAt']) &&
         d.round in ['SUPER32','PREQF','QF','SF','F'] && d.label is string &&
@@ -276,10 +315,67 @@ service cloud.firestore {
       return scoring(t,authOf(l)) && identity(game(l)) == d.get('tournamentMatchId',d.get('matchId',null)) &&
         game(l).get('matchStatus','') == 'live' && game(l).matchFinished == false;
     }
-    function switchSafe(t) {
-      let g = game(liveData(t));
+    function recordedOperationSafe(d) {
+      return !(d.get('syncPending',false) in [true,'pending','syncing','failed','error','saving','offline','conflict']) &&
+        !(d.get('syncStatus','') in [true,'pending','syncing','failed','error','saving','offline','conflict']) &&
+        !(d.get('resultSyncStatus','') in ['pending','syncing','failed','error','saving','delete-pending','delete-failed','deleting']) &&
+        !d.get('resultDeletePending',false) && !d.get('recoveryPending',false) && !d.get('pendingRecovery',false) &&
+        !d.get('pendingLive',false) && d.get('resultOperation',null) == null && !d.get('handoverPending',false);
+    }
+    function matchingSwitchResult(t,g,r) {
+      let id = identity(g);
+      return r.tournamentId == t && r.resultDocumentId == id && r.tournamentMatchId == id && r.matchId == id &&
+        r.teamAId == g.prematch.teamAId && r.teamBId == g.prematch.teamBId && r.gamesWon == g.gamesWon && r.setResults == g.setResults &&
+        r.get('rallyHistory',[]) == g.get('rallyHistory',[]) && r.get('gameInitialStates',[]) == g.get('gameInitialStates',[]) &&
+        r.winnerTeamId == (g.gamesWon.teamA > g.gamesWon.teamB ? g.prematch.teamAId : g.prematch.teamBId);
+    }
+    function switchGameSafe(l,g) {
       return !(g.get('matchStatus','idle') in ['live','paused']) &&
-        (g.get('matchStatus','idle') != 'finished' || (identity(g) != null && exists(resultPath(t,identity(g)))));
+        !(g.get('started',false) && !g.get('matchFinished',false)) && recordedOperationSafe(l) && recordedOperationSafe(g);
+    }
+    function switchResultSafe(t,g) {
+      let id = identity(g);
+      return g.get('matchStatus','idle') != 'finished' || (id != null &&
+        matchingSwitchResult(t,g,get(resultPath(t,id)).data) && getAfter(resultPath(t,id)).data == get(resultPath(t,id)).data);
+    }
+    function switchAuthorityStable(t,l) {
+      let a = authOf(l);
+      let id = a.get('deviceId',null);
+      return id == null || (confirmed(get(devicePath(id)).data,a,t,id) && getAfter(devicePath(id)).data == get(devicePath(id)).data);
+    }
+    function switchLiveSafe(t,l,n) {
+      let g = game(l);
+      return changed(l,n,['audioAssignment']) && audio(n).get('deviceId',null) == null &&
+        switchGameSafe(l,g) && switchResultSafe(t,g) && switchAuthorityStable(t,l);
+    }
+    function switchSafe(t,legacy) {
+      // The outgoing live document, assignment, and canonical result cannot
+      // change in the switch batch (except atomic audio revocation). Validate
+      // the stable before state once, rather than re-evaluating all checks.
+      return (exists(livePath(t)) && switchLiveSafe(t,get(livePath(t)).data,getAfter(livePath(t)).data)) ||
+        (!exists(livePath(t)) && !existsAfter(livePath(t)) && switchGameSafe({},legacy) && switchResultSafe(t,legacy));
+    }
+    // Only known metadata fields can change independently of tournament play.
+    // New structural changes require server-tracked absence of bracket activity;
+    // legacy configurations without the immutable creation marker fail closed.
+    function configMetadata(old,next) { return changed(old,next,['name','edition','venue','date','status','updatedAt']); }
+    function canonicalConfig(d) {
+      return d.gameFormat in [15,21] && ((d.teamCount == 2 && d.firstRound == 'F') || (d.teamCount == 4 && d.firstRound == 'SF') ||
+        (d.teamCount == 8 && d.firstRound == 'QF') || (d.teamCount == 16 && d.firstRound == 'PREQF') || (d.teamCount == 32 && d.firstRound == 'SUPER32'));
+    }
+    function configLiveSafe(l) {
+      let g = game(l);
+      return g.get('matchStatus','idle') == 'idle' && identity(g) == null && !g.get('started',false) &&
+        audio(l).get('deviceId',null) == null && recordedOperationSafe(l) && recordedOperationSafe(g);
+    }
+    function structuralConfigSafe(t,old,next) {
+      return old.get('configurationSafetyVersion',0) == 1 && changed(old,next,['name','edition','venue','date','status','updatedAt','teamCount','firstRound','gameFormat']) && canonicalConfig(next) &&
+        !exists(guardPath(t)) && !existsAfter(guardPath(t)) && !exists(slotPath(t)) && !existsAfter(slotPath(t)) &&
+        ((!exists(livePath(t)) && !existsAfter(livePath(t))) || (exists(livePath(t)) &&
+          getAfter(livePath(t)).data == get(livePath(t)).data && configLiveSafe(get(livePath(t)).data) && switchAuthorityStable(t,get(livePath(t)).data))) &&
+        // Without an authoritative roster count, a decrease after registration
+        // activity cannot be verified by rules. Increasing needs no count proof.
+        (next.teamCount >= old.teamCount || (!exists(teamRegistrationPath(t)) && !existsAfter(teamRegistrationPath(t))));
     }
 
     // Phase 4B: onboarding does not grant any application role. Existing Admin
@@ -481,13 +577,26 @@ service cloud.firestore {
       allow create, update: if admin() && request.resource.data.keys().hasOnly(['tournamentId','updatedAt']) &&
         request.resource.data.updatedAt == request.time &&
         exists(/databases/$(database)/documents/tournaments/$(request.resource.data.tournamentId)) &&
-        (resource == null || (switchSafe(resource.data.tournamentId) &&
-          (audio(liveData(resource.data.tournamentId)).get('deviceId',null) == null || audio(getAfter(livePath(resource.data.tournamentId)).data).get('deviceId',null) == null)));
+        (resource == null ||
+          switchSafe(resource.data.tournamentId,resource.data.get('liveMatch',{})));
     }
     match /tournaments/{t} {
       allow read: if approved();
-      allow create, update: if admin();
-      match /teams/{id} { allow read: if staff(); allow write: if admin() && active(t); }
+      allow create: if admin() && (request.resource.data.get('configurationSafetyVersion',0) == 0 ||
+        (request.resource.data.configurationSafetyVersion == 1 && canonicalConfig(request.resource.data) &&
+          !exists(livePath(t)) && !exists(guardPath(t)) && !exists(slotPath(t)) && !exists(teamRegistrationPath(t))));
+      allow update: if admin() && (configMetadata(resource.data,request.resource.data) || structuralConfigSafe(t,resource.data,request.resource.data));
+      match /teams/{id} {
+        allow read: if staff();
+        allow create: if active(t) && ((admin() && get(/databases/$(database)/documents/tournaments/$(t)).data.get('configurationSafetyVersion',0) == 0) || (staff() && getAfter(pointerPath()).data.tournamentId == t &&
+          validRegistrationTournament(t) &&
+          validTeamRegistration(request.resource.data) && registrationGuard(t,id,'create')));
+        allow update, delete: if admin() && active(t);
+      }
+      match /teamRegistration/revision {
+        allow read: if staff();
+        allow create, update: if active(t) && getAfter(pointerPath()).data.tournamentId == t && validRegistrationGuard(t,request.resource.data);
+      }
       match /tournamentMatches/{id} {
         allow read: if approved();
         allow create: if staff() && active(t) && guardAdvanced(t) && pending(t,id) &&

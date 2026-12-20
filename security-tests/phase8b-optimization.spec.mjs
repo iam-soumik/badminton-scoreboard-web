@@ -20,6 +20,7 @@ const point=e=>e.addPoint(e.getState().courtSides.left==="teamA"?"left":"right")
 test("Phase 8B four authenticated devices: real subscription policy, promotion, recovery, audio, result and cleanup",{timeout:240000},async()=>{
   const f=await fixture("phase8b-modes"), stops=[]; const stats={handover:0,adminReads:0,standbyOrdinaryCallbacks:0,activeCallbacks:0,primaryCallbacks:0,exceptionCallbacks:0};
   try{
+    const {saveRegisteredTeam}=await f.load("firebase/teamRegistration.js");
     const a=await f.account(["admin","referee"],"referee-main",f.main), b=await f.account(["referee"],"referee-second"), admin=await f.account(["admin"],"admin"), viewer=await f.account(["viewer"],"projector");
     const clients=[a,b,admin,viewer], tid=`${f.prefix}-outdoor`, other=`${f.prefix}-semi`;
     for(const [id,teamCount,format] of [[tid,16,15],[other,8,21]])await f.tournament.createTournament({id,name:id,teamCount,firstRound:teamCount===16?"PREQF":"QF",gameFormat:format});
@@ -40,7 +41,7 @@ test("Phase 8B four authenticated devices: real subscription policy, promotion, 
     const p=await f.pull.pullLatestMatchState({deviceId:a.deviceId,tournamentId:tid,dispatch:()=>{}});assert.equal(p.hasLiveMatch,false);assert.equal(p.authorityEpoch,epoch);assert.equal(isPrimaryPullConfirmed(local.get(a.deviceId),tid),false);
     assert.equal(scoreboardPrimaryReady({device:local.get(a.deviceId),recoveryReady:true,authorityMatchesDevice:true,primaryAssignmentPending:true,pullStatus:"pulled"}),false);
     await f.pull.confirmLatestMatchState({deviceId:a.deviceId,tournamentId:tid,authorityEpoch:epoch});await until(()=>isPrimaryPullConfirmed(local.get(a.deviceId),tid),"operator confirmation");
-    for(const team of ["A","B"])await fs.setDoc(f.tournament.tournamentSubDoc(tid,"teams",team),{teamName:team,players:[team+"1",team+"2"]});
+    for(const team of ["A","B"])await saveRegisteredTeam(admin.db,tid,{action:"create",teamId:team,input:{teamName:team,player1:team+"1",player2:team+"2",ageGroup:"Open",address:""}});
     const match=await f.schedule.saveTournamentMatch(tid,{operation:"create",input:{round:"PREQF",label:"PQF1",teamAId:"A",teamBId:"B",gameFormat:15}});
     const engine=createScoringEngine();engine.loadPrematchData({matchId:match.id,tournamentMatchId:match.id,matchLabel:match.expected.label,round:"PREQF",teamAId:"A",teamBId:"B",teamA:{name:"A",players:["A1","A2"]},teamB:{name:"B",players:["B1","B2"]},gameFormat:15});
     let owner=a,base=stateToken(null);const publish=async(game=engine.getState())=>{const ack=await f.liveWriter.writeMatchState(owner,game,owner.deviceId,tid,epoch,{allowed:[base],recovered:false});assert.equal(ack.written,true,ack.reason);base=stateToken(game);return ack;};
