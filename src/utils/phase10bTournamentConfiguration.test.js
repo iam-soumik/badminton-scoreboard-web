@@ -24,10 +24,10 @@ test("10B authoritative mapping covers only existing supported sizes and direct 
 
 test("10B actual creation transaction derives SUPER32 and refuses to overwrite an existing tournament identity", async () => {
   const docs=new Map([["B",legacy]]),writes=[]; const transaction={get:async ref=>({exists:()=>docs.has(ref),data:()=>docs.get(ref)}),set:(ref,value)=>{writes.push(ref);docs.set(ref,value);}};
-  const create=(ref,input)=>createTournamentConfiguration({transaction,ref,input,timestamp:123});
+  const create=(ref,input)=>createTournamentConfiguration({transaction,ref,integrityRef:ref+"/proof",input,timestamp:123});
   assert.equal((await create("A",{name:"Outdoor",teamCount:32,firstRound:"PREQF",gameFormat:21})).firstRound,"SUPER32");
   assert.equal(docs.get("A").gameFormat,21);await assert.rejects(create("B",{teamCount:32}),/identity already exists/);
-  assert.equal(docs.get("B").firstRound,"PREQF");assert.deepEqual(writes,["A"]);
+  assert.equal(docs.get("B").firstRound,"PREQF");assert.deepEqual(writes,["A","A/proof"]);assert.deepEqual(docs.get("A/proof"),{version:1});
 });
 
 function editFixture(current = legacy, {live, guard, finalSlot, history = false, count = 0, localError} = {}) {
@@ -61,10 +61,10 @@ test("10B reject shrinking beneath registered team count, preserve teams; metada
 });
 
 function bracketFixture(cfg = tournament) {
-  const docs = new Map([["active",{tournamentId:"A"}],["A/config",cfg],["B/config",{...cfg,id:"B"}]]), matches=[], results=[];
+  const docs = new Map([["active",{tournamentId:"A"}],["A/config",{...cfg,registrationIntegrityVersion:1}],["B/config",{...cfg,id:"B",registrationIntegrityVersion:1}],["A/proof",{version:1}],["B/proof",{version:1}]]), matches=[], results=[];
   const transact = async (input, operation = "create", scope="A") => {
     const id = input.id;
-    const refs = {active:"active",tournament:`${scope}/config`,guard:`${scope}/guard`,finalSlot:`${scope}/slot`,match:`${scope}/matches/${id}`,result:`${scope}/results/${id}`,live:`${scope}/live`};
+    const refs = {active:"active",tournament:`${scope}/config`,guard:`${scope}/guard`,integrity:`${scope}/proof`,finalSlot:`${scope}/slot`,match:`${scope}/matches/${id}`,result:`${scope}/results/${id}`,live:`${scope}/live`};
     const staged=[];const tx={get:async key=>({exists:()=>docs.has(key),data:()=>docs.get(key)}),set:(key,value)=>staged.push([key,value]),update:(key,value)=>staged.push([key,{...docs.get(key),...value}]),delete:key=>staged.push([key,null])};
     const changed=await mutateTournamentMatch({transaction:tx,refs,readMatches:async()=>matches,readResults:async()=>results,readTeams:async()=>teams,activeTournamentId:scope,input,operation,matchId:id,timestamp:1});
     for(const [key,value] of staged){if(value===null)docs.delete(key);else docs.set(key,value);}

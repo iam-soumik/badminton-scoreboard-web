@@ -1,3 +1,4 @@
+import { ruleCompatiblePlayerName } from "./registrationIntegrity.js";
 import { getStartingRoundIssue, SUPPORTED_TEAM_COUNTS } from "./utility.js";
 
 const normalize = name => String(name ?? "").trim().toUpperCase();
@@ -11,6 +12,7 @@ export function prepareTeamRegistration(input, teams, tournament, editingId = nu
   if (block) throw new Error(block);
   const p1 = String(input.player1 ?? "").trim(), p2 = String(input.player2 ?? "").trim();
   if (!p1 || !p2 || p1.length > 100 || p2.length > 100) throw new Error("Enter both player names (1–100 characters each).");
+  if (![p1,p2].every(ruleCompatiblePlayerName)) throw new Error("Use the uppercase spelling of non-ASCII letters in player names; Firestore cannot verify their lowercase equivalents.");
   if (normalize(p1) === normalize(p2)) throw new Error("Enter two different players.");
   const teamName = String(input.teamName ?? "").trim() || `Team ${p1} & ${p2}`;
   const address = String(input.address ?? "").trim();

@@ -23,16 +23,20 @@
       "matchResults": 1
     },
     "queryReads": {
+      "teams": 2,
       "tournamentMatches": 1,
       "matchResults": 1,
       "devices": 4
     },
     "transactionReads": {
-      "devices": 58,
-      "tournaments": 6,
-      "appConfig": 17,
+      "devices": 60,
+      "appUsers": 11,
+      "tournaments": 8,
+      "appConfig": 19,
       "live": 36,
-      "appUsers": 7,
+      "teamRegistration": 2,
+      "teams": 2,
+      "rosterIntegrity": 3,
       "matchManagement": 1,
       "matchResults": 2,
       "userRegistrationRequests": 1
@@ -41,10 +45,12 @@
     "writes": {
       "devices": 16,
       "tournaments": 2,
+      "rosterIntegrity": 2,
       "appConfig": 2,
       "live": 24,
       "livePublic": 24,
       "teams": 2,
+      "teamRegistration": 2,
       "tournamentMatches": 1,
       "matchManagement": 1,
       "matchResults": 1,
@@ -60,10 +66,15 @@
       "appUsers": 2
     },
     "sizes": {
+      "transaction:appUsers": {
+        "count": 11,
+        "bytes": 2124,
+        "max": 199
+      },
       "transaction:tournaments": {
-        "count": 4,
-        "bytes": 1494,
-        "max": 378
+        "count": 6,
+        "bytes": 2682,
+        "max": 450
       },
       "delivery:devices": {
         "count": 12,
@@ -71,19 +82,14 @@
         "max": 975
       },
       "transaction:appConfig": {
-        "count": 16,
-        "bytes": 3191,
+        "count": 18,
+        "bytes": 3591,
         "max": 200
       },
       "transaction:devices": {
-        "count": 54,
-        "bytes": 36950,
+        "count": 56,
+        "bytes": 38900,
         "max": 975
-      },
-      "transaction:appUsers": {
-        "count": 7,
-        "bytes": 1365,
-        "max": 199
       },
       "delivery:livePublic": {
         "count": 23,
@@ -110,6 +116,21 @@
         "bytes": 311322,
         "max": 33834
       },
+      "transaction:rosterIntegrity": {
+        "count": 3,
+        "bytes": 405,
+        "max": 135
+      },
+      "transaction:teamRegistration": {
+        "count": 1,
+        "bytes": 264,
+        "max": 264
+      },
+      "query:teams": {
+        "count": 1,
+        "bytes": 228,
+        "max": 228
+      },
       "read:matchResults": {
         "count": 1,
         "bytes": 13456,
@@ -126,8 +147,8 @@
         "max": 432
       }
     },
-    "transactionCalls": 44,
-    "attempts": 44,
+    "transactionCalls": 46,
+    "attempts": 46,
     "failedTransactions": 5,
     "failedOperations": 2,
     "listenerStarts": 9,
@@ -139,11 +160,11 @@
     "activeListeners": 0,
     "reconnects": 1,
     "transactionLatencyMs": {
-      "n": 44,
-      "min": 41.444,
-      "median": 96.629,
-      "p95": 263.104,
-      "max": 489.795
+      "n": 46,
+      "min": 8.829,
+      "median": 48.886,
+      "p95": 112.466,
+      "max": 126.509
     }
   }
 }

@@ -8,6 +8,7 @@ service cloud.firestore {
     function resultPath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/matchResults/$(id); }
     function summaryPath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/resultSummaries/$(id); }
     function teamPath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/teams/$(id); }
+    function proofPath(t) { return /databases/$(database)/documents/tournaments/$(t)/rosterIntegrity/verified; }
     function teamRegistrationPath(t) { return /databases/$(database)/documents/tournaments/$(t)/teamRegistration/revision; }
     function schedulePath(t,id) { return /databases/$(database)/documents/tournaments/$(t)/tournamentMatches/$(id); }
     function slotPath(t) { return /databases/$(database)/documents/tournaments/$(t)/matchSlots/final; }
@@ -251,8 +252,55 @@ service cloud.firestore {
           deviceMatches(next,authOf(getAfter(livePath(next.authorityTournamentId)).data),next.authorityTournamentId,id) &&
           next.requiresManualPull == true && next.manualPullConfirmedEpoch == null));
     }
-    function guardAdvanced(t) {
-      return getAfter(guardPath(t)).data.revision == (exists(guardPath(t)) ? get(guardPath(t)).data.revision : 0) + 1;
+    // Each bracket mutation must link to exactly one guard revision and identity.
+    function guardAdvanced(t,id,action) {
+      let n = getAfter(guardPath(t)).data;
+      return n.matchId == id && n.action == action &&
+        n.revision == (exists(guardPath(t)) ? get(guardPath(t)).data.revision : 0) + 1;
+    }
+    function integrityEnabled(t) {
+      return get(proofPath(t)).data.version == 1 && get(/databases/$(database)/documents/tournaments/$(t)).data.get('registrationIntegrityVersion',0) == 1;
+    }
+    function guardData(t) {
+      return exists(guardPath(t)) ? get(guardPath(t)).data : {'revision':0,'references':{}};
+    }
+    function afterGuardData(t) {
+      return existsAfter(guardPath(t)) ? getAfter(guardPath(t)).data : {'revision':0,'references':{}};
+    }
+    function unreferenced(t,id) {
+      return guardData(t).references.get(id,[]).size() == 0 &&
+        afterGuardData(t).references.get(id,[]).size() == 0;
+    }
+    function refStep(before,after,team,id,added) {
+      let old = before.get(team,[]);
+      let next = after.get(team,[]);
+      return next is list && next.size() == next.toSet().size() &&
+        (next.size() > 0 || !after.keys().hasAny([team])) &&
+        next.toSet() == old.toSet().difference([id].toSet()).union((added ? [id] : []).toSet());
+    }
+    function refsDelta(before,after,old,next,id) {
+      let a = old.get('teamAId',null);
+      let b = old.get('teamBId',null);
+      let c = next.get('teamAId',null);
+      let d = next.get('teamBId',null);
+      return after is map && after.diff(before).affectedKeys().hasOnly([a,b,c,d]) &&
+        (a == null || refStep(before,after,a,id,a in [c,d])) &&
+        (b == null || refStep(before,after,b,id,b in [c,d])) &&
+        (c == null || c in [a,b] || refStep(before,after,c,id,true)) &&
+        (d == null || d in [a,b] || refStep(before,after,d,id,true));
+    }
+    function validMatchGuard(t,d) {
+      let old = resource == null ? {'revision':0,'references':{}} : resource.data;
+      let path = schedulePath(t,d.matchId);
+      let prev = exists(path) ? get(path).data : {};
+      let next = existsAfter(path) ? getAfter(path).data : {};
+      return staff() && active(t) && integrityEnabled(t) &&
+        d.keys().hasOnly(['revision','matchId','action','references']) &&
+        d.matchId is string && d.revision is int && d.revision == old.revision + 1 &&
+        (d.action == 'create' ? prev == {} && next != {} :
+          (d.action == 'update' ? prev != {} && next != {} && prev != next :
+            d.action == 'delete' && admin() && prev != {} && next == {})) &&
+        refsDelta(old.references,d.references,prev,next,d.matchId);
     }
     // Do not allow the schedule to be changed in the batch that selects it.
     function pending(t,id) {
@@ -262,7 +310,18 @@ service cloud.firestore {
     // A Referee can only create a valid new two-player registration;
     // no device mode, scoring authority or unrelated Admin permissions.
     function registrationName(n,max) {
-      return n is string && n.size() > 0 && n.size() <= max && n.matches('^\\S(.*\\S)?$');
+      return n is string && n.size() > 0 && n.size() <= max && n.matches('^[^\\s\\x{000B}\\x{00a0}\\x{1680}\\x{2000}-\\x{200a}\\x{2028}\\x{2029}\\x{202f}\\x{205f}\\x{3000}\\x{feff}](.*[^\\s\\x{000B}\\x{00a0}\\x{1680}\\x{2000}-\\x{200a}\\x{2028}\\x{2029}\\x{202f}\\x{205f}\\x{3000}\\x{feff}])?$');
+    }
+    // Rules upper() is ASCII-only. Fail closed for names whose non-ASCII
+    // uppercase mapping would differ from the existing JS identity policy.
+    // The character ranges are the non-ASCII code points changed by Unicode
+    // uppercase (generated from ECMAScript String.prototype.toUpperCase).
+    function registrationPlayerName(n) {
+      return registrationName(n,100) &&
+        !n.matches('.*[\\x{b5}\\x{df}-\\x{f6}\\x{f8}-\\x{ff}\\x{101}\\x{103}\\x{105}\\x{107}\\x{109}\\x{10b}\\x{10d}\\x{10f}\\x{111}\\x{113}\\x{115}\\x{117}\\x{119}\\x{11b}\\x{11d}\\x{11f}\\x{121}\\x{123}\\x{125}\\x{127}\\x{129}\\x{12b}\\x{12d}\\x{12f}\\x{131}\\x{133}\\x{135}\\x{137}\\x{13a}\\x{13c}\\x{13e}\\x{140}\\x{142}\\x{144}\\x{146}\\x{148}-\\x{149}\\x{14b}\\x{14d}\\x{14f}\\x{151}\\x{153}\\x{155}\\x{157}\\x{159}\\x{15b}\\x{15d}\\x{15f}\\x{161}\\x{163}\\x{165}\\x{167}\\x{169}\\x{16b}\\x{16d}\\x{16f}\\x{171}\\x{173}\\x{175}\\x{177}\\x{17a}\\x{17c}\\x{17e}-\\x{180}\\x{183}\\x{185}\\x{188}\\x{18c}\\x{192}\\x{195}\\x{199}-\\x{19b}\\x{19e}\\x{1a1}\\x{1a3}\\x{1a5}\\x{1a8}\\x{1ad}\\x{1b0}\\x{1b4}\\x{1b6}\\x{1b9}\\x{1bd}\\x{1bf}\\x{1c5}-\\x{1c6}\\x{1c8}-\\x{1c9}\\x{1cb}-\\x{1cc}\\x{1ce}\\x{1d0}\\x{1d2}\\x{1d4}\\x{1d6}\\x{1d8}\\x{1da}\\x{1dc}-\\x{1dd}\\x{1df}\\x{1e1}\\x{1e3}\\x{1e5}\\x{1e7}\\x{1e9}\\x{1eb}\\x{1ed}\\x{1ef}-\\x{1f0}\\x{1f2}-\\x{1f3}\\x{1f5}\\x{1f9}\\x{1fb}\\x{1fd}\\x{1ff}\\x{201}\\x{203}\\x{205}\\x{207}\\x{209}\\x{20b}\\x{20d}\\x{20f}\\x{211}\\x{213}\\x{215}\\x{217}\\x{219}\\x{21b}\\x{21d}\\x{21f}\\x{223}\\x{225}\\x{227}\\x{229}\\x{22b}\\x{22d}\\x{22f}\\x{231}\\x{233}\\x{23c}\\x{23f}-\\x{240}\\x{242}\\x{247}\\x{249}\\x{24b}\\x{24d}\\x{24f}-\\x{254}\\x{256}-\\x{257}\\x{259}\\x{25b}-\\x{25c}\\x{260}-\\x{261}\\x{263}-\\x{266}\\x{268}-\\x{26c}\\x{26f}\\x{271}-\\x{272}\\x{275}\\x{27d}\\x{280}\\x{282}-\\x{283}\\x{287}-\\x{28c}\\x{292}\\x{29d}-\\x{29e}\\x{345}\\x{371}\\x{373}\\x{377}\\x{37b}-\\x{37d}\\x{390}\\x{3ac}-\\x{3ce}\\x{3d0}-\\x{3d1}\\x{3d5}-\\x{3d7}\\x{3d9}\\x{3db}\\x{3dd}\\x{3df}\\x{3e1}\\x{3e3}\\x{3e5}\\x{3e7}\\x{3e9}\\x{3eb}\\x{3ed}\\x{3ef}-\\x{3f3}\\x{3f5}\\x{3f8}\\x{3fb}\\x{430}-\\x{45f}\\x{461}\\x{463}\\x{465}\\x{467}\\x{469}\\x{46b}\\x{46d}\\x{46f}\\x{471}\\x{473}\\x{475}].*') &&
+        !n.matches('.*[\\x{477}\\x{479}\\x{47b}\\x{47d}\\x{47f}\\x{481}\\x{48b}\\x{48d}\\x{48f}\\x{491}\\x{493}\\x{495}\\x{497}\\x{499}\\x{49b}\\x{49d}\\x{49f}\\x{4a1}\\x{4a3}\\x{4a5}\\x{4a7}\\x{4a9}\\x{4ab}\\x{4ad}\\x{4af}\\x{4b1}\\x{4b3}\\x{4b5}\\x{4b7}\\x{4b9}\\x{4bb}\\x{4bd}\\x{4bf}\\x{4c2}\\x{4c4}\\x{4c6}\\x{4c8}\\x{4ca}\\x{4cc}\\x{4ce}-\\x{4cf}\\x{4d1}\\x{4d3}\\x{4d5}\\x{4d7}\\x{4d9}\\x{4db}\\x{4dd}\\x{4df}\\x{4e1}\\x{4e3}\\x{4e5}\\x{4e7}\\x{4e9}\\x{4eb}\\x{4ed}\\x{4ef}\\x{4f1}\\x{4f3}\\x{4f5}\\x{4f7}\\x{4f9}\\x{4fb}\\x{4fd}\\x{4ff}\\x{501}\\x{503}\\x{505}\\x{507}\\x{509}\\x{50b}\\x{50d}\\x{50f}\\x{511}\\x{513}\\x{515}\\x{517}\\x{519}\\x{51b}\\x{51d}\\x{51f}\\x{521}\\x{523}\\x{525}\\x{527}\\x{529}\\x{52b}\\x{52d}\\x{52f}\\x{561}-\\x{587}\\x{10d0}-\\x{10fa}\\x{10fd}-\\x{10ff}\\x{13f8}-\\x{13fd}\\x{1c80}-\\x{1c88}\\x{1c8a}\\x{1d79}\\x{1d7d}\\x{1d8e}\\x{1e01}\\x{1e03}\\x{1e05}\\x{1e07}\\x{1e09}\\x{1e0b}\\x{1e0d}\\x{1e0f}\\x{1e11}\\x{1e13}\\x{1e15}\\x{1e17}\\x{1e19}\\x{1e1b}\\x{1e1d}\\x{1e1f}\\x{1e21}\\x{1e23}\\x{1e25}\\x{1e27}\\x{1e29}\\x{1e2b}\\x{1e2d}\\x{1e2f}\\x{1e31}\\x{1e33}\\x{1e35}\\x{1e37}\\x{1e39}\\x{1e3b}\\x{1e3d}\\x{1e3f}\\x{1e41}\\x{1e43}\\x{1e45}\\x{1e47}\\x{1e49}\\x{1e4b}\\x{1e4d}\\x{1e4f}\\x{1e51}\\x{1e53}\\x{1e55}\\x{1e57}\\x{1e59}\\x{1e5b}\\x{1e5d}\\x{1e5f}\\x{1e61}\\x{1e63}\\x{1e65}\\x{1e67}\\x{1e69}\\x{1e6b}\\x{1e6d}\\x{1e6f}\\x{1e71}\\x{1e73}\\x{1e75}\\x{1e77}\\x{1e79}\\x{1e7b}\\x{1e7d}\\x{1e7f}\\x{1e81}\\x{1e83}\\x{1e85}\\x{1e87}\\x{1e89}\\x{1e8b}\\x{1e8d}\\x{1e8f}\\x{1e91}\\x{1e93}\\x{1e95}-\\x{1e9b}\\x{1ea1}\\x{1ea3}\\x{1ea5}\\x{1ea7}\\x{1ea9}\\x{1eab}\\x{1ead}\\x{1eaf}\\x{1eb1}\\x{1eb3}\\x{1eb5}\\x{1eb7}\\x{1eb9}\\x{1ebb}\\x{1ebd}\\x{1ebf}\\x{1ec1}\\x{1ec3}\\x{1ec5}\\x{1ec7}\\x{1ec9}\\x{1ecb}\\x{1ecd}\\x{1ecf}\\x{1ed1}\\x{1ed3}\\x{1ed5}\\x{1ed7}\\x{1ed9}\\x{1edb}].*') &&
+        !n.matches('.*[\\x{1edd}\\x{1edf}\\x{1ee1}\\x{1ee3}\\x{1ee5}\\x{1ee7}\\x{1ee9}\\x{1eeb}\\x{1eed}\\x{1eef}\\x{1ef1}\\x{1ef3}\\x{1ef5}\\x{1ef7}\\x{1ef9}\\x{1efb}\\x{1efd}\\x{1eff}-\\x{1f07}\\x{1f10}-\\x{1f15}\\x{1f20}-\\x{1f27}\\x{1f30}-\\x{1f37}\\x{1f40}-\\x{1f45}\\x{1f50}-\\x{1f57}\\x{1f60}-\\x{1f67}\\x{1f70}-\\x{1f7d}\\x{1f80}-\\x{1fb4}\\x{1fb6}-\\x{1fb7}\\x{1fbc}\\x{1fbe}\\x{1fc2}-\\x{1fc4}\\x{1fc6}-\\x{1fc7}\\x{1fcc}\\x{1fd0}-\\x{1fd3}\\x{1fd6}-\\x{1fd7}\\x{1fe0}-\\x{1fe7}\\x{1ff2}-\\x{1ff4}\\x{1ff6}-\\x{1ff7}\\x{1ffc}\\x{214e}\\x{2170}-\\x{217f}\\x{2184}\\x{24d0}-\\x{24e9}\\x{2c30}-\\x{2c5f}\\x{2c61}\\x{2c65}-\\x{2c66}\\x{2c68}\\x{2c6a}\\x{2c6c}\\x{2c73}\\x{2c76}\\x{2c81}\\x{2c83}\\x{2c85}\\x{2c87}\\x{2c89}\\x{2c8b}\\x{2c8d}\\x{2c8f}\\x{2c91}\\x{2c93}\\x{2c95}\\x{2c97}\\x{2c99}\\x{2c9b}\\x{2c9d}\\x{2c9f}\\x{2ca1}\\x{2ca3}\\x{2ca5}\\x{2ca7}\\x{2ca9}\\x{2cab}\\x{2cad}\\x{2caf}\\x{2cb1}\\x{2cb3}\\x{2cb5}\\x{2cb7}\\x{2cb9}\\x{2cbb}\\x{2cbd}\\x{2cbf}\\x{2cc1}\\x{2cc3}\\x{2cc5}\\x{2cc7}\\x{2cc9}\\x{2ccb}\\x{2ccd}\\x{2ccf}\\x{2cd1}\\x{2cd3}\\x{2cd5}\\x{2cd7}\\x{2cd9}\\x{2cdb}\\x{2cdd}\\x{2cdf}\\x{2ce1}\\x{2ce3}\\x{2cec}\\x{2cee}\\x{2cf3}\\x{2d00}-\\x{2d25}\\x{2d27}\\x{2d2d}\\x{a641}\\x{a643}\\x{a645}\\x{a647}\\x{a649}\\x{a64b}\\x{a64d}\\x{a64f}\\x{a651}\\x{a653}\\x{a655}\\x{a657}\\x{a659}\\x{a65b}\\x{a65d}\\x{a65f}\\x{a661}\\x{a663}\\x{a665}\\x{a667}\\x{a669}\\x{a66b}\\x{a66d}\\x{a681}\\x{a683}\\x{a685}\\x{a687}\\x{a689}\\x{a68b}\\x{a68d}\\x{a68f}\\x{a691}\\x{a693}\\x{a695}\\x{a697}\\x{a699}\\x{a69b}\\x{a723}\\x{a725}\\x{a727}\\x{a729}\\x{a72b}\\x{a72d}\\x{a72f}\\x{a733}\\x{a735}\\x{a737}\\x{a739}\\x{a73b}\\x{a73d}\\x{a73f}\\x{a741}\\x{a743}\\x{a745}\\x{a747}\\x{a749}\\x{a74b}\\x{a74d}\\x{a74f}\\x{a751}\\x{a753}\\x{a755}\\x{a757}\\x{a759}\\x{a75b}\\x{a75d}\\x{a75f}\\x{a761}\\x{a763}].*') &&
+        !n.matches('.*[\\x{a765}\\x{a767}\\x{a769}\\x{a76b}\\x{a76d}\\x{a76f}\\x{a77a}\\x{a77c}\\x{a77f}\\x{a781}\\x{a783}\\x{a785}\\x{a787}\\x{a78c}\\x{a791}\\x{a793}-\\x{a794}\\x{a797}\\x{a799}\\x{a79b}\\x{a79d}\\x{a79f}\\x{a7a1}\\x{a7a3}\\x{a7a5}\\x{a7a7}\\x{a7a9}\\x{a7b5}\\x{a7b7}\\x{a7b9}\\x{a7bb}\\x{a7bd}\\x{a7bf}\\x{a7c1}\\x{a7c3}\\x{a7c8}\\x{a7ca}\\x{a7cd}\\x{a7cf}\\x{a7d1}\\x{a7d3}\\x{a7d5}\\x{a7d7}\\x{a7d9}\\x{a7db}\\x{a7f6}\\x{ab53}\\x{ab70}-\\x{abbf}\\x{fb00}-\\x{fb06}\\x{fb13}-\\x{fb17}\\x{ff41}-\\x{ff5a}\\x{10428}-\\x{1044f}\\x{104d8}-\\x{104fb}\\x{10597}-\\x{105a1}\\x{105a3}-\\x{105b1}\\x{105b3}-\\x{105b9}\\x{105bb}-\\x{105bc}\\x{10cc0}-\\x{10cf2}\\x{10d70}-\\x{10d85}\\x{118c0}-\\x{118df}\\x{16e60}-\\x{16e7f}\\x{16ebb}-\\x{16ed3}\\x{1e922}-\\x{1e943}].*');
     }
     function validRegistrationTournament(t) {
       let d = getAfter(/databases/$(database)/documents/tournaments/$(t)).data;
@@ -274,13 +333,15 @@ service cloud.firestore {
         (size in [16,'16'] && round.upper().matches('^\\s*(PRE[ _-]*QF|PQF|PRE[ _-]*QUARTER[ _-]*FINALS?|PRELIMINARY[ _-]*QUARTER[ _-]*FINAL)\\s*$')) ||
         (size in [32,'32'] && round.upper().matches('^\\s*(SUPER[ _-]*32|S32)\\s*$')));
     }
+    function validRegistrationFields(d) {
+      return registrationName(d.teamName,250) && d.players is list && d.players.size() == 2 &&
+        registrationPlayerName(d.players[0]) && registrationPlayerName(d.players[1]) &&
+        d.players[0].upper() != d.players[1].upper() &&
+        d.ageGroup in ['Open','Under 18','Under 21','35+'] && d.address is string && d.address.size() <= 250;
+    }
     function validTeamRegistration(d) {
       return d.keys().hasOnly(['teamName','players','ageGroup','address','createdAt']) &&
-        registrationName(d.teamName,250) && d.players is list && d.players.size() == 2 &&
-        registrationName(d.players[0],100) && registrationName(d.players[1],100) &&
-        d.players[0].lower() != d.players[1].lower() &&
-        d.ageGroup in ['Open','Under 18','Under 21','35+'] && d.address is string && d.address.size() <= 250 &&
-        d.createdAt == request.time;
+        validRegistrationFields(d) && d.createdAt == request.time;
     }
     function registrationGuard(t,id,action) {
       let path = teamRegistrationPath(t);
@@ -288,21 +349,49 @@ service cloud.firestore {
       return next.teamId == id && next.action == action &&
         next.revision == (exists(path) ? get(path).data.revision : 0) + 1;
     }
+    // Store both orientations as map values: no delimiter or hash collisions.
+    // The exact set delta and count bind each guard step to one actual team.
+    function teamPairs(d) {
+      return (d == {} ? [] : [
+        {'a':d.players[0].upper(),'b':d.players[1].upper()},
+        {'a':d.players[1].upper(),'b':d.players[0].upper()}
+      ]).toSet();
+    }
+    function pairDelta(old,d,prev,next) {
+      let before = old.pairs.toSet();
+      let remove = teamPairs(prev);
+      let add = teamPairs(next);
+      let remain = before.difference(remove);
+      return old.count is int && old.count >= 0 && old.pairs.size() == old.count * 2 &&
+        before.size() == old.pairs.size() && before.hasAll(remove) &&
+        remain.intersection(add).size() == 0 &&
+        d.pairs is list && d.pairs.size() == d.count * 2 &&
+        d.pairs.toSet().size() == d.pairs.size() && d.pairs.toSet() == remain.union(add);
+    }
     function validRegistrationGuard(t,d) {
+      let old = resource == null ? {'revision':0,'count':0,'pairs':[]} : resource.data;
       let path = teamPath(t,d.teamId);
-      return d.keys().hasOnly(['revision','teamId','action']) && d.teamId is string &&
-        d.revision is int && d.revision == (resource == null ? 0 : resource.data.revision) + 1 &&
-        (d.action == 'create' ? staff() && !exists(path) && existsAfter(path) && validTeamRegistration(getAfter(path).data) :
-          admin() && exists(path) && (d.action == 'delete' ? !existsAfter(path) :
-            d.action == 'update' && existsAfter(path) && getAfter(path).data != get(path).data));
+      let prev = exists(path) ? get(path).data : {};
+      let next = existsAfter(path) ? getAfter(path).data : {};
+      let config = getAfter(/databases/$(database)/documents/tournaments/$(t)).data;
+      return staff() && active(t) && getAfter(pointerPath()).data.tournamentId == t &&
+        config.get('registrationIntegrityVersion',0) == 1 && get(proofPath(t)).data.version == 1 && validRegistrationTournament(t) &&
+        d.keys().hasOnly(['revision','teamId','action','count','pairs']) &&
+        d.teamId is string && d.revision is int && d.revision == old.revision + 1 &&
+        d.count is int && d.count >= 0 && d.count <= int(config.teamCount) &&
+        (d.action == 'create' ? prev == {} && next != {} && validTeamRegistration(next) && d.count == old.count + 1 :
+          admin() && prev != {} && unreferenced(t,d.teamId) &&
+          (d.action == 'delete' ? next == {} && d.count == old.count - 1 :
+            d.action == 'update' && next != {} && prev != next && d.count == old.count &&
+            changed(prev,next,['teamName','players','ageGroup','address']) && validRegistrationFields(next))) &&
+        pairDelta(old,d,prev,next);
     }
     function validSchedule(t,d) {
       return d.keys().hasOnly(['round','label','teamAId','teamBId','gameFormat','createdAt']) &&
         d.round in ['SUPER32','PREQF','QF','SF','F'] && d.label is string &&
         d.teamAId is string && d.teamBId is string && d.teamAId != d.teamBId &&
         d.gameFormat in [15,21] &&
-        exists(/databases/$(database)/documents/tournaments/$(t)/teams/$(d.teamAId)) &&
-        exists(/databases/$(database)/documents/tournaments/$(t)/teams/$(d.teamBId));
+        existsAfter(teamPath(t,d.teamAId)) && existsAfter(teamPath(t,d.teamBId));
     }
     function validSummary(full,pub) {
       return pub.keys().hasOnly(['matchNumber','matchId','tournamentMatchId','matchLabel','round','teamAId','teamAName','teamBId','teamBName','winnerTeamId','winnerTeamName','winner','gamesWon','setResults','durationSeconds','gameFormat','completedAt','createdAt','timestamp','tournamentId','resultDocumentId']) &&
@@ -601,39 +690,51 @@ service cloud.firestore {
     }
     match /tournaments/{t} {
       allow read: if approved();
-      allow create: if admin() && (request.resource.data.get('configurationSafetyVersion',0) == 0 ||
+      allow create: if admin() &&
+        (request.resource.data.get('registrationIntegrityVersion',0) == 0 ||
+          (request.resource.data.registrationIntegrityVersion == 1 && getAfter(proofPath(t)).data.version == 1 &&
+           !exists(livePath(t)) && !exists(guardPath(t)) && !exists(slotPath(t)) && !exists(teamRegistrationPath(t)))) &&
+        (request.resource.data.get('configurationSafetyVersion',0) == 0 ||
         (request.resource.data.configurationSafetyVersion == 1 && canonicalConfig(request.resource.data) &&
           !exists(livePath(t)) && !exists(guardPath(t)) && !exists(slotPath(t)) && !exists(teamRegistrationPath(t))));
       allow update: if admin() && (configMetadata(resource.data,request.resource.data) || structuralConfigSafe(t,resource.data,request.resource.data));
+      match /rosterIntegrity/verified {
+        allow read: if staff();
+        // Previous deployed rules deny this path. Only a genuinely new config
+        // or an out-of-band trusted migration can establish verified provenance.
+        allow create: if admin() && request.resource.data == {'version':1} &&
+          !exists(/databases/$(database)/documents/tournaments/$(t)) &&
+          getAfter(/databases/$(database)/documents/tournaments/$(t)).data.registrationIntegrityVersion == 1;
+      }
       match /teams/{id} {
         allow read: if staff();
-        allow create: if active(t) && ((admin() && get(/databases/$(database)/documents/tournaments/$(t)).data.get('configurationSafetyVersion',0) == 0) || (staff() && getAfter(pointerPath()).data.tournamentId == t &&
-          validRegistrationTournament(t) &&
-          validTeamRegistration(request.resource.data) && registrationGuard(t,id,'create')));
-        allow update, delete: if admin() && active(t);
+        // The linked guard write enforces role, capacity, pair and reference
+        // invariants; it cannot be independently advanced or reused.
+        allow create: if registrationGuard(t,id,'create');
+        allow update: if registrationGuard(t,id,'update');
+        allow delete: if registrationGuard(t,id,'delete');
       }
       match /teamRegistration/revision {
         allow read: if staff();
-        allow create, update: if active(t) && getAfter(pointerPath()).data.tournamentId == t && validRegistrationGuard(t,request.resource.data);
+        allow create, update: if validRegistrationGuard(t,request.resource.data);
       }
       match /tournamentMatches/{id} {
         allow read: if approved();
-        allow create: if staff() && active(t) && guardAdvanced(t) && pending(t,id) &&
+        allow create: if staff() && active(t) && guardAdvanced(t,id,'create') && pending(t,id) &&
           validSchedule(t,request.resource.data) && (request.resource.data.round == 'F' ? id == 'final' && request.resource.data.label == 'Final' && !exists(slotPath(t)) && getAfter(slotPath(t)).data.matchId == id : id == request.resource.data.label && ((request.resource.data.round == 'PREQF' && id.matches('^PQF[1-8]$')) || (request.resource.data.round == 'QF' && id.matches('^QF[1-4]$')) || (request.resource.data.round == 'SF' && id.matches('^SF[1-2]$')) || (request.resource.data.round == 'SUPER32' && id.matches('^SUPER32([1-9]|1[0-6])$'))));
-        allow update: if staff() && active(t) && guardAdvanced(t) && pending(t,id) &&
+        allow update: if staff() && active(t) && guardAdvanced(t,id,'update') && pending(t,id) &&
           validSchedule(t,request.resource.data) && changed(resource.data,request.resource.data,['teamAId','teamBId','gameFormat']);
-        allow delete: if admin() && active(t) && guardAdvanced(t) && pending(t,id) && (resource.data.round != 'F' || !existsAfter(slotPath(t)));
+        allow delete: if admin() && active(t) && guardAdvanced(t,id,'delete') && pending(t,id) && (resource.data.round != 'F' || !existsAfter(slotPath(t)));
       }
       match /matchSlots/final {
         allow read: if staff();
-        allow create: if staff() && active(t) && guardAdvanced(t) && request.resource.data.keys().hasOnly(['matchId']) &&
+        allow create: if staff() && active(t) && guardAdvanced(t,'final','create') && request.resource.data.keys().hasOnly(['matchId']) &&
           request.resource.data.matchId == 'final' && !exists(schedulePath(t,'final')) && getAfter(schedulePath(t,'final')).data.round == 'F';
-        allow delete: if admin() && active(t) && guardAdvanced(t) && !existsAfter(schedulePath(t,resource.data.matchId));
+        allow delete: if admin() && active(t) && guardAdvanced(t,resource.data.matchId,'delete') && !existsAfter(schedulePath(t,resource.data.matchId));
       }
       match /matchManagement/revision {
         allow read: if staff();
-        allow create, update: if staff() && active(t) && request.resource.data.keys().hasOnly(['revision']) &&
-          request.resource.data.revision == (resource == null ? 0 : resource.data.revision) + 1;
+        allow create, update: if validMatchGuard(t,request.resource.data);
       }
       match /live/current {
         allow read: if staff();

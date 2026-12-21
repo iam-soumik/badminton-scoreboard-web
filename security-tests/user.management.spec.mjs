@@ -1,3 +1,4 @@
+import { saveRegisteredTeam } from "../src/firebase/teamRegistration.js";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
@@ -125,7 +126,7 @@ test("active Primary revocation requires handover, and restored Referee requires
   const admin=await account("authority-admin",["admin"]), primary=await account("authority-primary",["admin"]), standby=await account("authority-standby",["referee"]);
   const t=`phase4b-${prefix}-authority`, p=`${t}-primary`, s=`${t}-standby`;
   for(const [a,id,roles] of [[primary,p,["admin"]],[standby,s,["referee"]]]) await registerApprovedDevice({db:a.db,uid:a.uid,roles,deviceId:id,systemName:"test"});
-  await setDoc(doc(admin.db,"tournaments",t),{name:"Authority approval test",firstRound:"QF"});
+  const create=writeBatch(admin.db);create.set(doc(admin.db,"tournaments",t),{name:"Authority approval test",firstRound:"QF",teamCount:8,gameFormat:15,registrationIntegrityVersion:1});create.set(doc(admin.db,"tournaments",t,"rosterIntegrity","verified"),{version:1});await create.commit();
   // Set only the isolated fixture pointer directly so this test is independent of other suites.
   await seed("appConfig/activeTournament",{tournamentId:{stringValue:t}});
   const live=doc(admin.db,"tournaments",t,"live","current"), pub=doc(admin.db,"tournaments",t,"livePublic","current");
@@ -147,10 +148,10 @@ test("active Primary revocation requires handover, and restored Referee requires
   // Set up a legitimate match using the authenticated Admin, then publish via
   // the same live-state adapter used by the application. This is a positive
   // control: stale publication below is a valid rally, not a malformed payload.
-  for (const id of ["A","B"]) await setDoc(doc(admin.db,"tournaments",t,"teams",id),{teamName:id,players:[id+"1",id+"2"]});
+  for (const id of ["A","B"]) await saveRegisteredTeam(admin.db,t,{action:"create",teamId:id,input:{teamName:id,player1:id+"1",player2:id+"2",ageGroup:"Open",address:""}});
   const schedule=writeBatch(admin.db);
   schedule.set(doc(admin.db,"tournaments",t,"tournamentMatches","QF1"),{label:"QF1",round:"QF",teamAId:"A",teamBId:"B",gameFormat:15,createdAt:serverTimestamp()});
-  schedule.set(doc(admin.db,"tournaments",t,"matchManagement","revision"),{revision:1}); await schedule.commit();
+  schedule.set(doc(admin.db,"tournaments",t,"matchManagement","revision"),{revision:1,matchId:"QF1",action:"create",references:{A:["QF1"],B:["QF1"]}}); await schedule.commit();
   const engine=createScoringEngine();
   engine.loadPrematchData({matchId:"QF1",tournamentMatchId:"QF1",matchLabel:"QF1",round:"QF",teamAId:"A",teamBId:"B",teamA:{name:"A",players:["A1","A2"]},teamB:{name:"B",players:["B1","B2"]},gameFormat:15});
   assert.equal((await writeMatchState(primary,engine.getState(),p,t,1)).written,true,"prematch positive control");

@@ -1,3 +1,4 @@
+import { assertIntegrityVersion, MIGRATION_REQUIRED, verifyReferences, matchIntegrityStep } from "./registrationIntegrity.js";
 import { getStartingRoundIssue, getSuper32PriorWinners, getFinalConflict, getMatchLabels, getFinalParticipants, getTournamentMatchRound, getTournamentMatchSequence, isMatchCompleted, normalizeRound } from "./utility.js";
 
 // Every supported match-management mutation serializes on the tournament-local
@@ -9,9 +10,12 @@ export async function mutateTournamentMatch({ transaction, refs, readMatches, re
   const guard = await transaction.get(refs.guard);
   const tournament = await transaction.get(refs.tournament);
   if (!tournament.exists()) throw new Error("Tournament no longer exists.");
+  assertIntegrityVersion(tournament.data());
+  if ((await transaction.get(refs.integrity)).data()?.version !== 1) throw new Error(MIGRATION_REQUIRED);
   const configIssue = getStartingRoundIssue(tournament.data());
   if (configIssue) throw new Error(configIssue);
   const [matches, results] = await Promise.all([readMatches(), readResults()]);
+  verifyReferences(matches, guard.data());
   const existing = matches.find(m => m.id === matchId);
   if (operation === "create" && existing) throw new Error("Match identity already exists.");
   if (!["create", "update", "delete"].includes(operation)) throw new Error("Invalid match operation.");
@@ -60,6 +64,7 @@ export async function mutateTournamentMatch({ transaction, refs, readMatches, re
     if (others.some(m => getTournamentMatchRound(m) === round && [m.teamAId, m.teamBId].some(id => id === input.teamAId || id === input.teamBId))) throw new Error("Team already used in this round.");
     const data = { round, label: existing?.label || label, teamAId: input.teamAId, teamBId: input.teamBId, gameFormat: input.gameFormat === 21 ? 21 : 15 };
     expected = data;
+    if (existing && Object.entries(data).every(([key,value]) => existing[key] === value)) return { id:matchId, expected, unchanged:true };
     if (existing) transaction.update(refs.match, data);
     else transaction.set(refs.match, { ...data, createdAt: timestamp });
   }
@@ -67,6 +72,6 @@ export async function mutateTournamentMatch({ transaction, refs, readMatches, re
     if (operation === "create") transaction.set(refs.finalSlot, { matchId });
     if (operation === "delete") transaction.delete(refs.finalSlot);
   }
-  transaction.set(refs.guard, { revision: (Number(guard.data()?.revision) || 0) + 1 });
+  transaction.set(refs.guard, matchIntegrityStep(guard.data(), matches, operation, matchId, expected));
   return { id: matchId, expected };
 }

@@ -1,4 +1,5 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp } from "firebase/firestore";
+import { assertIntegrityVersion, MIGRATION_REQUIRED, checkedRoster, registrationStep, verifyReferences } from "../utils/registrationIntegrity.js";
 import { prepareTeamRegistration, registrationTournamentBlock, teamMutationBlock } from "../utils/teamRegistration.js";
 
 // Serialize explicit registration mutations, then read the current team roster
@@ -30,21 +31,27 @@ export async function saveRegisteredTeam(db, tournamentId, { action, teamId, inp
         const block = registrationTournamentBlock(tournament.data());
         if (block) throw new Error(block);
         if (action === "create" ? existing.exists() : !existing.exists()) throw new Error("The team registration changed. Refresh and retry.");
+        assertIntegrityVersion(tournament.data());
+        const proof = await tx.get(doc(db,...base,"rosterIntegrity","verified"));
+        if (proof.data()?.version !== 1) throw new Error(MIGRATION_REQUIRED);
+        const roster = await read("teams");
+        checkedRoster(tournament.data(), roster, revision.data());
         if (action !== "create") {
           // Match mutations serialize on this existing guard; the live read also
           // prevents overwriting a team selected concurrently by the Primary.
-          await tx.get(doc(db, ...base, "matchManagement", "revision"));
+          const matchGuard = await tx.get(doc(db, ...base, "matchManagement", "revision"));
           const live = await tx.get(doc(db, ...base, "live", "current"));
           const [matches, results, summaries] = await Promise.all([read("tournamentMatches"), read("matchResults"), read("resultSummaries")]);
+          verifyReferences(matches, matchGuard.data());
           const reason = teamMutationBlock(team.id, matches, [...results, ...summaries], live.data());
           if (reason) throw new Error(reason);
         }
-        const payload = action === "delete" ? null : prepareTeamRegistration(input, await read("teams"), tournament.data(), action === "update" ? team.id : null);
+        const payload = action === "delete" ? null : prepareTeamRegistration(input, roster, tournament.data(), action === "update" ? team.id : null);
         if (action === "update" && Object.entries(payload).every(([key, value]) => JSON.stringify(existing.data()[key]) === JSON.stringify(value))) return { id: team.id, expected: payload, unchanged: true };
         if (action === "delete") tx.delete(team);
         else if (action === "update") tx.update(team, payload);
         else tx.set(team, { ...payload, createdAt: serverTimestamp() });
-        tx.set(guard, { revision: observedRevision + 1, teamId: team.id, action });
+        tx.set(guard, registrationStep(revision.data(), roster, action, team.id, payload));
         return { id: team.id, expected: payload };
       }, { maxAttempts: 3 });
     } catch (error) {

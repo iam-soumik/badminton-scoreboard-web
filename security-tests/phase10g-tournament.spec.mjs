@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
-import { getFirestore, connectFirestoreEmulator, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp, terminate } from "firebase/firestore";
+import { getFirestore, connectFirestoreEmulator, doc, getDocFromServer, setDoc, updateDoc, serverTimestamp, terminate, writeBatch } from "firebase/firestore";
 import { saveRegisteredTeam } from "../src/firebase/teamRegistration.js";
 const endpoint=process.env.FIRESTORE_EMULATOR_HOST,projectId="demo-badminton-security-tests";
 if (!/^(127\.0\.0\.1|localhost):18080$/.test(endpoint || "")) throw new Error("Isolated emulator required");
@@ -13,11 +13,11 @@ async function seed(path,data){const res=await fetch(`http://${endpoint}/v1/proj
 const T="10g-t-current",U="10g-t-inactive",L="10g-t-legacy",pointer=doc(admin,"appConfig","activeTournament"),live=`tournaments/${T}/live/current`;
 const switchTo=(id,db=admin)=>setDoc(doc(db,"appConfig","activeTournament"),{tournamentId:id,updatedAt:serverTimestamp()});
 const config=(id,db=admin)=>doc(db,"tournaments",id),deny=promise=>assert.rejects(promise,e=>e.code==="permission-denied");
-const next=({teamCount:8,firstRound:"QF",gameFormat:15,configurationSafetyVersion:1,name:"New"});
+const next=({teamCount:8,firstRound:"QF",gameFormat:15,configurationSafetyVersion:1,registrationIntegrityVersion:1,name:"New"});
 test("10G tournament metadata scope, server structural guard, exact result and handover switching restrictions",async()=>{
   try{
     await seed("appUsers/10g-tournament-admin",{roles:["admin"],disabled:false});await seed("appUsers/10g-tournament-ref",{roles:["referee"],disabled:false});
-    await setDoc(config(T),next);await setDoc(config(U),next);await setDoc(config(L),{name:"Legacy",teamCount:8,firstRound:"QF",gameFormat:15});
+    for(const id of [T,U]){const batch=writeBatch(admin);batch.set(config(id),next);batch.set(doc(admin,"tournaments",id,"rosterIntegrity","verified"),{version:1});await batch.commit();}await setDoc(config(L),{name:"Legacy",teamCount:8,firstRound:"QF",gameFormat:15});
     await switchTo(T);await seed(live,{gameState:{matchStatus:"live"}});
     await updateDoc(config(T),{name:"Renamed during live",date:"2027-01-01",updatedAt:serverTimestamp()});
     await updateDoc(config(L),{name:"Legacy inactive rename"});await updateDoc(config(U),{teamCount:16,firstRound:"PREQF",gameFormat:21});

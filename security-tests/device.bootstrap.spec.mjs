@@ -1,3 +1,4 @@
+import { saveRegisteredTeam } from "../src/firebase/teamRegistration.js";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
@@ -129,13 +130,12 @@ test("concurrent registration transaction is idempotent and preserves ownership"
 });
 test("actual authenticated live writer: first publication, acknowledgement, offline emergency handover and recovered scoring",async()=>{
   const t="bootstrap-tournament", base=`tournaments/${t}`, live=`${base}/live/current`, pub=`${base}/livePublic/current`;
-  await setDoc(doc(admin.db,base),{name:"Bootstrap Tournament",firstRound:"QF"});
+  const create=writeBatch(admin.db);create.set(doc(admin.db,base),{name:"Bootstrap Tournament",firstRound:"QF",teamCount:8,gameFormat:15,registrationIntegrityVersion:1});create.set(doc(admin.db,`${base}/rosterIntegrity/verified`),{version:1});await create.commit();
   await setDoc(doc(admin.db,"appConfig/activeTournament"),{tournamentId:t,updatedAt:serverTimestamp()});
-  await setDoc(doc(admin.db,`${base}/teams/A`),{teamName:"A",players:["A1","A2"]});
-  await setDoc(doc(admin.db,`${base}/teams/B`),{teamName:"B",players:["B1","B2"]});
+  for (const id of ["A","B"]) await saveRegisteredTeam(admin.db,t,{action:"create",teamId:id,input:{teamName:id,player1:id+"1",player2:id+"2",ageGroup:"Open",address:""}});
   const schedule=writeBatch(ref.db);
   schedule.set(doc(ref.db,`${base}/tournamentMatches/QF1`),{round:"QF",label:"QF1",teamAId:"A",teamBId:"B",gameFormat:15,createdAt:serverTimestamp()});
-  schedule.set(doc(ref.db,`${base}/matchManagement/revision`),{revision:1});
+  schedule.set(doc(ref.db,`${base}/matchManagement/revision`),{revision:1,matchId:"QF1",action:"create",references:{A:["QF1"],B:["QF1"]}});
   await schedule.commit();
   const assign=async(id,epoch,oldId)=>{
     const previous=(await getDocFromServer(doc(admin.db,live))).data();

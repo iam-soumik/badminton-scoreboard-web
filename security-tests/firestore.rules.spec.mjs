@@ -44,10 +44,11 @@ before(async()=>{
   await seed("devices/v",{userId:"viewer",deviceId:"v",mode:"projector"});
   await seed("devices/b",{userId:"both",deviceId:"b",mode:"standby"});
   await seed("appConfig/activeTournament",{tournamentId:"T"});
-  await seed("tournaments/T",{name:"Test",firstRound:"QF"});
+  await seed("tournaments/T",{name:"Test",firstRound:"QF",teamCount:8,gameFormat:15,registrationIntegrityVersion:1});await seed(t+"rosterIntegrity/verified",{version:1});
   await seed("tournaments/U",{name:"Other",firstRound:"QF"});
   for(const id of ["A","B","C","D"]) await seed(t+"teams/"+id,{teamName:id,players:[id+"1",id+"2"]});
   await seed(t+schedule,scheduleDoc);
+  await seed(t+"matchManagement/revision",{revision:1,matchId:"QF1",action:"migration",references:{A:["QF1"],B:["QF1"]}});
   await seed(live,full);await seed(pub,projectLive(full));
 });
 after(async()=>{await Promise.all(databases.map(terminate));await Promise.all(apps.map(deleteApp));});
@@ -68,13 +69,13 @@ test("no self-promotion, Admin cannot grant roles from client, no foreign device
   await updateDoc(doc(ref,"devices/d"),{lastHeartbeat:serverTimestamp()});
 });
 test("Referee pending match creation succeeds without Primary; direct deletion and config changes fail",async()=>{
-  const b=writeBatch(ref);b.set(doc(ref,t+"tournamentMatches/QF2"),{...scheduleDoc,label:"QF2",teamAId:"C",teamBId:"D",createdAt:serverTimestamp()});b.set(doc(ref,t+"matchManagement/revision"),{revision:1});await b.commit();
+  const b=writeBatch(ref);b.set(doc(ref,t+"tournamentMatches/QF2"),{...scheduleDoc,label:"QF2",teamAId:"C",teamBId:"D",createdAt:serverTimestamp()});b.set(doc(ref,t+"matchManagement/revision"),{revision:2,matchId:"QF2",action:"create",references:{A:["QF1"],B:["QF1"],C:["QF2"],D:["QF2"]}});await b.commit();
   await denied(deleteDoc(doc(ref,t+"tournamentMatches/QF2")));
   await denied(updateDoc(doc(ref,"tournaments/T"),{name:"tampered"}));
   await denied(put(ref,t+"teams/new",{teamName:"new"}));
   await denied(put(viewer,t+"tournamentMatches/QF3",{...scheduleDoc,label:"QF3"}));
-  const update=writeBatch(ref);update.update(doc(ref,t+schedule),{teamAId:"C"});update.set(doc(ref,t+"matchManagement/revision"),{revision:2});await denied(update.commit());
-  const del=writeBatch(admin);del.delete(doc(admin,t+"tournamentMatches/QF2"));del.set(doc(admin,t+"matchManagement/revision"),{revision:2});await del.commit();
+  const update=writeBatch(ref);update.update(doc(ref,t+schedule),{teamAId:"C"});update.set(doc(ref,t+"matchManagement/revision"),{revision:3,matchId:"QF1",action:"update",references:{B:["QF1"],C:["QF1","QF2"],D:["QF2"]}});await denied(update.commit());
+  const del=writeBatch(admin);del.delete(doc(admin,t+"tournamentMatches/QF2"));del.set(doc(admin,t+"matchManagement/revision"),{revision:3,matchId:"QF2",action:"delete",references:{A:["QF1"],B:["QF1"]}});await del.commit();
 });
 test("Primary-only scoring, atomic projection, active tournament, revision and history privacy",async()=>{
   e.addPoint("left");const next=e.getState();
@@ -135,9 +136,9 @@ test("Final slot is atomic and prevents a second Final",async()=>{
   const b=writeBatch(ref);
   b.set(doc(ref,t+"tournamentMatches/final"),{...scheduleDoc,round:"F",label:"Final",createdAt:serverTimestamp()});
   b.set(doc(ref,t+"matchSlots/final"),{matchId:"final"});
-  b.set(doc(ref,t+"matchManagement/revision"),{revision:3});
+  b.set(doc(ref,t+"matchManagement/revision"),{revision:4,matchId:"final",action:"create",references:{A:["QF1","final"],B:["QF1","final"]}});
   await b.commit();
-  const bad=writeBatch(ref);bad.set(doc(ref,t+"tournamentMatches/another-final"),{...scheduleDoc,round:"F",label:"Final",createdAt:serverTimestamp()});bad.set(doc(ref,t+"matchManagement/revision"),{revision:4});await denied(bad.commit());
+  const bad=writeBatch(ref);bad.set(doc(ref,t+"tournamentMatches/another-final"),{...scheduleDoc,round:"F",label:"Final",createdAt:serverTimestamp()});bad.set(doc(ref,t+"matchManagement/revision"),{revision:5,matchId:"another-final",action:"create",references:{A:["QF1","final","another-final"],B:["QF1","final","another-final"]}});await denied(bad.commit());
 });
 test("switch from a safe idle tournament and reject former tournament writes",async()=>{
   const old=(await read(both,live)).data();

@@ -1,0 +1,258 @@
+{
+  "id": "p8-normal21-mxwx8094-8",
+  "teamCount": 8,
+  "expectedMatches": 7,
+  "matches": 7,
+  "scoringEvents": 490,
+  "effectiveRallies": 488,
+  "undos": 2,
+  "pauses": 1,
+  "liveWriteCalls": 524,
+  "resultSaves": 8,
+  "resultDeletes": 1,
+  "publicCallbacks": 526,
+  "privateMaxBytes": 85484,
+  "publicMaxBytes": 2052,
+  "privateSteadyPayloadBytes": 20124812,
+  "publicSteadyPayloadBytes": 844468,
+  "resultMaxBytes": 33613,
+  "summaryMaxBytes": 816,
+  "recoveryMaxBytes": 60359,
+  "historyMaxBytes": 32733,
+  "retainedResultBytes": 206673,
+  "announcements": 83,
+  "localLatencyMs": {
+    "n": 488,
+    "min": 0.08,
+    "median": 0.433,
+    "p95": 0.858,
+    "max": 2.36
+  },
+  "ackLatencyMs": {
+    "n": 524,
+    "min": 31.84,
+    "median": 101.688,
+    "p95": 180.581,
+    "max": 312.61
+  },
+  "convergenceMs": {
+    "n": 7,
+    "min": 0.076,
+    "median": 0.163,
+    "p95": 0.218,
+    "max": 0.218
+  },
+  "coalescedEnqueues": 488,
+  "optimization": {
+    "standbyCallbacks": 0,
+    "primaryCallbacks": 526,
+    "adminOnDemand": 16,
+    "commonConfirmed": 12,
+    "phase7Confirmed": 19
+  },
+  "elapsedMs": 61481,
+  "sdkCumulative": {
+    "directReads": {
+      "tournaments": 1,
+      "devices": 1,
+      "live": 17,
+      "matchResults": 7,
+      "resultSummaries": 7
+    },
+    "queryReads": {
+      "teams": 37,
+      "tournamentMatches": 22,
+      "matchResults": 25
+    },
+    "transactionReads": {
+      "devices": 541,
+      "appUsers": 5,
+      "tournaments": 17,
+      "appConfig": 18,
+      "live": 536,
+      "teamRegistration": 8,
+      "teams": 8,
+      "rosterIntegrity": 15,
+      "matchManagement": 7,
+      "matchResults": 8,
+      "matchSlots": 1
+    },
+    "retryReads": {},
+    "writes": {
+      "devices": 7,
+      "tournaments": 1,
+      "rosterIntegrity": 1,
+      "appConfig": 1,
+      "live": 526,
+      "livePublic": 526,
+      "teams": 8,
+      "teamRegistration": 8,
+      "tournamentMatches": 7,
+      "matchManagement": 7,
+      "matchResults": 8,
+      "resultSummaries": 8,
+      "matchSlots": 1
+    },
+    "deletes": {
+      "matchResults": 1,
+      "resultSummaries": 1
+    },
+    "deliveries": {
+      "appUsers": 4,
+      "devices": 4,
+      "appConfig": 4,
+      "livePublic": 526,
+      "live": 526,
+      "tournaments": 4,
+      "teams": 8,
+      "tournamentMatches": 8,
+      "resultSummaries": 9
+    },
+    "sizes": {
+      "transaction:appUsers": {
+        "count": 5,
+        "bytes": 899,
+        "max": 184
+      },
+      "read:tournaments": {
+        "count": 1,
+        "bytes": 425,
+        "max": 425
+      },
+      "transaction:tournaments": {
+        "count": 16,
+        "bytes": 6800,
+        "max": 425
+      },
+      "transaction:appConfig": {
+        "count": 17,
+        "bytes": 3213,
+        "max": 189
+      },
+      "transaction:devices": {
+        "count": 537,
+        "bytes": 411724,
+        "max": 769
+      },
+      "read:devices": {
+        "count": 1,
+        "bytes": 639,
+        "max": 639
+      },
+      "read:live": {
+        "count": 17,
+        "bytes": 546713,
+        "max": 85817
+      },
+      "transaction:live": {
+        "count": 535,
+        "bytes": 20968350,
+        "max": 85817
+      },
+      "transaction:rosterIntegrity": {
+        "count": 15,
+        "bytes": 1860,
+        "max": 124
+      },
+      "transaction:teamRegistration": {
+        "count": 7,
+        "bytes": 3675,
+        "max": 789
+      },
+      "query:teams": {
+        "count": 36,
+        "bytes": 8208,
+        "max": 228
+      },
+      "delivery:appUsers": {
+        "count": 4,
+        "bytes": 715,
+        "max": 184
+      },
+      "delivery:devices": {
+        "count": 4,
+        "bytes": 1971,
+        "max": 769
+      },
+      "delivery:appConfig": {
+        "count": 4,
+        "bytes": 756,
+        "max": 189
+      },
+      "delivery:livePublic": {
+        "count": 526,
+        "bytes": 979444,
+        "max": 2052
+      },
+      "delivery:live": {
+        "count": 526,
+        "bytes": 20268907,
+        "max": 85817
+      },
+      "delivery:tournaments": {
+        "count": 4,
+        "bytes": 1700,
+        "max": 425
+      },
+      "delivery:teams": {
+        "count": 8,
+        "bytes": 1824,
+        "max": 228
+      },
+      "delivery:tournamentMatches": {
+        "count": 7,
+        "bytes": 1746,
+        "max": 252
+      },
+      "transaction:matchManagement": {
+        "count": 6,
+        "bytes": 1548,
+        "max": 290
+      },
+      "query:tournamentMatches": {
+        "count": 21,
+        "bytes": 5229,
+        "max": 249
+      },
+      "delivery:resultSummaries": {
+        "count": 8,
+        "bytes": 6177,
+        "max": 816
+      },
+      "read:matchResults": {
+        "count": 7,
+        "bytes": 206673,
+        "max": 33613
+      },
+      "read:resultSummaries": {
+        "count": 7,
+        "bytes": 5421,
+        "max": 816
+      },
+      "query:matchResults": {
+        "count": 21,
+        "bytes": 619993,
+        "max": 33613
+      }
+    },
+    "transactionCalls": 557,
+    "attempts": 557,
+    "failedTransactions": 0,
+    "failedOperations": 0,
+    "listenerStarts": 21,
+    "listenerStops": 21,
+    "listenerErrors": 0,
+    "confirmedCallbacks": 1087,
+    "initialDeliveries": 28,
+    "peakListeners": 21,
+    "activeListeners": 0,
+    "reconnects": 0,
+    "transactionLatencyMs": {
+      "n": 557,
+      "min": 31.566,
+      "median": 99.997,
+      "p95": 180.502,
+      "max": 811.759
+    }
+  }
+}

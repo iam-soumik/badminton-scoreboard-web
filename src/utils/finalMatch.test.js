@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getMatchLabels, getMatchDisplayLabel, getFinalConflict, getSelectableMatches, getFinalParticipants, getProgressionAssignments, getActiveTournamentRound, buildMatchResultPayload, resultMatchesTournamentMatch } from "./utility.js";
+import { participantReferences } from "./registrationIntegrity.js";
 import { mutateTournamentMatch } from "./matchManagementTransaction.js";
 import { createScoringEngine } from "../logic/scoringEngine.js";
 import { getResultHistoryGame, getHistoryRows } from "./rallyHistory.js";
@@ -40,16 +41,17 @@ const bracket = [sf2, final, sf1];
 // at commit, otherwise the entire callback runs again. Queries read committed
 // server data, just as the Web SDK adapter does outside its point-read API.
 function fixture() {
-  const docs = new Map([["active", { tournamentId: "A" }], ["A/tournament", { firstRound: "SF" }], ["B/tournament", { firstRound: "SF" }]]);
+  const docs = new Map([["active", { tournamentId: "A" }], ["A/tournament", { firstRound: "SF", registrationIntegrityVersion:1 }], ["B/tournament", { firstRound: "SF", registrationIntegrityVersion:1 }]]);
   const versions = new Map(); let retries = 0;
   function seed(scope, matchList = [sf1, sf2], results = winners) {
     for (const m of matchList) docs.set(`${scope}/matches/${m.id}`, { ...m });
+    docs.set(`${scope}/guard`,{revision:1,references:participantReferences(list(scope,"matches"))});
     for (const r of results) docs.set(`${scope}/results/${r.matchId || r.id}`, { ...r });
   }
-  seed("A"); seed("B");
+  seed("A"); seed("B"); docs.set("A/proof",{version:1}); docs.set("B/proof",{version:1});
   function list(scope, kind) { return [...docs].filter(([path]) => path.startsWith(`${scope}/${kind}/`)).map(([path, value]) => ({ ...value, id: path.split("/").at(-1) })); }
   async function run(scope, id, operation = "create", input = { round: "F", label: "F2", gameFormat: 15 }) {
-    const refs = { active: "active", tournament: `${scope}/tournament`, guard: `${scope}/guard`, live: `${scope}/live`, match: `${scope}/matches/${id}`, result: `${scope}/results/${id}` };
+    const refs = { active: "active", tournament: `${scope}/tournament`, guard: `${scope}/guard`, integrity:`${scope}/proof`, live: `${scope}/live`, match: `${scope}/matches/${id}`, result: `${scope}/results/${id}` };
     for (let attempt = 0; attempt < 5; attempt++) {
       const reads = new Map(), writes = new Map();
       const transaction = {
@@ -114,9 +116,9 @@ test("6C legacy Final labels are display-only aliases, not identity aliases for 
 test("6C existing numbered legacy record blocks new Final", async () => { const f = fixture(); f.seed("A", [final], []); await assert.rejects(f.run("A", "new"), /Final already exists/); });
 test("6C conflict blocks Final creation and selection without deleting anything", async () => { const f = fixture(); const other = { ...final, label: "F2", id: "other" }; f.seed("A", [final, other], []); assert.match(getFinalConflict(f.list("A", "matches")), /F1.*F2/); assert.deepEqual(getSelectableMatches([...bracket, other], winners, teams, "SF"), []); await assert.rejects(f.run("A", "new"), /Conflicting Final/); assert.equal(f.list("A", "matches").length, 4); });
 test("6C editing keeps original Final identity and legacy label; eligible deletion permits recreation", async () => { const f = fixture(); f.seed("A", [final], []); await f.run("A", final.id, "update", { round: "F", gameFormat: 21 }); const saved = f.docs.get(`A/matches/${final.id}`); assert.equal(saved.label, "F1"); assert.equal(saved.gameFormat, 21); assert.equal(f.list("A", "matches").filter(m => m.round === "F").length, 1); await f.run("A", final.id, "delete"); await f.run("A", "new"); });
-test("6C recorded result blocks edit, deletion and orphan Final recreation", async () => { const f = fixture(); f.seed("A", [final], [{ matchId: final.id, round: "F", matchLabel: "F1" }]); await assert.rejects(f.run("A", final.id, "delete"), /recorded result/); await assert.rejects(f.run("A", final.id, "update"), /recorded result/); f.docs.delete(`A/matches/${final.id}`); await assert.rejects(f.run("A", "new"), /permanent Final result/); });
+test("6C recorded result blocks edit, deletion and orphan Final recreation", async () => { const f = fixture(); f.seed("A", [final], [{ matchId: final.id, round: "F", matchLabel: "F1" }]); await assert.rejects(f.run("A", final.id, "delete"), /recorded result/); await assert.rejects(f.run("A", final.id, "update"), /recorded result/); f.docs.delete(`A/matches/${final.id}`); f.docs.set("A/guard",{revision:2,references:participantReferences(f.list("A","matches"))}); await assert.rejects(f.run("A", "new"), /permanent Final result/); });
 test("6C cannot edit or delete Final currently loaded on live scoreboard", async () => { const f = fixture(); f.seed("A", [final], []); f.docs.set("A/live", { gameState: { prematch: { matchId: final.id } } }); await assert.rejects(f.run("A", final.id, "delete"), /currently loaded/); });
-test("6C direct Final tournament remains supported; numbered rounds still validate duplicate labels", async () => { const f = fixture(); f.docs.set("A/tournament", { firstRound: "F" }); await f.run("A", "direct", "create", { round: "F", teamAId: "a", teamBId: "b" }); assert.equal(f.docs.get("A/matches/direct").teamAId, "a"); assert.deepEqual(getSelectableMatches([final], [], teams, "F"), [final]); await assert.rejects(f.run("A", "other-sf", "create", { round: "SF", label: "SF1", teamAId: "a", teamBId: "d" }), /label already exists/); });
+test("6C direct Final tournament remains supported; numbered rounds still validate duplicate labels", async () => { const f = fixture(); f.docs.set("A/tournament", { firstRound: "F", registrationIntegrityVersion:1 }); await f.run("A", "direct", "create", { round: "F", teamAId: "a", teamBId: "b" }); assert.equal(f.docs.get("A/matches/direct").teamAId, "a"); assert.deepEqual(getSelectableMatches([final], [], teams, "F"), [final]); await assert.rejects(f.run("A", "other-sf", "create", { round: "SF", label: "SF1", teamAId: "a", teamBId: "d" }), /label already exists/); });
 
 function finalEngine() { const e = createScoringEngine(); e.loadPrematchData({ matchId: final.id, tournamentMatchId: final.id, matchLabel: final.label, round: "F", teamAId: "b", teamBId: "d", teamA: { name: "B", players: ["B1", "B2"] }, teamB: { name: "D", players: ["D1", "D2"] }, gameFormat: 15 }); return e; }
 function point(e) { e.addPoint(e.getState().courtSides.left === "teamA" ? "left" : "right"); }

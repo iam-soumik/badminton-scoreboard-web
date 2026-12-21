@@ -25,17 +25,19 @@ const guard=(db,t=tournamentId)=>doc(db,"tournaments",t,"teamRegistration","revi
 const input=(label)=>({player1:label+" A",player2:label+" B",teamName:label,ageGroup:"Open",address:""});
 const create=(db,label,t=tournamentId)=>saveRegisteredTeam(db,t,{action:"create",input:input(label)});
 const deny=p=>assert.rejects(p,e=>e.code==="permission-denied");
-const direct=(db, id, value, revision, t=tournamentId)=>{
+const direct=async(db, id, value, revision, t=tournamentId)=>{
+  const previous=(await getDocFromServer(guard(admin,t))).data();
+  const [a,b]=value.players.map(p=>p.toUpperCase());
   const batch=writeBatch(db);
   batch.set(path(db,id,t),value);
-  batch.set(guard(db,t),{revision,teamId:id,action:"create"});
+  batch.set(guard(db,t),{revision,teamId:id,action:"create",count:(previous?.count||0)+1,pairs:[...(previous?.pairs||[]),{a,b},{a:b,b:a}]});
   return batch.commit();
 };
 test("10G player registration role boundary, capacity, pair uniqueness, isolation and Match Creator",async()=>{
   try {
     for (const [label,roles,extra] of [["admin",["admin"],{}],["ref",["referee"],{}],["both",["admin","referee"],{}],["viewer",["viewer"],{}],["disabled",["referee"],{disabled:true}],["deleted",["referee"],{deleted:true}]]) await seed("appUsers/"+uid(label),{roles,disabled:false,...extra});
     await seed("userRegistrationRequests/"+uid("pending"),{status:"pending"});await seed("userRegistrationRequests/"+uid("rejected"),{status:"rejected"});
-    for(const t of [tournamentId,otherId]) await setDoc(doc(admin,"tournaments",t),{name:t,teamCount:4,firstRound:"SF",gameFormat:15});
+    for(const t of [tournamentId,otherId]) {const create=writeBatch(admin);create.set(doc(admin,"tournaments",t),{name:t,teamCount:4,firstRound:"SF",gameFormat:15,registrationIntegrityVersion:1});create.set(doc(admin,"tournaments",t,"rosterIntegrity","verified"),{version:1});await create.commit();}
     await setDoc(doc(admin,"appConfig","activeTournament"),{tournamentId,updatedAt:serverTimestamp()});
     const a=await create(admin,"Admin"),b=await create(ref,"Referee"),c=await create(both,"Dual");
     // Referee has no device document, so cannot hold Primary authority.
@@ -64,7 +66,7 @@ test("10G player registration role boundary, capacity, pair uniqueness, isolatio
     const makeMatch=(db,id,teamAId,teamBId,revision)=>{
       const batch=writeBatch(db);
       batch.set(doc(db,"tournaments",tournamentId,"tournamentMatches",id),{label:id,round:"SF",teamAId,teamBId,gameFormat:15,createdAt:serverTimestamp()});
-      batch.set(doc(db,"tournaments",tournamentId,"matchManagement","revision"),{revision});
+      batch.set(doc(db,"tournaments",tournamentId,"matchManagement","revision"),{revision,matchId:id,action:"create",references:{[teamAId]:[id],[teamBId]:[id]}});
       return batch.commit();
     };
     await makeMatch(ref,"SF1",a.id,b.id,1);
@@ -82,10 +84,10 @@ test("10G player registration role boundary, capacity, pair uniqueness, isolatio
     assert.equal((await getDocsFromServer(collection(ref,"tournaments",otherId,"teams"))).size,0);
     await setDoc(doc(admin,"appConfig","activeTournament"),{tournamentId:otherId,updatedAt:serverTimestamp()});
     await assert.rejects(create(ref,"Wrong Tournament"),/active tournament changed/);
-    await seed("tournaments/"+otherId,{name:otherId,teamCount:4,firstRound:"QF",gameFormat:15});
+    await seed("tournaments/"+otherId,{name:otherId,teamCount:4,firstRound:"QF",gameFormat:15,registrationIntegrityVersion:1});
     await deny(direct(ref,"bad-config",payload,1,otherId));
     await assert.rejects(create(ref,"Bad config",otherId),/expected SF/);
-    await seed("tournaments/"+otherId,{name:otherId,teamCount:4,firstRound:"SF",gameFormat:15});
+    await seed("tournaments/"+otherId,{name:otherId,teamCount:4,firstRound:"SF",gameFormat:15,registrationIntegrityVersion:1});
     await create(ref,"Other only",otherId);
     assert.equal((await getDocsFromServer(collection(ref,"tournaments",otherId,"teams"))).size,1);
     assert.equal((await getDocsFromServer(collection(ref,"tournaments",tournamentId,"teams"))).size,3);

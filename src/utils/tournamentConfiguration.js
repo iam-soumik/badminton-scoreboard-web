@@ -8,13 +8,14 @@ export function newTournamentBracket(input = {}) {
   return { teamCount, firstRound, gameFormat: Number(input.gameFormat) === 21 ? 21 : 15 };
 }
 
-export async function createTournamentConfiguration({ transaction, ref, input, timestamp }) {
+export async function createTournamentConfiguration({ transaction, ref, integrityRef, input, timestamp }) {
   const data = {
     name: input.name?.trim() || "Untitled Tournament", edition: input.edition?.trim() || "", venue: input.venue?.trim() || "", date: input.date || "",
-    ...newTournamentBracket(input), configurationSafetyVersion: 1, status: input.status || "draft", createdAt: input.createdAt || timestamp, updatedAt: timestamp,
+    ...newTournamentBracket(input), configurationSafetyVersion: 1, registrationIntegrityVersion: 1, status: input.status || "draft", createdAt: input.createdAt || timestamp, updatedAt: timestamp,
   };
   if ((await transaction.get(ref)).exists()) throw new Error("Tournament identity already exists. Choose a new tournament.");
   transaction.set(ref, data);
+  transaction.set(integrityRef, {version:1});
   return data;
 }
 

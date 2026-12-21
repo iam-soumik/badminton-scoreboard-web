@@ -173,10 +173,14 @@ try {
   // a single atomic batch, even by a confirmed scoring Referee.
   prep(1);
   const guard=tournamentSubDoc(tournamentId,"matchManagement","revision");
-  const guardRevision=(await getDocFromServer(guard)).data()?.revision || 0;
+  const oldGuard=(await getDocFromServer(guard)).data();
+  const guardRevision=oldGuard.revision;
   await reject(direct(modified(g=>{g.prematch.teamAId="team1";}),{extra:batch=>{
     batch.update(tournamentSubDoc(tournamentId,"tournamentMatches","QF2"),{teamAId:"team1"});
-    batch.set(guard,{revision:guardRevision+1});
+    const references=structuredClone(oldGuard.references);
+    references.team3=references.team3.filter(id=>id!=="QF2");if(!references.team3.length)delete references.team3;
+    references.team1=[...references.team1,"QF2"];
+    batch.set(guard,{revision:guardRevision+1,matchId:"QF2",action:"update",references});
   }}),"atomic schedule substitution");
   const prepared=await publish();
   const beforeNegative=prepared.private;

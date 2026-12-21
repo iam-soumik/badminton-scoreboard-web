@@ -1,5 +1,9 @@
 # Comprehensive pre-deployment regression report
 
+> **Phase 10H update (21 December 2026):** This report is original pre-remediation evidence. Both P1 findings are addressed and rejected by the corrected rules in isolated tests. See [Phase 10H registration integrity report](phase10h-registration-integrity-report.md) for the current conditional deployment recommendation, 625/625 core tests plus 1/1 archived-rules compatibility, four passing supplemental workload runs, trusted migration and compatibility conditions. The older build ID, NO-GO decision and commands below describe the prior candidate only; do not use them to deploy Phase 10H. No production migration/deployment performed.
+
+> **Final release preparation:** [Phase 10H final release checklist](phase10h-final-release-checklist.md) now contains verified artifact SHA-256, focused English/Bengali/Unicode compatibility and read-only backup diagnostic results, exact IAM/CLI/assessment/backup/migration/deployment gates, revised separate five-profile quota estimates and safe interruption plan. 626/626 baseline retained, both audit retries blocked. No production access or modification; CONDITIONAL GO for review only.
+
 Date: 20 December 2026 (IST)
 Release decision: **NO-GO — release blocked by reproducible roster integrity/authorization gaps.**
 Feature freeze: no application, rules, dependency, scoring, schema or production-data changes were made. No deployment, commit, push, or Phase 11 work.

@@ -61,7 +61,7 @@ export async function listTournaments({ serverOnly = false } = {}) {
 
 export async function createTournament(input) {
   const id = input.id || `tournament_${Date.now()}`;
-  const data = await runTransaction(db, transaction => createTournamentConfiguration({ transaction, ref: tournamentDoc(id), input, timestamp: serverTimestamp() }));
+  const data = await runTransaction(db, transaction => createTournamentConfiguration({ transaction, ref: tournamentDoc(id), integrityRef:tournamentSubDoc(id,"rosterIntegrity","verified"), input, timestamp: serverTimestamp() }));
   return { id, ...data };
 }
 
