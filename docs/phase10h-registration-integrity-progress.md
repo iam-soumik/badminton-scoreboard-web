@@ -35,3 +35,14 @@ See phase10h-registration-integrity-report.md. No commit, push, production migra
 - [ ] Consolidated post-approved-deployment physical acceptance.
 
 See [final release checklist](phase10h-final-release-checklist.md). No production access or writes; no source/rules or dependency changes in this preparation pass. New documentation-only operator backup/diagnostic are not part of the deployed frontend.
+
+## Fresh tournament release decision (21 December 2026)
+
+- [x] Owner accepts Unicode limitation, Spark/default 15-point/four-device quota contingency, and unchanged Firebase 12.9.0 dependency exception through 9 January 2027; owner-reported both connected audits complete (four previously assessed high findings, no new findings).
+- [x] Owner abandons existing test-tournament data for January competition use; preserve accounts, devices, authority/recovery and existing project/URL. Legacy migration/inspection/backup and Google Cloud CLI are no longer prerequisites on the fresh-only path; no deletion needed.
+- [x] Isolated old-to-new rules rollout with existing accounts/devices and active legacy tournament, paused-match/result/recovery restrictions, legacy guard denial and safe audio revocation; fresh 16+8 team registration, match protection, mandatory Pull and acknowledged match/result/Projector state; return to first new tournament, all legacy records preserved. Supplemental diagnostic passed, no migration/deletion.
+- [x] Original validated 626-test baseline retained, exact artifact verified locally again without rebuild or full suite rerun. No runtime/dependency change.
+- [ ] Verify actual production maintenance/safety, Firebase CLI project and deploy permissions, quota headroom; obtain explicit authority to deploy both rules then Hosting.
+- [ ] Safe fresh creation/activation and consolidated physical-device acceptance after approved release. Stop on unresolved recovery, authority or incompatible active legacy state; no forced deletion.
+
+Current recommendation: CONDITIONAL GO for fresh-only release preparation. The latest [release checklist](phase10h-final-release-checklist.md) supersedes earlier legacy migration gates. No production access, deployment, migration, deletion, commit or push.

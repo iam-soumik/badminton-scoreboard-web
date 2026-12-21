@@ -12,9 +12,95 @@ The owner reviewed this report and approved the following, limited to the upcomi
 - Retain Spark, default 15-point format, the optimized four-device configuration and the documented quota contingency.
 - Preserve the validated 626-test baseline and exact existing production artifact, build ID 9c4ce3ae-ac48-4734-8c60-bfd177d08274.
 
-**Current gate: ready to prepare authorized read-only production inspection only.** No production command was executed in this update. The current repository/HEAD, rules, lockfile, manifest and JS/CSS hashes were compared with the recorded hashes and match. Google Cloud CLI remains absent from PATH in the agent shell. IAM, actual tournament IDs, production data, release history and backup/digest results remain unverified. No production write, migration or deployment is approved.
+**Current gate: simplified fresh-tournament release preparation (owner decision, 21 December 2026).** Existing tournament records are test data and need not be migrated or deleted. Preserve the project, Hosting URL, Firebase Authentication, approvals/roles, devices/nicknames and recovery safeguards. The fresh-tournament runbook below supersedes the legacy migration gates and commands in sections B/D and associated older references. No production command, deletion, migration or deployment was executed. Production state/authorization remains unverified.
 
-## 1. Evidence and prerequisites
+## Latest operator runbook - fresh tournaments only
+
+Use the existing Firebase CLI, not Google Cloud CLI. No trusted migration IAM token, migration utility, legacy dry-run, migration backup or paid service is necessary for creating new tournaments; the prior migration procedure remains available only if the owner separately decides to resume legacy roster/bracket operations. Leaving legacy documents untouched is safer than deleting them. The owner has explicitly abandoned test-tournament preservation; no backup is a migration prerequisite on this path because there is no migration or deletion. An optional separately authorized backup is still possible. Existing user/device data and any recovery journal are **not** disposable.
+
+### 1. Local-only preflight (safe now)
+
+In Windows CMD, run each command separately; stop on errors or hash mismatch.
+
+    cd /d D:\BadminTonScoreBoardWeb\Github\badminton-scoreboard-web
+    git rev-parse HEAD
+    git status --short
+    git diff HEAD --check
+    type .firebaserc
+    type dist\version.json
+    certutil -hashfile firestore.rules SHA256
+    certutil -hashfile package-lock.json SHA256
+    certutil -hashfile dist\version.json SHA256
+    certutil -hashfile dist\assets\index-DbSoskPe.js SHA256
+    certutil -hashfile dist\assets\index-BXUgrr-u.css SHA256
+    set "VITE_USE_FIREBASE_EMULATOR=false"
+    set "VITE_USE_FIREBASE_TEST_EMULATOR=false"
+    set "FIRESTORE_EMULATOR_HOST="
+    set "FIREBASE_AUTH_EMULATOR_HOST="
+    set "FIRESTORE_MIGRATION_ACCESS_TOKEN="
+    npm run verify:production
+    set "FIREBASE_CLI=%APPDATA%\npm\firebase.cmd"
+    if not exist "%FIREBASE_CLI%" where firebase
+    call "%FIREBASE_CLI%" --version
+
+Current observed HEAD is `b5fac7769d30ae8b7d766d876d54a59ce15097af` (the intervening Phase 10H commit, parent `9fe420e00756bd278620e42868c4a18287319355`). The retained manifest reports that parent and dirty=true, as expected for the validated pre-commit artifact. Rules, lockfile, manifest, JS and CSS match the approved hashes in section 1; verify:production passed again. Build ID `9c4ce3ae-ac48-4734-8c60-bfd177d08274`, version `0.9.0`. No rebuild or full regression rerun required for documentation/supplemental diagnostic alone. If Firebase CLI is installed elsewhere, set FIREBASE_CLI to its verified absolute .cmd path before calling; no need to install gcloud.
+
+### 2. Maintenance and deployment prerequisites (STOP until explicit approval)
+
+Agree a maintenance window; ensure all devices/users are quiescent. Check the currently active legacy tournament, Primary and any previously used/inaccessible Primary with the supported app workflows: no live or paused match, unacknowledged score, result save/delete, recovery or incomplete handover/Pull. A finished loaded match must have the exact acknowledged canonical result. If necessary, finish/resume it and synchronize/persist using existing recovery controls before switching. Do not unassign/force authority as a shortcut, clear browser data, or delete legacy documents. Resolve uncertainty before deployment and activation. Old data being test data does not grant permission to discard unresolved recovery. No server-side check can prove every offline browser journal empty.
+
+Use the existing authorized Firebase deployment account (permission to deploy Rules and Hosting to the existing project). The next commands contact production; not executed during this preparation.
+
+    set "PROJECT=badminton-tournament-nasibpur"
+    call "%FIREBASE_CLI%" login
+    call "%FIREBASE_CLI%" projects:list
+
+Verify exact project ID and same existing Hosting site `https://badminton-tournament-nasibpur.web.app`; review current releases in Firebase Console, and retain previous known Hosting release identity for contingency. If access/project/release/source differs, stop; do not create a new Firebase project or grant migration credentials. Check available Spark quota.
+
+### 3. Rules first, Hosting second (deployment approval required)
+
+    call "%FIREBASE_CLI%" deploy --only firestore:rules --project "%PROJECT%"
+
+Confirm successful exit and active rules in the Console. Keep maintenance during propagation (allow up to 10 minutes for existing listeners). Do not use the old client for roster/bracket operations. The old frontend cannot write the new integrity metadata; it may still read authorized history or perform separately authorized scoring, and could create an unverified legacy config, so the new rules are not a global maintenance lock. No migration step is needed.
+
+    npm run verify:production
+    call "%FIREBASE_CLI%" deploy --only hosting --project "%PROJECT%"
+    curl.exe --fail --silent --show-error "https://badminton-tournament-nasibpur.web.app/version.json"
+
+Confirm Hosting release and exact approved build ID/version/project in the manifest. Require all operator devices to accept/reload the updated app safely without clearing local storage/IndexedDB, device IDs or recovery data. Verify each device's existing account role, nickname and permissions. Both rules and Hosting are necessary; new client on old rules cannot create the proof atomically.
+
+### 4. Fresh data operations (authorized Admin/Referee UI only, after deployment)
+
+1. Create two NEW tournament configurations with distinct IDs: Outdoor (16 teams, PREQF, 15 points) and Indoor (8 teams, QF, 15 points). Do not edit/reuse the old IDs. The app writes the version marker and immutable proof together; first registration and first scheduled match initialize the respective guard. No console document edits are necessary.
+2. Make the selected new tournament Active using the supported UI. Confirm previous active tournament safety checks, result acknowledgement and local recovery. The old active pointer can change without migrating its tournament if these checks pass; its old audio assignment is revoked atomically. If blocked, follow the specific verified reason, not a forced pointer write. If a legacy result/authority/recovery cannot be safely reconciled, pause and seek a separate review. Never delete the pointer or live/current to bypass the check.
+3. Assign/reassign the existing authorized Primary for the newly active tournament. Complete an explicit server Pull and confirmation of the correct tournament (empty state initially). Assign audio to the intended device for each match; check Projector state. No device recreation or account reapproval needed if existing accounts/devices remain eligible.
+4. Register players/teams with the existing Admin/Referee workflow, schedule and verify participants/rounds, and perform scoring and result acknowledgement. Use a separately authorized, short fresh rehearsal tournament for write-heavy smoke testing rather than polluting January brackets. Do not automatically delete rehearsal data.
+5. After all scoring, results, recovery and authority safeguards pass, switch to the other fresh tournament and verify isolation, new authority/Pull and independent registration/schedule. Preserve all former test records inactive. Run the consolidated physical-device acceptance (section F, omit the legacy migration case, add fresh/legacy switch and registration checks) and record operator sign-off before event use.
+
+### 5. Stop/rollback procedures
+
+- Before rules: stop; current production remains unchanged. After rules but before Hosting: leave secure rules in force and stay in maintenance; no destructive rollback or metadata repairs. If deployment acknowledgement is ambiguous, inspect the active Console release before retry.
+- If Hosting fails or smoke tests fail, stop operations and inspect release/manifest and safe local state. With separate approval use Firebase Console > Hosting > Release history > previous verified release > Roll back, or redeploy the verified compatible artifact. Old frontend cannot manage new-format/legacy roster and bracket under corrected rules; remain in maintenance until compatible. Never routinely restore vulnerable pre-10H rules.
+- If creation/registration/activation fails, reread and verify actual result before retry; do not create duplicate tournaments or overwrite proofs/guards. Keep all already-created documents inactive if appropriate. An uncertain scoring acknowledgement/recovery is handled by existing supported workflows, not document deletion.
+- The actual production safety state has not been inspected; no specific collection/document removal is necessary based on local validation. If an actual incompatible legacy state blocks activation and supported recovery cannot resolve it, return for case-specific review and explicit approval; no generic deletion instruction is safe. No production data removal is authorized by this checklist.
+
+## Fresh-tournament validation result - PASS (21 December 2026)
+
+Supplemental isolated diagnostic `docs/phase10h-fresh-tournament-verification.mjs` exited 0, using actual pre-10H rules from the archived parent commit followed by a hot-load of the exact current rules on the **same** demo emulator. Four existing approved role/device fixtures, a legacy four-team roster, two scheduled matches and one completed result were created under the old rules. The second match was paused with audio assigned at rule replacement. Both account and device snapshots were preserved by rule publication; device reinitialization retained IDs, nicknames, ownership and modes. Legacy roster/bracket mutations via the app and direct old guard protocol, as well as forged proof creation, were rejected. The paused match was resumed, finished and acknowledged using the existing scoring/result path. Switch was blocked while paused, before the result acknowledgement and by simulated local-recovery failure; afterwards it succeeded and revoked old audio in both projections. No migration or deletion.
+
+Fresh configurations for 16 and 8 teams automatically got the immutable proof; lazy guard absence before first mutation was checked. Admin-only and Referee-only clients registered all 24 teams (48 embedded player names), including overlapping IDs/pairs across the two scopes, without Primary authority. Reversed duplicates, over-capacity registration, scheduled participant deletion and live substitution were rejected; guard counts/pairs and match references matched the actual records. Each fresh tournament had a scheduled first-round match, existing-device Primary assignment, blocked pre-confirmation write and switch, mandatory Pull, acknowledged scoring and Projector public projection, audio assignment and permanent result with matching winner/rally history and public summary. Switching Outdoor -> Indoor -> Outdoor returned the correct finished Outdoor state under a new epoch. Both fresh and both legacy results, legacy roster/guards/matches, accounts, nicknames and clean recovery records remained intact. No application source, rule or dependency change; no new continuous operation or scoring-time cost. The migration overhead in section 6 is now zero on this release path; existing event forecasts/reserve still apply. Legacy history occupies existing storage, and reading historical records can still consume quota.
+
+This is one supplemental end-to-end diagnostic, not a rerun or replacement of the previously validated 626 tests. The fixture calls actual Firebase SDK/application data adapters and rules; Primary assignment mirrors the AdminPanel transaction, not the React click handler; the recovery callback failure and in-memory durable journal are simulated, not verification of physical IndexedDB/offline devices. The actual production active pointer, records, authorization, old cached clients and physical-device state are not inspected. Legacy scopes are not globally read-only: permitted reads/scoring remain subject to unchanged rules; registration/bracket integrity writes are blocked until separately migrated. Legacy records need not be deleted and do not interfere with fresh IDs in the tested lifecycle.
+
+Reproduce locally (isolated demo only):
+
+    firebase emulators:exec --config firebase.test.json --only auth,firestore --project demo-badminton-security-tests "node docs/phase10h-fresh-tournament-verification.mjs"
+
+Expected final PASS messages for legacy transition, fresh 16 teams, fresh 8 teams and returned Outdoor, exit 0. Expected negative tests emit permission-denied diagnostics. Never run this script with a production project; it requires local Auth/Firestore and hot-loads emulator rules only.
+
+**CONDITIONAL GO for the simplified fresh-tournament release**: legacy migration and gcloud are no longer prerequisites. Actual maintenance/authority/recovery checks, existing Firebase CLI production permissions/project and release verification, separate deployment approval, Spark headroom and post-deployment physical acceptance remain required. No production commands have been executed.
+
+## 1. Evidence and prerequisites (original release-preparation evidence)
 
 - Repository: `D:\BadminTonScoreBoardWeb\Github\badminton-scoreboard-web`. HEAD `9fe420e00756bd278620e42868c4a18287319355`. At start, all 36 expected Phase 10H file changes were staged; unstaged diff and untracked list were empty. Inspected full staged diff and application/rule/migration changes. No application source, rule, package, existing migration tool or baseline test changed in this release-preparation pass. Preserve staged changes; do not reset, clean, commit or push automatically.
 - Earlier accepted local artifact: `0.9.0`, `9c4ce3ae-ac48-4734-8c60-bfd177d08274`, dirty build with above HEAD, built 20 December 2026 4:46:08 PM IST. `npm run verify:production` passed again. Existing dist retained. A normal in-memory comparison initially differed in minified identifier names; rebuilding write:false with the **exact original manifest** in the define (not changing files) matched JS and CSS byte-for-byte. The random build identity changes minifier output; simply replacing ID/time afterward was insufficient. 176 modules transformed, 172 chunk module entries; no rendered gRPC/protobuf/Firestore compat paths, two WebChannel entries. No production topology claim.
@@ -65,7 +151,7 @@ Reproduce locally only (requires cached emulator and test Firebase CLI):
 
 The supplemental diagnostic also verified the separate pre-rules backup's snapshot SHA-256 exactly matches the migration dry-run digest, private raw record export and exclusive filename behaviour, with unchanged digest after both reads. No new baseline app test or runtime path.
 
-## 3. Migration safety and scope
+## 3. Migration safety and scope (legacy-only reference; not required for fresh tournaments)
 
 The existing migration tool's default and explicit `--dry-run` modes call beginTransaction(readOnly), batchGet, runQuery (four scoped collections), rollback, and return a report. It cannot reach commit unless `--apply` is provided. `--dry-run --apply` is an error. POST used for transaction queries is not a document mutation. Server checks in tests found no marker after dry-run, and current supplemental before/after digest (including update times) matched. Use a read-only IAM principal as independent enforcement; neither tool obtains IAM privileges from an application's Admin account.
 
@@ -84,7 +170,9 @@ The only allowed migration writes are config marker and verification proof, regi
 
 Report `conflicts` (exit 2) includes capacity exceeded, duplicate pair and both team IDs, unsupported or invalid name/roster team ID, missing/duplicate participants including unresolved byes, noncanonical/duplicate match slot, invalid guard/marker, orphan or inconsistent result/winner/summary, conflicting Final reservation, recorded unresolved game/synchronization/recovery. `warnings` (e.g. missing summary) require documented operator review. Empty writes means no automatic correction. Unknown/ambiguous historical identities or unscoped legacy collections require separate inspection. No delete, merge, rename, correction or arbitrary winner substitution. A dry-run clean snapshot is not proof of clean offline journals, all historical names, or current cloud IAM state.
 
-## 4. Operator commands/checklist (Windows CMD, not PowerShell)
+## 4. Original legacy migration operator commands/checklist (Windows CMD, not PowerShell)
+
+Historical migration path, retained for separate approval only; use the latest fresh-tournament runbook above for the January release instead. Sections B and D are not prerequisites for fresh deployment.
 
 Run each stage in order, not all as a single batch. Inspect exit status and actual output at **every** line; stop on nonzero result, unexpected project, mismatch, warning requiring review, or missing prerequisite. In batch files replace interactive for-loop %T by %%T. Never print the token, run a bare `set FIRESTORE_MIGRATION_ACCESS_TOKEN`, save it in files or paste it into chat. Clear it after each stage. These commands are illustrative exact local invocations with placeholders for the authorized account, real tournament ID, unique run tag and reviewed digest. Do not run against production until corresponding explicit permission.
 
@@ -434,14 +522,15 @@ Manually inspect Firebase Console Usage before event and between rounds, with ac
 
 | Gate | Status |
 |---|---|
-| Local source/artifact, expected staged changes, 626 baseline | PASS / retained |
-| Name diagnostics and pre-rules backup diagnostic | PASS locally; owner accepted documented limitation, production records must be assessed |
+| Local source/artifact, Phase 10H committed by owner/environment, 626 baseline | PASS / retained; no runtime changes in this pass |
+| Fresh-tournament rollout diagnostic | PASS, current and archived rules on same local demo database, no migration/deletion |
+| Name diagnostics and pre-rules backup diagnostic | PASS locally; owner accepted documented limitation; leave abandoned legacy names unchanged |
 | Dependency re-audit | COMPLETE as reported by owner; same four high findings, no new findings; exception review due 9 January 2027 |
-| Authorized read-only access and target IAM/CLI | Pending; gcloud not present here |
-| Production inspection/backup, conflicts, offline journals/authority/operational safety | Pending authorization; no production access |
-| Migration approval and verified results | Not granted / not executed |
+| Target Firebase CLI deployment permissions | Pending operator verification; no production access |
+| Production offline journals/authority/operational safety and release inspection | Pending authorization/physical checks; no production access |
+| Legacy inspection/backup/migration and gcloud | Not required for fresh tournament path; not executed or authorized |
 | Rules and Hosting approvals/publication | Not granted / not executed |
 | Spark quota contingency | Owner accepted Spark contingency, default 15-point and four-device configuration; check actual usage before events |
 | Consolidated physical device acceptance | After approved deployment |
 
-Final decision **CONDITIONAL GO for the local release candidate only**. If new audit findings, migration conflicts, unsupported existing names, unresolved recovery, source/rules mismatch or quota risk are not satisfactorily reviewed, **NO-GO** for production. No commit, push, deploy, production migration, source change or Phase 11.
+Final decision **CONDITIONAL GO for the simplified fresh-tournament candidate**. If new audit findings, unresolved recovery or authority, incompatible active legacy state, source/rules mismatch or quota risk are not satisfactorily reviewed, **NO-GO** for production. Unsupported names in unused legacy test records are not a migration gate; they must not be renamed. No commit, push, deploy, production migration, deletion, source change or Phase 11.
