@@ -1,3 +1,4 @@
+import Message, { feedback } from "../components/Message.js";
 import { deviceDisplayName } from "../utils/deviceModel.js";
 import DeleteConfirmation from "../components/DeleteConfirmation";
 import { deleteDevice, deleteUser } from "../firebase/adminDeletion.js";
@@ -79,7 +80,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   async function changeAudio(targetId) {
     return protectUpdateOperation("audio assignment", async () => {
     if (audioLock.current || operationLock.current || deletionLock.current) return;
-    if (targetId ? !audioState.rows.find(row => row.device.id === targetId)?.canAssign : !audioState.canDisable) { setAudioMessage("Audio assignment is not verified or eligible. Refresh match status and review the restrictions."); return; }
+    if (targetId ? !audioState.rows.find(row => row.device.id === targetId)?.canAssign : !audioState.canDisable) { setAudioMessage(feedback("Audio assignment is not verified or eligible. Refresh match status and review the restrictions.", "error", targetId)); return; }
     audioLock.current = true; setAudioBusy(true); setAudioMessage("");
     try {
       const fresh = await refreshLive();
@@ -90,8 +91,8 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
       if (targetId && reviewed.assignment?.deviceId && reviewed.assignment.deviceId !== targetId &&
           !window.confirm(`Transfer audio to ${deviceDisplayName(reviewed.rows.find(row => row.device.id === targetId)?.device, targetId)}? Previous playback may continue briefly if the device is disconnected. Verify that the previous speaker has stopped before relying on exclusive playback.`)) return;
       await assignMatchAudio({ tournamentId, actorId: getDeviceId(), targetId, expectedScope: reviewed.scope, expectedAssignmentRevision: targetId ? audioAssignmentRevision(reviewed.assignment) : undefined });
-      setAudioMessage(targetId ? "Audio assignment acknowledged. Initialize playback on the selected device." : "All audio disabled on the server.");
-    } catch (error) { setAudioMessage(operationErrorMessage(error, "change audio assignment")); }
+      setAudioMessage(feedback(targetId ? "Audio assignment acknowledged. Initialize playback on the selected device." : "All audio disabled on the server.", "success", targetId));
+    } catch (error) { setAudioMessage(feedback(operationErrorMessage(error, "change audio assignment"), "error", targetId)); }
     finally { try { if (verificationScope.current === tournamentId) await refreshLive(); } finally { audioLock.current = false; setAudioBusy(false); } }
 
     });
@@ -253,13 +254,13 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     setTempNick("");
   };
 
-  async function run(action, verify = true) {
+  async function run(action, verify = true, target) {
     return protectUpdateOperation("administrative mutation", async () => {
     if (operationLock.current || audioLock.current || deletionLock.current) return;
-    if (!adminAllowed) { setOperationMessage("Verify Admin authorization and the active device session."); return; }
+    if (!adminAllowed) { setOperationMessage(feedback("Verify Admin authorization and the active device session.", "error", target)); return; }
     operationLock.current = true; setBusy(true); setOperationMessage("");
-    try { const outcome = await action(); setOperationMessage(outcome === false ? "Operation cancelled. No change made." : "Device operation acknowledged by the server."); }
-    catch (error) { setOperationMessage(operationErrorMessage(error, "manage the device")); }
+    try { const outcome = await action(); setOperationMessage(feedback(outcome === false ? "Operation cancelled. No change made." : "Device operation acknowledged by the server.", outcome === false ? "info" : "success", target)); }
+    catch (error) { setOperationMessage(feedback(operationErrorMessage(error, "manage the device"), "error", target)); }
     finally { try { if (verify && verificationScope.current === tournamentId) await refreshLive(); } finally { operationLock.current = false; setBusy(false); } }
 
     });
@@ -286,34 +287,35 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   }
   async function confirmDeletion() {
     if (deletionLock.current || operationLock.current || audioLock.current || !deletion || busy || audioBusy) return;
-    if (!adminAllowed || !deletionVerified) { setDeletion(null); setOperationMessage("Deletion blocked: server safety or authorization information is no longer verified. Refresh and retry."); return; }
+    if (!adminAllowed || !deletionVerified) { setDeletion(null); setOperationMessage(feedback("Deletion blocked: server safety or authorization information is no longer verified. Refresh and retry.", "error", deletion.id, deletion.kind)); return; }
     deletionLock.current = true;
     setBusy(true); setOperationMessage("");
     try {
       const message = await protectUpdateOperation("administrative deletion", () => deletion.kind === "device"
         ? deleteDevice(db, auth.currentUser?.uid, getDeviceId(), deletion.id)
         : deleteUser(db, auth.currentUser?.uid, deletion.id, devices.filter(d=>d.userId===deletion.id)));
-      if (message) setOperationMessage(message);
-    } catch (error) { setOperationMessage(operationErrorMessage(error, "delete the registration")); }
+      if (message) setOperationMessage(feedback(message, "success", deletion.id, deletion.kind));
+    } catch (error) { setOperationMessage(feedback(operationErrorMessage(error, "delete the registration"), "error", deletion.id, deletion.kind)); }
     finally { deletionLock.current = false; setBusy(false); setDeletion(null); }
   }
   const renderDevice = d => <AdminDeviceCard key={d.id}
     device={d} accountIdentity={identities.get(d.id)} ready={ready} recentHeartbeat={isOnline(d.lastHeartbeat)} authority={liveData?.authority} tournamentId={activeTournament?.id}
     now={now} onDelete={() => selectDevice(d)} deleteBlock={deviceBlock(d)} editing={editingId === d.id} nickname={tempNick} onNicknameChange={setTempNick} onEdit={() => startEditNick(d)}
-    onSave={() => run(() => saveNickName(d.id), false)} onCancel={cancelEditNick}
-    onPrimary={() => run(() => setPrimary(d.id))} onActive={() => run(() => setActive(d.id))}
-    onStandby={() => run(() => setStandby(d.id))} onProjector={() => run(() => setProjector(d.id))}
+    message={operationMessage?.target === d.id && operationMessage.field !== "user" ? operationMessage : null}
+    onSave={() => run(() => saveNickName(d.id), false, d.id)} onCancel={cancelEditNick}
+    onPrimary={() => run(() => setPrimary(d.id), true, d.id)} onActive={() => run(() => setActive(d.id), true, d.id)}
+    onStandby={() => run(() => setStandby(d.id), true, d.id)} onProjector={() => run(() => setProjector(d.id), true, d.id)}
   />;
   return <main className="admin-dashboard">
-    {tabGranted !== true && <p role="status">Device controls are read-only until this tab holds the recovery lock. Close the other scoring tab and refresh.</p>}
+    {tabGranted !== true && <p role="alert">Device controls are read-only until this tab holds the recovery lock. Close the other scoring tab and refresh.</p>}
     <header className="admin-heading"><h1>Admin Panel</h1><span className={`admin-pill sync-${syncStatus}`} role="status">{({ connected: "Server confirmed", connecting: "Connecting", cached: "Cached data", error: "Sync unavailable" })[syncStatus] || syncStatus}</span></header>
     <div className="admin-metrics">{[["Registered devices", devices.filter(d=>!d.deleted&&!identities.get(d.id)?.deleted).length], ["Recent heartbeat", ordinaryDevices.filter(d => isOnline(d.lastHeartbeat)).length], ["Primary", primarySummary], ["Audio", audioState.summary]].map(([label,value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-    <nav className="admin-tabs" aria-label="Admin sections">{["Devices","Audio","Tournament",...(canAccessReadiness(permissions) ? ["Readiness"] : []),"Users","Security"].map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
-    {tournamentId && <p role="status">Match authority and audio: {canVerify && live?.tournamentId === tournamentId && live.verified ? `last server verified at ${new Date(live.verifiedAt).toLocaleTimeString()}. Not a continuous score feed.` : live?.status === "error" ? "verification failed." : "awaiting server verification."} Refresh after match preparation, completion or external audio changes. <button disabled={!canVerify || live?.status === "loading" || audioBusy || busy} onClick={refreshLive}>Refresh match status</button></p>}
-    {syncStatus !== "connected" && <p role="status">Device information is not server confirmed. Changes are unavailable.</p>}
-    {operationMessage && <p role="status">{operationMessage}</p>}
-    {(tab === "Devices" || tab === "Audio") && !accountDirectory.verified && <p role="status">{accountDirectory.error === "permission-denied" ? "Permission denied loading account identities." : accountDirectory.error ? "Unable to load account identities." : "Waiting for server-confirmed account identities."} Check device IDs under Device details in the Devices tab. {accountDirectory.error && <button onClick={accountDirectory.retry}>Retry</button>}</p>}
+    <nav className="admin-tabs" aria-label="Admin sections">{["Devices","Audio","Tournament",...(canAccessReadiness(permissions) ? ["Readiness"] : []),"Users","Security"].map(name => <button key={name} aria-pressed={tab === name} onClick={() => { setTab(name); setOperationMessage(""); setAudioMessage(""); }}>{name}</button>)}</nav>
+    {tournamentId && <p role={live?.status === "error" ? "alert" : "status"}>Match authority and audio: {canVerify && live?.tournamentId === tournamentId && live.verified ? `last server verified at ${new Date(live.verifiedAt).toLocaleTimeString()}. Not a continuous score feed.` : live?.status === "error" ? "verification failed." : "awaiting server verification."} Refresh after match preparation, completion or external audio changes. <button disabled={!canVerify || live?.status === "loading" || audioBusy || busy} onClick={refreshLive}>Refresh match status</button></p>}
+    {syncStatus !== "connected" && <Message>Device information is not server confirmed. Changes are unavailable.</Message>}
+    {(tab === "Devices" || tab === "Audio") && !accountDirectory.verified && <p role={accountDirectory.error ? "alert" : "status"}>{accountDirectory.error === "permission-denied" ? "Permission denied loading account identities." : accountDirectory.error ? "Unable to load account identities." : "Waiting for server-confirmed account identities."} Check device IDs under Device details in the Devices tab. {accountDirectory.error && <button onClick={accountDirectory.retry}>Retry</button>}</p>}
     {tab === "Devices" && <>
+      {operationMessage?.field !== "user" && operationMessage?.target && ![...deviceGroups.devices, ...deviceGroups.projectors].some(d => d.id === operationMessage.target) && <Message severity={operationMessage.severity}>{operationMessage.text}</Message>}
       <GuideHelp sectionId="devices" label="Device assignment help" />
       <div className="admin-filters">
         <label>Search devices<input placeholder="Name, email, nickname, model, system, device ID or UID" value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -327,7 +329,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     {tab === "Audio" && <AdminAudioSection state={audioState} isOnline={isOnline} onChange={changeAudio} message={audioMessage} accountsByUid={accountsByUid} />}
     {tab === "Tournament" && <section className="admin-device-card"><h2>{activeTournament?.name || "No active tournament"}</h2><p>Switching is subject to match and synchronization safety checks.</p><div className="admin-actions"><button onClick={() => navigate("tournaments")}>Manage tournaments</button><button onClick={() => navigate("teams")}>Manage teams</button><button onClick={() => navigate("create-match")}>Manage matches</button></div></section>}
     {tab === "Readiness" && canAccessReadiness(permissions) && <TournamentReadiness permissions={permissions} uid={auth.currentUser?.uid} tournament={activeTournament} tournamentError={tournamentError} canVerify={canVerify} devices={ordinaryDevices} devicesVerified={syncStatus === "connected"} accountsByUid={accountsByUid} refreshLive={refreshLive} navigate={navigate} selectTab={setTab} now={now} />}
-    {tab === "Users" && <UserManagement accountDirectory={accountDirectory} devices={devices} isOnline={isOnline} authority={liveData?.authority} audio={assignment} ready={ready && (!tournamentId || Boolean(liveData))} deletionVerified={deletionVerified} now={now} live={liveData} primary={primary} onDelete={selectUser} onChanged={refreshLive} />}
+    {tab === "Users" && <UserManagement accountDirectory={accountDirectory} devices={devices} isOnline={isOnline} authority={liveData?.authority} audio={assignment} ready={ready && (!tournamentId || Boolean(liveData))} deletionVerified={deletionVerified} now={now} live={liveData} primary={primary} onDelete={selectUser} deletionMessage={operationMessage?.field === "user" ? operationMessage : null} onChanged={refreshLive} />}
     {tab === "Security" && <section className="admin-device-card"><h2>Trusted account authorization</h2><p>Approve registrations and manage eligible accounts in Users. Device modes never grant account privileges. Only an approved Referee assigned Primary can score.</p><p>Current account: {auth.currentUser?.email || auth.currentUser?.uid}</p><p>Use separate authenticated accounts for independent scoring devices. Another enabled Admin may change Admin + Referee to Referee. Self-management and disabling Admins are prohibited.</p></section>}
     {deletion && <DeleteConfirmation selection={deletion} busy={busy} onCancel={() => { if (!deletionLock.current) setDeletion(null); }} onDelete={confirmDeletion} />}
     <ApplicationVersion detailed />

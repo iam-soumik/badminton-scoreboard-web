@@ -1,3 +1,4 @@
+import Message, { feedback } from "../components/Message.js";
 import { useEffect, useRef, useState } from "react";
 import GuideHelp from "../components/GuideHelp.js";
 import { listRecoveryRecords, getRecoveryJournal, unresolved } from "../utils/durableRecovery";
@@ -24,18 +25,19 @@ export default function OfflineRecoveryScreen({ scope, canDiscard = false, onlin
     <h2>Local recovery — read only</h2>
     <GuideHelp sectionId="local-recovery" label="Local recovery help" />
     <p>Local records are not confirmed cloud scores. Open the active scoreboard while connected to validate recovery before scoring.</p>
-    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}{loading && <p role="status">Reading local recovery records...</p>}{!loading && !error && !records.length && <p>No local recovery records found for this account.</p>}
+    {error && <p role="alert">{error}</p>}{notice && !notice.target && <Message severity={notice.severity || "success"}>{notice.text || notice}</Message>}{loading && <p role="status">Reading local recovery records...</p>}{!loading && !error && !records.length && <p>No local recovery records found for this account.</p>}
     {navigator.storage?.persist && <button onClick={async () => {
-      try { setError(await navigator.storage.persist() ? "Persistent browser storage granted." : "Persistent storage not granted; browser eviction remains possible."); }
-      catch (e) { setError(e.message); }
+      try { setNotice(""); const granted = await navigator.storage.persist(); setNotice(feedback(granted ? "Persistent browser storage granted." : "Persistent storage not granted; browser eviction remains possible.", granted ? "success" : "warning", "storage")); }
+      catch (e) { setNotice(feedback(e.message, "error", "storage")); }
     }}>Request persistent local storage</button>}
-    {records.map(record => <button key={record.key} onClick={() => setSelected(record)}>
+    {notice?.target === "storage" && <Message severity={notice.severity}>{notice.text}</Message>}
+    {records.map(record => <button key={record.key} onClick={() => { setSelected(record); setNotice(""); }}>
       Inspect local match: {record.game?.prematch?.matchLabel || record.scope.tournamentId} — revision {record.game?.revision}
     </button>)}
     {selected && <><p>Tournament: {selected.scope.tournamentId} · Authority epoch: {selected.epoch} · {unresolved(selected) ? "Unresolved" : "Acknowledged"}</p>
       {selected.resultOperation && <p>Pending result: {selected.resultOperation.type} ({selected.resultOperation.id})</p>}
-      {selected.scope.deviceId !== deviceId && <p role="status">Previous browser identity: read-only recovery record. It cannot be automatically restored or discarded from this identity.</p>}
-      {(!online || !canDiscard) && <p role="status">Discard is unavailable until this browser is connected and holds the authorized recovery lock.</p>}
+      {selected.scope.deviceId !== deviceId && <p role="alert">Previous browser identity: read-only recovery record. It cannot be automatically restored or discarded from this identity.</p>}
+      {(!online || !canDiscard) && <p role="alert">Discard is unavailable until this browser is connected and holds the authorized recovery lock.</p>}
       {online && canDiscard && selected.scope.deviceId === deviceId && <button disabled={busy} onClick={() => protectUpdateOperation("local recovery resolution", async () => {
         if (lock.current || !window.confirm("Permanently discard this local copy, including any pending points or result operations?")) return;
         lock.current=true; setBusy(true); setError(""); setNotice("");
@@ -45,8 +47,9 @@ export default function OfflineRecoveryScreen({ scope, canDiscard = false, onlin
           await journal.discard();
           setRecords(items => items.filter(item => item.key !== selected.key));
           setSelected(null); setNotice("Local copy discarded after confirmation.");
-        } catch (e) { setError(e.message || "Unable to discard local recovery."); } finally { lock.current=false; setBusy(false); }
+        } catch (e) { setNotice(feedback(e.message || "Unable to discard local recovery.", "error", "discard")); } finally { lock.current=false; setBusy(false); }
       })}>Discard local copy</button>}
+      {notice?.target === "discard" && <Message>{notice.text}</Message>}
       <h3>{selected.game?.teamInfo?.teamA} {selected.game?.score?.teamA} – {selected.game?.score?.teamB} {selected.game?.teamInfo?.teamB}</h3>
       <p>Game {selected.game?.gameNumber} · Status {selected.game?.matchStatus} · Games won {selected.game?.gamesWon?.teamA}–{selected.game?.gamesWon?.teamB}</p>
       {["teamA", "teamB"].map(team => <div key={team}>

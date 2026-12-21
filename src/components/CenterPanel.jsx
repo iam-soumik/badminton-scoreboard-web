@@ -1,3 +1,4 @@
+import Message from "./Message.js";
 import PrematchPanel from "./PrematchPanel";
 
 export default function CenterPanel({
@@ -7,6 +8,7 @@ export default function CenterPanel({
   announceScore,
   canAnnounce = false,
   manualSync,
+  operatorMessage,
   pause,
   resume,
   deviceMode,
@@ -92,7 +94,7 @@ export default function CenterPanel({
         <div className="utility-div">
 
             {syncStatus !== "synced" && (
-              <div className="sync-status" role="status">
+              <div className="sync-status" role={syncStatus === "failed" ? "alert" : "status"}>
                 {syncStatus === "syncing" && "Syncing…"}
                 {syncStatus === "failed" && (
                   <>
@@ -104,14 +106,14 @@ export default function CenterPanel({
             )}
 
             {resultSyncStatus === "delete-failed" && (
-              <div className="sync-status" role="status">
+              <div className="sync-status" role="alert">
                 Match result removal failed.
                 <button className="utility-btn" onClick={onRetryResultDelete}>Retry Result Removal</button>
               </div>
             )}
 
             {game.matchFinished && resultSyncStatus !== "saved" && (
-              <div className="sync-status" role="status">
+              <div className="sync-status" role={["failed", "pending"].includes(resultSyncStatus) ? "alert" : "status"}>
                 {resultSyncStatus === "syncing" && "Saving match result…"}
                 {resultSyncStatus === "pending" && "Match result save is waiting for Pull confirmation."}
                 {resultSyncStatus === "failed" && (
@@ -152,6 +154,7 @@ export default function CenterPanel({
             🔄 Manual Sync
             </button>
 
+            {operatorMessage?.target === "pull" && <Message severity={operatorMessage.severity} className="ui-action-feedback">{operatorMessage.text}</Message>}
             {game.matchStatus === "live" && game.started && (
             <button
                 className="utility-btn"
@@ -182,6 +185,8 @@ export default function CenterPanel({
               </button>
             )}
 
+            {game.matchFinished && operatorMessage?.target === "new" && <Message severity={operatorMessage.severity} className="ui-action-feedback">{operatorMessage.text}</Message>}
+            {game.matchFinished && !canStartNewMatch && resultSyncStatus === "saved" && !operatorMessage && <Message className="ui-action-feedback">Verify Primary authority, Pull confirmation and local recovery before preparing another match.</Message>}
             {(game.gameInitialStates?.length > 0 || game.rallyHistory?.length > 0 || game.history?.length > 0 || game.started) && (
               <button
                 className="utility-btn history-btn"

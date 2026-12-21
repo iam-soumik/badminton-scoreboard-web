@@ -24,7 +24,7 @@ export default function AudioVoiceSelector({ preference }) {
         })}
       </select>
     </label>
-    {voices.length === 0 && <span className="audio-voice-note">No selectable local English voices available yet.</span>}
-    {missing && <span className="audio-voice-note">Using the system default until the saved voice is available.</span>}
+    {voices.length === 0 && <span className="audio-voice-note ui-message--warning">No selectable local English voices available yet.</span>}
+    {missing && <span className="audio-voice-note ui-message--warning">Using the system default until the saved voice is available.</span>}
   </div>;
 }

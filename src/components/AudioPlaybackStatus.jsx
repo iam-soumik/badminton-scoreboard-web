@@ -1,3 +1,4 @@
+import Message from "./Message.js";
 import AudioVoiceSelector from "./AudioVoiceSelector.jsx";
 
 export default function AudioPlaybackStatus({ audio }) {
@@ -7,6 +8,6 @@ export default function AudioPlaybackStatus({ audio }) {
       <button type="button" className={audio.initialized ? "utility-btn" : "utility-btn audio-initialize-required"} onClick={audio.initialized ? audio.test : audio.initialize}>{audio.initialized ? "Test Audio" : "Initialize Audio"}</button>
       <AudioVoiceSelector preference={audio.voicePreference} />
     </>}
-    {audio.error && <span>{audio.error}</span>}
+    {audio.error && <Message>{audio.error}</Message>}
   </div>;
 }

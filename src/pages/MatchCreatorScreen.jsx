@@ -1,3 +1,4 @@
+import Message, { fieldAttributes } from "../components/Message.js";
 import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useRef, useState } from "react";
 import { useActiveTournament } from "../utils/tournament";
@@ -69,21 +70,23 @@ function TournamentMatchCreator({ tournament, canDelete }) {
     automaticFinal && !slots.ready && "Confirm both Semi Final winners."
   ].filter(Boolean);
   const canSave = saveBlocks.length === 0;
-  const update = patch => setForm(current => ({ ...current, ...patch }));
-  const changeRound = next => { setForm(emptyForm(next)); setOpenRound(next); setError(""); };
+  const update = patch => { setForm(current => ({ ...current, ...patch })); setError(""); setSuccess(""); };
+  const changeRound = next => { setForm(emptyForm(next)); setOpenRound(next); setError(""); setSuccess(""); };
 
   async function mutate(operation, matchId) {
     return protectUpdateOperation("match management", async () => {
     if (operationLock.current) return;
-    if (operation === "delete" && !canDelete) return setError("Only an Admin can delete a scheduled match.");
-    if (configurationIssue || !ready || !tournamentDataReady(cache.read(tournament.id)) || (operation !== "delete" && !canSave)) return setError(configurationIssue || saveBlocks.join(" ") || "Refresh verified tournament data before making changes.");
+    const target = operation === "delete" ? matchId : "form";
+    setError(""); setSuccess("");
+    if (operation === "delete" && !canDelete) return setError({ target, text: "Only an Admin can delete a scheduled match." });
+    if (configurationIssue || !ready || !tournamentDataReady(cache.read(tournament.id)) || (operation !== "delete" && !canSave)) return setError({ target, text: configurationIssue || saveBlocks.join(" ") || "Refresh verified tournament data before making changes." });
     operationLock.current = true; setBusy(true); setError(""); setSuccess("");
     try {
       const changed = await saveTournamentMatch(tournament.id, { operation, matchId, input: { round, label, teamAId, teamBId, gameFormat: form.gameFormat || tournament.gameFormat } });
       cache.expect(tournament.id, "matches", changed.id, changed.expected);
       setForm(emptyForm(round));
-      setSuccess(operation === "delete" ? "Match deletion acknowledged." : "Match saved successfully.");
-    } catch (err) { setError(operationErrorMessage(err, "save the match")); }
+      setSuccess({ target, text: operation === "delete" ? "Match deletion acknowledged." : "Match saved successfully." });
+    } catch (err) { setError({ target, text: operationErrorMessage(err, "save the match") }); }
     finally { operationLock.current = false; setBusy(false); }
 
     });
@@ -92,15 +95,19 @@ function TournamentMatchCreator({ tournament, canDelete }) {
   function startEdit(match) {
     const next = getTournamentMatchRound(match);
     setForm({ round: next, label: getMatchDisplayLabel(match), teamAId: match.teamAId, teamBId: match.teamBId, editingId: match.id, gameFormat: match.gameFormat });
-    setOpenRound(next); setError("");
+    setOpenRound(next); setError(""); setSuccess("");
   }
 
+  const labelError = duplicate ? "This match number is already used." : !label ? "Select a match number." : "";
+  const teamError = (!teamAId || !teamBId) ? "Select both teams." : teamAId === teamBId ? "Select two distinct teams." : "";
+  const teamErrorField = !teamAId ? "teamAId" : "teamBId";
+  const inlineBlocks = saveBlocks.filter(reason => reason !== labelError && reason !== teamError && reason !== configurationIssue && reason !== conflict && reason !== "A match operation is in progress." && reason !== "Refresh tournament data and wait for server confirmation." && !(final && reason === labelError));
   const name = id => teams.find(t => t.id === id)?.teamName || "Unassigned";
-  const teamSelect = (value, field, title) => <label className="management-field">{title}<select aria-label={title} value={value} disabled={busy || automaticFinal} onChange={e => update({ [field]: e.target.value })}>
+  const teamSelect = (value, field, title) => <label className="management-field">{title}<select {...fieldAttributes("match-error-" + field, Boolean(teamError && teamErrorField === field))} aria-label={title} value={value} disabled={busy || automaticFinal} onChange={e => update({ [field]: e.target.value })}>
     <option value="">{title}</option>
     {teamOptions.map(t => <option key={t.id} value={t.id} className={teamUsed(t.id) ? "team-used" : ""}>{t.teamName}</option>)}
     {value && !teamOptions.some(t => t.id === value) && <option value={value}>{name(value)}</option>}
-  </select></label>;
+  </select>{teamError && teamErrorField === field && <Message id={"match-error-" + field} className="ui-message-field">{teamError}</Message>}</label>;
   const teamDetails = id => {
     const team = teams.find(t => t.id === id);
     const players = Array.isArray(team?.players) ? team.players.join(" / ") : "";
@@ -112,34 +119,34 @@ function TournamentMatchCreator({ tournament, canDelete }) {
     <div className="match-form">
       <div className="match-form-heading">
         <h2>{editingId ? "Edit Match" : "Create Match"}</h2>
-        <button type="button" className="match-refresh" disabled={refreshing || busy} onClick={() => cache.refresh(tournament.id)}><UiIcon name="refresh" />{refreshing ? "Refreshing…" : "Refresh Tournament Data"}</button>
+        <button type="button" className="match-refresh" disabled={refreshing || busy} onClick={() => { setError(""); setSuccess(""); cache.refresh(tournament.id); }}><UiIcon name="refresh" />{refreshing ? "Refreshing…" : "Refresh Tournament Data"}</button>
       </div>
-      {error && <div className="round-info" role="alert">{error}</div>}{success && <div className="round-info" role="status">{success}</div>}
       {configurationIssue && <div className="round-info" role="alert">{configurationIssue} Match changes are disabled until configuration is resolved.</div>}
-      {!priorReady && <div className="round-info">Complete every earlier round slot (including recorded byes) before configuring this round.</div>}
+
       {conflict && <div className="round-info" role="alert">{conflict}</div>}
-      {!ready && <div className="round-info">{Object.values(data).find(item => item.error)?.error || "Waiting for verified tournament data..."}</div>}
+      {!ready && <Message>{Object.values(data).find(item => item.error)?.error || "Waiting for verified tournament data..."}</Message>}
       <label className="management-field">Round<select aria-label="Round" value={round} disabled={busy || Boolean(editingId)} onChange={e => changeRound(e.target.value)}>
         {availableRounds.map(r => <option key={r} value={r}>{roundName(r)}</option>)}
       </select></label>
-      {final ? <div className="round-info">Match: Final (one per tournament)</div> : <label className="management-field">Match number<select aria-label="Match number" value={label} disabled={busy || Boolean(editingId)} onChange={e => update({ label: e.target.value })}>
+      {final ? <div className="round-info">Match: Final (one per tournament)</div> : <label className="management-field">Match number<select {...fieldAttributes("match-label-error", Boolean(labelError))} aria-label="Match number" value={label} disabled={busy || Boolean(editingId)} onChange={e => update({ label: e.target.value })}>
         <option value="">Select Match</option>
         {getMatchLabels(round).map(item => <option key={item} value={item} disabled={usedLabels.some(m => getTournamentMatchSequence(m) === getTournamentMatchSequence({ label: item }))}>{item}</option>)}
         {editingId && !getMatchLabels(round).includes(label) && <option value={label}>{label}</option>}
-      </select></label>}
-      {final && finalExists && !conflict && <div className="round-info" role="alert">A Final already exists in this tournament.</div>}
-      {automaticFinal && !slots.ready && <div className="round-info">Both Semi Final winners must be confirmed before creating the Final.</div>}
-      {!final && winnerEntries.some(entry => !entry.team) && <div className="round-info">A previous-round winner could not be resolved to a unique team.</div>}
+      </select>{labelError && <Message id="match-label-error" className="ui-message-field">{labelError}</Message>}</label>}
+      {final && finalExists && !conflict && <Message>A Final already exists in this tournament.</Message>}
+      {!final && winnerEntries.some(entry => !entry.team) && <div className="round-info" role="alert">A previous-round winner could not be resolved to a unique team.</div>}
       {teamSelect(teamAId, "teamAId", automaticFinal ? "SF1 winner" : "Select Team A")}
       {teamSelect(teamBId, "teamBId", automaticFinal ? "SF2 winner" : "Select Team B")}
-      {saveBlocks.length > 0 && <ul className="round-info" role="status">{saveBlocks.map(reason => <li key={reason}>{reason}</li>)}</ul>}
       <div className="form-buttons">
-        <button className="save-btn" disabled={!canSave} onClick={() => mutate(editingId ? "update" : "create", editingId)}>{busy ? "Saving..." : editingId ? "Update Match" : "Add Match"}</button>
+        <button className="save-btn" aria-describedby={inlineBlocks.length ? "match-action-restrictions" : undefined} disabled={!canSave} onClick={() => mutate(editingId ? "update" : "create", editingId)}>{busy ? "Saving..." : editingId ? "Update Match" : "Add Match"}</button>
         {editingId && <button className="cancel-btn" disabled={busy} onClick={() => changeRound(round)}>Cancel</button>}
       </div>
+      {inlineBlocks.length > 0 && <Message id="match-action-restrictions"><ul>{inlineBlocks.map(reason => <li key={reason}>{reason === "Complete the previous round before creating this match." ? "Complete every earlier round slot (including recorded byes) before configuring this round." : reason}</li>)}</ul></Message>}
+      {error?.target === "form" && <Message>{error.text}</Message>}{success?.target === "form" && <Message severity="success">{success.text}</Message>}
     </div>
     <div className="match-list">
       <h2>Created Matches</h2>
+      {success?.target && success.target !== "form" && !matches.some(m => m.id === success.target) && <Message severity="success">{success.text}</Message>}
       {availableRounds.map(r => {
         const roundMatches = sortTournamentMatches(matches.filter(m => getTournamentMatchRound(m) === r));
         return <RoundDisclosure key={r} id={`created-round-${r}`} title={roundName(r)} count={roundMatches.length} expanded={openRound === r} onToggle={() => setOpenRound(openRound === r ? null : r)}>
@@ -149,11 +156,13 @@ function TournamentMatchCreator({ tournament, canDelete }) {
               return <div key={m.id} className="match-card">
                 <div className="match-label">{getMatchDisplayLabel(m)}{r === "F" && conflict ? ` (${m.label} / ${m.id})` : ""}</div>
                 <div className="match-teams">{teamDetails(resolvedFinal ? slots.teamA?.id : m.teamAId)} <span className="match-versus">vs</span> {teamDetails(resolvedFinal ? slots.teamB?.id : m.teamBId)}</div>
-                {completed && <small>Completed match: its historical record is protected.</small>}
+                {completed && <Message>Completed match: its historical record is protected.</Message>}
                 <div className="team-actions">
                   <button className="edit-btn" disabled={Boolean(configurationIssue) || !ready || busy || completed || (r === "F" && Boolean(conflict))} onClick={() => startEdit(m)}>Edit</button>
                   {canDelete && <button className="delete-btn" disabled={Boolean(configurationIssue) || !ready || busy || completed} onClick={() => { if (window.confirm("Delete this match?")) mutate("delete", m.id); }}>Delete</button>}
                 </div>
+                {error?.target === m.id && <Message>{error.text}</Message>}{success?.target === m.id && <Message severity="success">{success.text}</Message>}
+                {!completed && (configurationIssue || !ready) && <Message>{configurationIssue || "Refresh tournament data and wait for server confirmation."}</Message>}
               </div>;
             })}
         </RoundDisclosure>;

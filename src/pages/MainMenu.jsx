@@ -1,3 +1,4 @@
+import Message from "../components/Message.js";
 import { deviceDisplayName, deviceLabels } from "../utils/deviceModel.js";
 import { useRef, useState } from "react";
 import { signOut } from "firebase/auth";
@@ -41,8 +42,8 @@ export default function MainMenu({ navigate, device, permissions, user, roles, a
       <button type="button" key={screen} className={"menu-btn " + style} onClick={() => navigate(screen)}><UiIcon name={icon} />{label}</button>)}</div>
     {onRetire && <section className="menu-profile" aria-label="Device retirement">
       <button className="menu-btn history" disabled={!retirementReady} onClick={onRetire}>Retire this device</button>
-      <small>{retirementReady ? "Permanently close this registration after verifying local recovery. Use only when retiring this browser." : "Set this device to Standby, reconnect, and close other scoring tabs before retirement."}</small>
-      {retireMessage && <p role="status">{retireMessage}</p>}
+      <small className={retirementReady ? "" : "ui-message--error"}>{retirementReady ? "Permanently close this registration after verifying local recovery. Use only when retiring this browser." : "Set this device to Standby, reconnect, and close other scoring tabs before retirement."}</small>
+      {retireMessage && <Message severity={retireMessage.severity || "error"}>{retireMessage.text || retireMessage}</Message>}
     </section>}
     {footer}
   </div></main>;

@@ -1,3 +1,4 @@
+import Message, { fieldAttributes } from "./Message.js";
 import { useState } from "react";
 import GuideHelp from "./GuideHelp.js";
 import { useDispatch, useStore } from "react-redux";
@@ -34,6 +35,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
   const tournamentFormat = activeTournament.gameFormat === 21 ? 21 : 15;
 
   function handleSelect(matchId) {
+    setSelectionError("");
     if (globalThis.navigator?.onLine === false || !matchId || !canManageMatch || !ready || store.getState().game.matchStatus !== "idle") return;
     const payload = getPrematchPayload(cache.read(activeTournament.id), activeTournament, matchId);
     if (!payload) { setSelectionError("Match data changed. Select an eligible match again."); return; }
@@ -44,6 +46,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
   }
 
   function handleStart() {
+    setSelectionError("");
     const current = store.getState().game;
     if (globalThis.navigator?.onLine === false || !canManageMatch || current.matchStatus !== "idle" || !isPreparedMatchEligible(cache.read(activeTournament.id), activeTournament, current)) {
       setSelectionError("Match data is not current or the selected match is no longer eligible. Refresh or select the match again.");
@@ -62,6 +65,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
             <div className="prematch-field prematch-match-field">
               <label>Select Match</label>
               <select
+                aria-label="Select Match" {...fieldAttributes("prematch-selection-error", Boolean(selectionError))}
                 value={selectedMatchIsSelectable ? game.prematch.matchId : ""}
                 onChange={(e) => handleSelect(e.target.value)}
                 disabled={!canManageMatch || !ready || selectableMatches.length === 0}
@@ -75,18 +79,16 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
                   </option>
                 ))}
               </select>
+              {selectionError && <Message id="prematch-selection-error" className="ui-message-field">{selectionError}</Message>}
             </div>
 
-            {!ready && <div className="round-info" role="status">{failed ? failed.error : loadingTournamentData ? "Loading tournament data..." : "Tournament data is stale or not yet server-confirmed. Match selection and Start Match are disabled."}</div>}
+            {!ready && <div className="round-info" role={loadingTournamentData && !failed ? "status" : "alert"}>{failed ? failed.error : loadingTournamentData ? "Loading tournament data..." : "Tournament data is stale or not yet server-confirmed. Match selection and Start Match are disabled."}</div>}
             {configurationIssue && <div className="round-info" role="alert">{configurationIssue} Starting a new match is disabled.</div>}
-            <button className="utility-btn" disabled={loadingTournamentData} onClick={() => cache.refresh(activeTournament.id)}>Refresh Tournament Data</button>
-            {ready && game.prematch.matchId && !selectedMatchIsSelectable && <div className="round-info">The prepared match or its teams have changed. Select an eligible match again before starting.</div>}
-            {selectionError && (
-              <div className="round-info">{selectionError}</div>
-            )}
+            <button className="utility-btn" disabled={loadingTournamentData} onClick={() => { setSelectionError(""); cache.refresh(activeTournament.id); }}>Refresh Tournament Data</button>
+            {ready && game.prematch.matchId && !selectedMatchIsSelectable && <div className="round-info" role="alert">The prepared match or its teams have changed. Select an eligible match again before starting.</div>}
 
             {finalConflict && <div className="round-info" role="alert">{finalConflict}</div>}
-            {activeRound === "F" && ready && !finalConflict && !selectableMatches.length && <div className="round-info">The Final requires both resolved Semi Final winners.</div>}
+            {activeRound === "F" && ready && !finalConflict && !selectableMatches.length && <div className="round-info" role="alert">The Final requires both resolved Semi Final winners.</div>}
 
             <div className="prematch-field">
               <label>Match Game Format</label>
@@ -137,12 +139,12 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
               <div className="round-info">Tournament completed - no pending matches.</div>
             )}
             {activeRoundHasMissingTeams && (
-              <div className="round-info">
+              <div className="round-info" role="alert">
                 Current round has pending matches with missing or unresolved team assignments.
               </div>
             )}
             {activeRoundBlocked && !activeRoundHasMissingTeams && (
-              <div className="round-info">Current round has no ready matches.</div>
+              <div className="round-info" role="alert">Current round has no ready matches.</div>
             )}
           </div>
         )}

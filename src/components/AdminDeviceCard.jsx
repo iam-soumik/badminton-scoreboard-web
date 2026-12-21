@@ -1,3 +1,4 @@
+import Message from "./Message.js";
 import { deviceLabels } from "../utils/deviceModel.js";
 import UiIcon from "./UiIcon";
 import DeviceAccountIdentity from "./DeviceAccountIdentity";
@@ -9,7 +10,7 @@ const modeNames = { primary: "Primary", active: "Active", standby: "Standby", pr
 // Display only: the calling AdminPanel retains all transaction and authorization checks.
 export default function AdminDeviceCard({
   device, accountIdentity = resolveDeviceAccount(device), ready, recentHeartbeat, authority, tournamentId, editing, nickname,
-  onNicknameChange, onEdit, onSave, onCancel, onPrimary, onActive, onStandby, onProjector, now, onDelete, deleteBlock,
+  onNicknameChange, onEdit, onSave, onCancel, onPrimary, onActive, onStandby, onProjector, now, onDelete, deleteBlock, message,
 }) {
   const d = device;
   const deleted = d.deleted === true || accountIdentity?.deleted === true;
@@ -42,17 +43,17 @@ export default function AdminDeviceCard({
     </dl>
     {deleted ? <div role="status"><p>Registration revoked. Previous mode: {mode}.</p>{d.deletedAt && <p>Deleted: {formatActivityDate(d.deletedAt)}</p>}<small>Device ID: {d.id}<br />Account ID: {d.userId || "Not recorded"}</small></div> : <>
     {retired ? <div className="device-action-group"><p>Registration retired on {formatActivityDate(d.retiredAt)}. Recovery records retained; assignment unavailable.</p><small>Device ID: {d.id}</small></div> : <>
-    {isPrimary && <p className={`device-pull-status${d.requiresManualPull ? " pull-required" : ""}`}>{d.requiresManualPull ? "Mandatory Pull required" : "Pull confirmation recorded"}{!currentPrimary && " · Verify assignment"}</p>}
+    {isPrimary && <p role={d.requiresManualPull ? "alert" : "status"} className={`device-pull-status${d.requiresManualPull ? " pull-required" : ""}`}>{d.requiresManualPull ? "Mandatory Pull required" : "Pull confirmation recorded"}{!currentPrimary && " · Verify assignment"}</p>}
     <div className="device-action-group">
-      <h4>Scoring device controls</h4>{!ready && <small>Wait for verified device information and any current Admin operation to finish.</small>}{isPrimary && <small>Transfer Primary authority to another approved Referee before changing this device mode.</small>}
+      <h4>Scoring device controls</h4>{!ready && <Message>Wait for verified device information and any current Admin operation to finish.</Message>}{isPrimary && <Message>Transfer Primary authority to another approved Referee before changing this device mode.</Message>}
       <div className="device-scoring-actions">
         {!currentPrimary &&
           <button className="action-primary" disabled={!canAssignPrimary} onClick={onPrimary}>{isPrimary ? "Reassign Primary" : "Set Primary"}</button>}
         <button className="action-active" disabled={!ready || isPrimary} onClick={onActive}>Set Active</button>
         <button disabled={!ready || isPrimary} onClick={onStandby}>Standby</button>
       </div>
-      {!referee && <small>{!accountIdentity?.confirmed ? "Verify the device owner in the account directory before assigning Primary." : "Primary requires an approved Referee account with enabled access."}</small>}
-      {referee && !tournamentId && <small>Activate a tournament before assigning Primary.</small>}
+      {!referee && <Message>{!accountIdentity?.confirmed ? "Verify the device owner in the account directory before assigning Primary." : "Primary requires an approved Referee account with enabled access."}</Message>}
+      {referee && !tournamentId && <Message>Activate a tournament before assigning Primary.</Message>}
     </div>
     <div className="device-action-group projector-action">
       <h4><UiIcon name="monitor" /> Display assignment</h4>
@@ -78,7 +79,8 @@ export default function AdminDeviceCard({
       </details>
     </div>
     </>}
-    {onDelete && <div className="device-action-group"><button className="action-delete" disabled={!ready || !!deleteBlock} onClick={onDelete}>Delete Device</button>{deleteBlock && <small>{deleteBlock}</small>}</div>}
+    {onDelete && <div className="device-action-group"><button className="action-delete" disabled={!ready || !!deleteBlock} onClick={onDelete}>Delete Device</button>{deleteBlock && <Message>{deleteBlock}</Message>}</div>}
     </>}
+    {message && <Message severity={message.severity}>{message.text}</Message>}
   </article>;
 }

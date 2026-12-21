@@ -1,3 +1,4 @@
+import Message, { feedback } from "./components/Message.js";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useSelector } from "react-redux";
 import { useAppNavigation } from "./utils/useAppNavigation.js";
@@ -182,9 +183,9 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
     const busy = status === "initializing" || status === "registering";
     const titles = { initializing: "Initializing device...", registering: "Registering device...", "ownership-mismatch": "Device ownership mismatch", "permission-denied": "Permission denied", "connection-failed": "Temporary connection failure", failed: "Device registration failed" };
     if (screen === "guide" && canOpenScreen(screen, permissions)) return authorizedView(<><TopBar showBack onBack={() => setScreen("menu")} /><UserGuideScreen /></>);
-    return authorizedView(<div className="menu-container"><div className="menu-card" role={busy ? "status" : "alert"}>
+    return authorizedView(<div className="menu-container"><div className="menu-card">
       <h2>{!online ? "Device registration requires a connection" : titles[status]}</h2>
-      <p>{initialization.message || "Verifying this browser and its device registration with Firebase."}</p>
+      <Message severity={busy ? "info" : "error"}>{initialization.message || "Verifying this browser and its device registration with Firebase."}</Message>
       {!busy && <button className="menu-btn primary" onClick={() => setAttempt(value => value + 1)}>Retry</button>}
       <button className="menu-btn" onClick={() => setScreen("guide")}>How to Use</button>
       <button className="menu-btn history" onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign out</button>
@@ -195,7 +196,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
   async function retireCurrentRegistration() {
     if (retirementLock.current || screen !== "menu" || !deviceReady || !device?._serverVerified || device.mode !== "standby" || tabGranted !== true || !online) return;
     const block = updateGate.reason();
-    if (block) { setRetireMessage(block); return; }
+    if (block) { setRetireMessage(feedback(block)); return; }
     if (!window.confirm("Retire this device registration? This checks the local recovery store and permanently closes this registration. No local recovery records will be discarded. Use another device to continue application access.")) return;
     retirementLock.current = true; setRetiring(true); setRetireMessage("");
     try {
@@ -203,9 +204,9 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
         uid: user.uid, deviceId, verifyLocal: () => verifyLocalRetirement(recoveryScope),
         isCurrent: () => retirementMounted.current && auth.currentUser?.uid === user.uid && getDeviceId() === deviceId && tabGranted === true
       }));
-      setRetireMessage("Registration retired. Sign out or close this browser.");
+      setRetireMessage(feedback("Registration retired. Sign out or close this browser.", "success"));
     } catch (error) {
-      setRetireMessage(error.code === "permission-denied" ? "Retirement rejected by the server. Verify assignment removal and ask the Admin to complete any Primary handover and mandatory Pull before retrying." : error.message || "Device retirement failed.");
+      setRetireMessage(feedback(error.code === "permission-denied" ? "Retirement rejected by the server. Verify assignment removal and ask the Admin to complete any Primary handover and mandatory Pull before retrying." : error.message || "Device retirement failed."));
     } finally { retirementLock.current = false; setRetiring(false); }
   }
   if (retiring) return authorizedView(<div className="menu-container"><div className="menu-card" role="status"><h2>Verifying retirement...</h2><p>Checking local recovery and server authority. Do not close this page.</p></div></div>);

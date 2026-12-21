@@ -17,6 +17,7 @@ export default function ScoreboardLayout({
   pause,
   resume,
   manualSync,
+  operatorMessage,
   isServingPlayer,
   setPopup,
   announceMatchResult,
@@ -96,6 +97,7 @@ export default function ScoreboardLayout({
           announceScore={announceScore}
           canAnnounce={canAnnounce}
           manualSync={manualSync}
+          operatorMessage={operatorMessage}
           pause={pause}
           resume={resume}
           deviceMode={device?.mode}

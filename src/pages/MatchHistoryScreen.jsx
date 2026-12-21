@@ -19,7 +19,7 @@ export default function MatchHistoryScreen() {
   useEffect(() => {
     let cancelled = false;
     listTournaments().then(items => { if (!cancelled) setTournaments(items); })
-      .catch(error => { if (!cancelled) setError(operationErrorMessage(error, "load tournaments")); });
+      .catch(error => { if (!cancelled) setError({ message: operationErrorMessage(error, "load tournaments"), list: true }); });
     return () => { cancelled = true; };
   }, [attempt]);
 
@@ -42,13 +42,14 @@ export default function MatchHistoryScreen() {
         }
         setLoaded({ tournamentId, game: snap.data()?.gameState || null, results: sortMatchResultsNewestFirst([...unique.values()]) });
       } catch (err) {
-        if (!cancelled) setError(operationErrorMessage(err, "load match history"));
+        if (!cancelled) setError({ message: operationErrorMessage(err, "load match history"), tournamentId });
       }
     }
     loadHistory();
     return () => { cancelled = true; };
   }, [tournamentId, attempt]);
 
+  const visibleError = error?.list || error?.tournamentId === tournamentId ? error.message : "";
   const data = loaded?.tournamentId === tournamentId ? loaded : null;
   const results = data?.results || [];
   const conflictingFinals = results.filter(item => getTournamentMatchRound(item) === "F").length > 1;
@@ -63,10 +64,10 @@ export default function MatchHistoryScreen() {
         {!tournamentId && <option value="">Choose tournament</option>}
         {tournaments.map(item => <option key={item.id} value={item.id}>{item.name}{item.id === activeTournament?.id ? " (Active)" : ""}</option>)}
       </select></label>
-      {error && <p role="alert">{error} {data && "Showing previously loaded history."} <button onClick={() => { setError(""); setAttempt(n => n + 1); }}>Retry</button></p>}
-      {tournamentId && !data && !error && <p>Loading match history…</p>}
+      {visibleError && <p role="alert">{visibleError} {data && "Showing previously loaded history."} <button onClick={() => { setError(""); setAttempt(n => n + 1); }}>Retry</button></p>}
+      {tournamentId && !data && !visibleError && <p>Loading match history…</p>}
       {data && <>
-        {conflictingFinals && <p role="alert">Multiple historical Final results exist. Original identities are shown for review.</p>}
+        {conflictingFinals && <p className="ui-message--warning" role="status">Multiple historical Final results exist. Original identities are shown for review.</p>}
         <label>Match <select aria-label="Match history" value={result?.id || ""} onChange={e => setSelectedMatch(e.target.value)}>
           <option value="">Current / most recent live state</option>
           {results.map(item => <option key={item.id} value={item.id}>{labelFor(item)} · {item.teamAName || "Team A"} vs {item.teamBName || "Team B"}</option>)}

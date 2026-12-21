@@ -103,16 +103,17 @@ export default function ResultsScreen({ publicView = false }) {
         <ActiveTournamentBanner tournament={selectedTournament} viewed />
 
         <h1 className="results-title">TOURNAMENT RESULTS</h1>
-        {listError && <p role="alert">{listError}</p>}
-        {resultError?.tournamentId === selectedTournamentId && <p role="alert">{resultError.message} {results.length > 0 && "Showing previously loaded results, not a fresh confirmation."}</p>}
-        {(listError || resultError?.tournamentId === selectedTournamentId) && <button onClick={() => { setListError(""); setResultError(null); setAttempt(n => n + 1); }}>Retry</button>}
         {selectedTournamentId && loadedResults?.tournamentId !== selectedTournamentId && resultError?.tournamentId !== selectedTournamentId && <p role="status">Loading match results...</p>}
         {!selectedTournamentId && !listError && <p role="status">Select an available tournament to view results.</p>}
         {loadedResults?.tournamentId === selectedTournamentId && selectedTournamentId && !results.length && !resultError && <p>No completed match results recorded.</p>}
-        {availableTournaments.length > 0 && <select value={selectedTournamentId || ""} onChange={(e) => setSelectedTournamentId(e.target.value)} aria-label="Tournament history">
+        {availableTournaments.length > 0 && <select value={selectedTournamentId || ""} onChange={(e) => { setSelectedTournamentId(e.target.value); setResultError(null); }} aria-label="Tournament history">
           {availableTournaments.map((t) => <option key={t.id} value={t.id}>{t.name}{t.id === activeTournament?.id ? " (Active)" : ""}</option>)}
         </select>}
-        {conflictingFinals.length > 1 && <div className="round-info" role="alert">Multiple historical Final results exist. Their original identities are shown for review.</div>}
+        {listError && <p role="alert">{listError}</p>}
+        {resultError?.tournamentId === selectedTournamentId && <p role="alert">{resultError.message} {results.length > 0 && "Showing previously loaded results, not a fresh confirmation."}</p>}
+        {(listError || resultError?.tournamentId === selectedTournamentId) && <button onClick={() => { setListError(""); setResultError(null); setAttempt(n => n + 1); }}>Retry</button>}
+
+        {conflictingFinals.length > 1 && <div className="round-info ui-message--warning" role="status">Multiple historical Final results exist. Their original identities are shown for review.</div>}
         {Object.entries(groupedResults).map(([round, matches]) => (
             <div key={round} className="round-section">
                 <h2 className="round-title">{round}</h2>

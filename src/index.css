@@ -1748,3 +1748,35 @@ button:hover {
 
 .profile-device-model { min-width: 0; overflow-wrap: anywhere; }
 .profile-device-model small { display: block; }
+
+/* Phase 10I: shared semantic feedback; the existing layout and action gates remain unchanged. */
+:root {
+  --message-error: #ff9da7;
+  --message-warning: #ffd080;
+  --message-success: #91e6b3;
+  --message-info: #a9d5ff;
+}
+.ui-message, [role="alert"] {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.45;
+  font-size: .9rem;
+}
+.ui-message { display: flex; align-items: flex-start; gap: .45rem; margin: .35rem 0; text-align: left; color: var(--message-error); }
+.ui-message-body { flex: 1 1 0; min-width: 0; }
+.ui-message-icon { flex: 0 0 1.15em; height: 1.15em; line-height: 1.05; text-align: center; border: 1px solid currentColor; border-radius: 50%; font-weight: 700; margin-top: .18em; }
+.ui-message-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ui-message--error, [role="alert"] { color: var(--message-error) !important; }
+.ui-message--warning { color: var(--message-warning) !important; }
+.ui-message--success { color: var(--message-success) !important; }
+.ui-message--info { color: var(--message-info) !important; }
+.ui-message ul { margin: 0; padding-inline-start: 1.1rem; }
+.ui-message button { max-width: 100%; white-space: normal; }
+.ui-message-field { margin-top: .2rem; font-weight: normal; }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--message-error) !important; box-shadow: 0 0 0 1px var(--message-error); }
+input[aria-invalid="true"]:focus-visible, select[aria-invalid="true"]:focus-visible { outline: 2px solid var(--message-error); outline-offset: 2px; }
+.ui-field { display: grid; gap: .15rem; min-width: 0; }
+.ui-field > input, .ui-field > select { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.ui-action-feedback { grid-column: 1 / -1; flex-basis: 100%; }

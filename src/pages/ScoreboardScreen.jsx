@@ -1,3 +1,4 @@
+import Message, { feedback } from "../components/Message.js";
 import { useDispatch, useSelector } from 'react-redux';
 import { addPoint, confirmThirdSetSwap, loadFullState, pauseMatch, reset, resumeMatch, startMatch, startNewMatch, swapPlayers, undo } from '../redux/gameSlice';
 import { useEffect, useState, useRef, useCallback } from 'react';
@@ -219,6 +220,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     setVerifiedLiveTournament(null);
     setPullDetails(null);
     setPullError("");
+    setOperatorMessage("");
     setPullStatus("confirmed");
     setHydrated(false);
     dispatch(reset());
@@ -923,19 +925,20 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   async function handleStartNewMatch() {
     return protectUpdateOperation("new match preparation", async () => {
     if (preparationLock.current) return;
-    if (pendingResultDeleteRef.current || unresolved(journalRef.current?.get())) { setOperatorMessage("Finish result deletion and resolve local recovery before preparing another match."); return; }
+    setOperatorMessage(feedback("", "error", "new"));
+    if (pendingResultDeleteRef.current || unresolved(journalRef.current?.get())) { setOperatorMessage(feedback("Finish result deletion and resolve local recovery before preparing another match.", "error", "new")); return; }
     if (!authorityMatchesDevice || !isPrimaryPullConfirmed(device, activeTournament?.id)) {
-      setOperatorMessage("Pull and confirm the latest match state before starting a new match.");
+      setOperatorMessage(feedback("Pull and confirm the latest match state before starting a new match.", "error", "new"));
       return;
     }
     if (!canStartNewMatch) {
-      setOperatorMessage("The previous match result is not confirmed yet. Retry saving it before starting the next match.");
+      setOperatorMessage(feedback("The previous match result is not confirmed yet. Retry saving it before starting the next match.", "error", "new"));
       return;
     }
     preparationLock.current = true;
     try {
-    try { await journalRef.current?.flush(); } catch { setOperatorMessage("Local recovery storage is not confirmed."); return; }
-    if (!primaryReady || unresolved(journalRef.current?.get())) { setOperatorMessage("Primary or recovery safety changed. Verify the assignment and resolve recovery."); return; }
+    try { await journalRef.current?.flush(); } catch { setOperatorMessage(feedback("Local recovery storage is not confirmed.", "error", "new")); return; }
+    if (!primaryReady || unresolved(journalRef.current?.get())) { setOperatorMessage(feedback("Primary or recovery safety changed. Verify the assignment and resolve recovery.", "error", "new")); return; }
     const completedIdentity = game.prematch?.tournamentMatchId || game.prematch?.matchId || null;
     obsoleteRemoteIdentityRef.current = completedIdentity;
     // reset local scoring engine
@@ -944,7 +947,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     queueMatchState(store.getState().game);
     savedResultKeyRef.current = null;
     setResultSyncStatus("none");
-    setOperatorMessage("New match preparation started locally. Wait for synchronization.");
+    setOperatorMessage(feedback("New match preparation started locally. Wait for synchronization.", "info", "new"));
     } finally { preparationLock.current = false; }
     });
   }
@@ -957,9 +960,10 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
 
   async function manualPull() {
     return protectUpdateOperation("manual Pull", async () => {
+    setOperatorMessage(feedback("", "error", "pull"));
     const journal = journalRef.current;
     if (!primaryReady || unresolved(journal?.get())) {
-      setOperatorMessage("Resolve pending local recovery and verify Primary authority before pulling.");
+      setOperatorMessage(feedback("Resolve pending local recovery and verify Primary authority before pulling.", "error", "pull"));
       return;
     }
     try {
@@ -969,18 +973,19 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       });
       if (journalRef.current !== journal) return;
       journal.initialize(store.getState().game, result.authorityEpoch, result.game, true);
-      setOperatorMessage("Latest match state pulled from the server.");
-    } catch (error) { setOperatorMessage(operationErrorMessage(error, "pull the latest state")); }
+      setOperatorMessage(feedback("Latest match state pulled from the server.", "success", "pull"));
+    } catch (error) { setOperatorMessage(feedback(operationErrorMessage(error, "pull the latest state"), "error", "pull")); }
 
     });
   }
 
   async function resolveRecovery(discard = false) {
     return protectUpdateOperation("recovery resolution", async () => {
+    setOperatorMessage(feedback("", "error", "recovery"));
     const journal = journalRef.current;
     const record = journal?.get();
     const remote = remoteRecoveryRef.current;
-    if (!journal || !remote?.verified || !tabGranted || !navigator.onLine) { setOperatorMessage("Recovery requires a verified server state, connection and authorized tab."); return; }
+    if (!journal || !remote?.verified || !tabGranted || !navigator.onLine) { setOperatorMessage(feedback("Recovery requires a verified server state, connection and authorized tab.", "error", "recovery")); return; }
     if (discard) {
       if (!confirmAction("Discard this local recovery copy? Unsynchronized points or result operations will be lost.")) return;
       await journal.discard();
@@ -994,7 +999,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       verified: remote.verified && device?._serverVerified && activeTournament?._serverVerified,
       pullConfirmed: isPrimaryPullConfirmed(device, activeTournament.id),
     });
-    if (!["resume", "equal"].includes(verdict)) { setOperatorMessage("Recovery cannot be restored because its lineage or authority is not verified. Review the local and server states."); return; }
+    if (!["resume", "equal"].includes(verdict)) { setOperatorMessage(feedback("Recovery cannot be restored because its lineage or authority is not verified. Review the local and server states.", "error", "recovery")); return; }
     // A journaled deletion before Undo was committed must not delete a result
     // while the local match is still completed.
     if (record.resultOperation?.type === "delete" && record.game.matchFinished) {
@@ -1021,7 +1026,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   const tournamentMessage = tournamentWaitingMessage(activeTournament, tournamentError, device?.permissions?.includes("admin"));
   if (!activeTournament) return <div className="round-info" role={tournamentError ? "alert" : "status"}>{tournamentMessage}<GuideHelp sectionId="display-connection" label="Troubleshoot tournament connection" /></div>;
   if (!hydrated && device?.mode !== "standby") {
-    return <div role="status">{liveConnectionMessage(liveReadStatus) || "Verifying local recovery and restoring match state…"}</div>
+    return <div role={["error", "permission-denied"].includes(liveReadStatus) ? "alert" : "status"}>{liveConnectionMessage(liveReadStatus) || "Verifying local recovery and restoring match state…"}</div>
   }
   const readOnlyDevice = device?.mode !== "primary";
   const restriction = readOnlyDescription(device);
@@ -1047,7 +1052,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       {tabGranted && device?.mode === "primary" && recoveryView.stage === "clean" && !primaryAssignmentPending && <div role="status">Waiting for server-verified device, active tournament and live state.</div>}
       {tabGranted && recoveryLoaded && <div role="status">Local recovery: {localSaveStatus} · Cloud: {localRecord?.pendingLive ? "pending local state" : passiveStandby ? "score synchronization inactive" : syncStatus}{localRecord?.resultOperation ? " · Pending result " + localRecord.resultOperation.type : ""}</div>}
       {localSaveStatus === "failed" && <div role="alert">Local recovery could not be saved. Do not close or refresh. <button onClick={() => journalRef.current?.flush().catch(console.error)}>Retry local storage</button></div>}
-      {blockedRecovery && <div className="primary-pull-panel warning" role="alert">
+      {blockedRecovery && <div className="primary-pull-panel error" role="alert">
         <strong>Local recovery: {recoveryView.stage}. Scoring and publishing are locked.</strong>
         <GuideHelp sectionId="recovery-conflict" label="Recovery conflict help" />
         <p>{recoveryView.stage === "authority-conflict" ? "Primary ownership, epoch or mandatory Pull no longer matches the local copy." :
@@ -1058,8 +1063,9 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
         {recoveryServerInfo && <p>Server match: {recoveryServerInfo.match || "Unselected"} · Score {recoveryServerInfo.score?.teamA ?? "-"}–{recoveryServerInfo.score?.teamB ?? "-"} · Revision {recoveryServerInfo.revision ?? "none"} · Epoch {recoveryServerInfo.epoch ?? "none"}</p>}
         <button onClick={() => setInspectLocal(value => !value)}>Inspect local recovery</button>
         {inspectLocal && localRecord?.game && <><p>Local score: {localRecord.game.score?.teamA}–{localRecord.game.score?.teamB} · Revision {localRecord.game.revision} · Epoch {localRecord.epoch}</p>{localRecord.game.score && <MatchHistoryView game={localRecord.game} />}</>}
-        {["resume", "equal"].includes(recoveryView.stage) && <button onClick={() => resolveRecovery().catch(error => setOperatorMessage(operationErrorMessage(error, "restore recovery")))}>Restore and resume verified recovery</button>}
-        {recoveryView.stage !== "storage-error" && <button onClick={() => resolveRecovery(true).catch(error => setOperatorMessage(operationErrorMessage(error, "resolve recovery")))}>Discard local copy</button>}
+        {["resume", "equal"].includes(recoveryView.stage) && <button onClick={() => resolveRecovery().catch(error => setOperatorMessage(feedback(operationErrorMessage(error, "restore recovery"), "error", "recovery")))}>Restore and resume verified recovery</button>}
+        {recoveryView.stage !== "storage-error" && <button onClick={() => resolveRecovery(true).catch(error => setOperatorMessage(feedback(operationErrorMessage(error, "resolve recovery"), "error", "recovery")))}>Discard local copy</button>}
+        {operatorMessage?.target === "recovery" && <Message severity={operatorMessage.severity}>{operatorMessage.text}</Message>}
       </div>}
       {primaryPullStage === "pull" && (
         <div className="primary-pull-panel" role="alert">
@@ -1068,7 +1074,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           <button className="utility-btn" onClick={handlePullLatestMatch} disabled={tabGranted !== true || unresolved(localRecord) || pullStatus === "pulling" || pullStatus === "confirming"}>
             {pullStatus === "pulling" ? "Pulling…" : pullStatus === "confirming" ? "Confirming…" : "Pull Latest Match State"}
           </button>
-          {pullError && <div className="sync-status">{pullError}</div>}
+          {pullError && <Message>{pullError}</Message>}
         </div>
       )}
       {primaryPullStage === "confirm" && (
@@ -1078,7 +1084,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           <button className="utility-btn" onClick={confirmPulledState} disabled={tabGranted !== true || pullStatus === "confirming"}>
             {pullStatus === "confirming" ? "Confirming…" : "Confirm Restored State"}
           </button>
-          {pullError && <div className="sync-status">{pullError}</div>}
+          {pullError && <Message>{pullError}</Message>}
         </div>
       )}
       {primaryPullStage === "ready" && primaryReady && (
@@ -1097,8 +1103,8 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           <strong>{restriction.title}</strong> {restriction.guidance}
         </div>
       )}
-      {operatorMessage && <div className="primary-pull-panel" role="status">{operatorMessage}</div>}
-      {staleLocalWarning && <div className="primary-pull-panel warning" role="alert">{staleLocalWarning}</div>}
+      {operatorMessage?.target === "new" && operatorMessage.severity !== "error" && game.matchStatus === "idle" && !game.prematch?.matchId && <Message severity={operatorMessage.severity}>{operatorMessage.text}</Message>}
+      {staleLocalWarning && <Message severity="warning">{staleLocalWarning}</Message>}
 
         {!blockedRecovery && showCourt && <ScoreboardLayout
           game={game}
@@ -1114,6 +1120,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
            pause={handlePause}
            resume={handleResume}
           manualSync={manualPull}
+          operatorMessage={operatorMessage}
           syncStatus={syncStatus}
           resultSyncStatus={resultSyncStatus}
           onRetrySync={retryMatchSynchronization}

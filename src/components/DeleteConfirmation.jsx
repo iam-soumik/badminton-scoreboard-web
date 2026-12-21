@@ -10,7 +10,7 @@ export default function DeleteConfirmation({ selection, busy, onCancel, onDelete
     <p><strong>{selection.name}</strong><br />{selection.email || "Email not recorded"}</p>
     <p>{selection.details}</p>
     <p>Last recorded activity: {selection.activity}</p>
-    <p>{selection.kind === "device" ? "This device registration will be revoked and retained for review. It cannot reuse this registration or receive an assignment." : "Application access for this account and all its devices will be revoked. The Firebase Authentication account will remain."} Historical data and local recovery journals are preserved.</p>
+    <p className="ui-message--warning">{selection.kind === "device" ? "This device registration will be revoked and retained for review. It cannot reuse this registration or receive an assignment." : "Application access for this account and all its devices will be revoked. The Firebase Authentication account will remain."} Historical data and local recovery journals are preserved.</p>
     <div className="admin-actions"><button autoFocus disabled={busy} onClick={onCancel}>Cancel</button><button className="action-delete" disabled={busy} onClick={onDelete}>{busy ? "Deleting..." : "Delete"}</button></div>
   </dialog>;
 }

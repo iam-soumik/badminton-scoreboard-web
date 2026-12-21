@@ -1,3 +1,4 @@
+import Message, { feedback, fieldAttributes, focusField } from "../components/Message.js";
 import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useEffect, useRef, useState } from "react";
 import { createTournament, useActiveTournament, listTournaments, setActiveTournament, updateTournament } from "../utils/tournament";
@@ -18,28 +19,28 @@ export default function TournamentManagementScreen({ device, permissions, recove
   const admin = permissions ? permissions.admin : device?.permissions ? device.permissions.includes("admin") : device?.role === "admin";
   const [repairStartingRound, setRepairStartingRound] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(null);
   useNavigationRisk("draft", () => (Object.keys(edits).length || repairStartingRound) ? "Unsaved form changes may be lost if you leave." : "");
 
   const refresh = async () => {
     const items = await listTournaments({serverOnly:true});
     setTournaments(items);
   };
-  useEffect(() => { refresh().catch((error) => setMessage(error.message)); }, []);
+  useEffect(() => { refresh().catch((error) => setMessage(feedback(error.message, "error", "list"))); }, []);
 
   const editingTournament = tournaments.find(t => t.id === editingId);
   const configurationIssue = getStartingRoundIssue(editingTournament);
-  const change = (key, value) => { setForm(current => ({ ...current, [key]: value })); setEdits(current => ({ ...current, [key]: value })); };
-  const edit = (t) => { setEditingId(t.id); setForm({ ...initial, ...t }); setEdits({}); setRepairStartingRound(false); setMessage(""); };
-  const reset = () => { setEditingId(null); setForm(initial); setEdits({}); setRepairStartingRound(false); };
+  const change = (key, value) => { setForm(current => ({ ...current, [key]: value })); setEdits(current => ({ ...current, [key]: value })); setMessage(current => current?.target === "form" && (!current.field || (current.field === key && String(value).trim())) ? null : current); };
+  const edit = (t) => { setEditingId(t.id); setForm({ ...initial, ...t }); setEdits({}); setRepairStartingRound(false); setMessage(null); };
+  const reset = () => { setEditingId(null); setForm(initial); setEdits({}); setRepairStartingRound(false); setMessage(current => current?.target === "form" ? null : current); };
 
   async function save(event) {
     return protectUpdateOperation("tournament configuration", async () => {
     event.preventDefault();
     if (lock.current) return;
-    if (!admin) return setMessage("Approved Admin authorization required.");
-    if ((!editingId || Object.hasOwn(edits,"name")) && !form.name?.trim()) return setMessage("Tournament name is required");
-    lock.current=true; setBusy(true); setMessage("");
+    if (!admin) return setMessage(feedback("Approved Admin authorization required.", "error", "form"));
+    if ((!editingId || Object.hasOwn(edits,"name")) && !form.name?.trim()) { setMessage(feedback("Tournament name is required", "error", "form", "name")); focusField(event.currentTarget, "name"); return; }
+    lock.current=true; setBusy(true); setMessage(null);
     try {
       const payload = editingId ? { ...edits } : { ...form, firstRound: getStartingRound(form.teamCount) };
       if (editingId) await updateTournament(editingId, payload, { repairStartingRound, assertLocalSafe: async () => {
@@ -47,8 +48,8 @@ export default function TournamentManagementScreen({ device, permissions, recove
         if ((await listRecoveryRecords(recoveryScope, { includePreviousDevices: true })).some(r => r.scope?.tournamentId === editingId && (unresolved(r) || r.inFlight))) throw new Error("Resolve local recovery for this tournament before changing its configuration.");
       } });
       else await createTournament(payload);
-      reset(); await refresh(); setMessage("Tournament saved");
-    } catch (error) { setMessage(operationErrorMessage(error,"save tournament")); }
+      reset(); await refresh(); setMessage(feedback("Tournament saved", "success", "form"));
+    } catch (error) { setMessage(feedback(operationErrorMessage(error,"save tournament"), "error", "form")); }
     finally { lock.current=false; setBusy(false); }
 
     });
@@ -58,10 +59,10 @@ export default function TournamentManagementScreen({ device, permissions, recove
     return protectUpdateOperation("tournament switching", async () => {
     if (lock.current) return;
     if (!admin) {
-      setMessage("Tournament switching requires an authorized Admin device.");
+      setMessage(feedback("Tournament switching requires an authorized Admin device.", "error", id));
       return;
     }
-    lock.current=true; setBusy(true); setMessage("");
+    lock.current=true; setBusy(true); setMessage(null);
     try {
       if (!tabGranted) throw new Error("Tournament switching is unavailable in this tab.");
       if (!recoveryScope) throw new Error("Local recovery scope is not verified. Reopen the authorized tab.");
@@ -69,9 +70,9 @@ export default function TournamentManagementScreen({ device, permissions, recove
         const reason = await inspectRecoveryForUpdate();
         if (reason) throw new Error("Tournament switching is blocked: " + reason.replace("before updating", "before switching"));
       } });
-      setMessage("Active tournament updated");
+      setMessage(feedback("Active tournament updated", "success", id));
     } catch (error) {
-      setMessage(operationErrorMessage(error,"switch tournament"));
+      setMessage(feedback(operationErrorMessage(error,"switch tournament"), "error", id));
     }
     finally { lock.current=false; setBusy(false); }
 
@@ -81,11 +82,9 @@ export default function TournamentManagementScreen({ device, permissions, recove
   return <div className="tournament-screen">
     <div className="tournament-card">
       <h2>Tournament Management</h2>
-      {message && <div className="round-info" role="status">{message}</div>}
       <p>Metadata (name, edition, venue, date) can be edited without changing scoring. Structural changes require a safe, unused configuration.</p>
-      {!tabGranted && <p role="status">Tournament switching requires the authorized tab.</p>}
       <form onSubmit={save}>
-        <label>Tournament name<input placeholder="e.g. Nasibpur Brahminpara Open" value={form.name} onChange={(e) => change("name", e.target.value)} /></label>
+        <label>Tournament name<input aria-label="Tournament name" name="name" {...fieldAttributes("tournament-name-error", message?.field === "name")} placeholder="e.g. Nasibpur Brahminpara Open" value={form.name} onChange={(e) => change("name", e.target.value)} />{message?.field === "name" && <Message id="tournament-name-error" className="ui-message-field">{message.text}</Message>}</label>
         <label>Edition<input placeholder="e.g. 15" value={form.edition} onChange={(e) => change("edition", e.target.value)} /></label>
         <label>Venue<input placeholder="Venue name" value={form.venue} onChange={(e) => change("venue", e.target.value)} /></label>
         <label>Date<input type="date" value={form.date} onChange={(e) => change("date", e.target.value)} /></label>
@@ -98,16 +97,22 @@ export default function TournamentManagementScreen({ device, permissions, recove
         <div className="round-info">First Round: <b>{editingTournament && !repairStartingRound && Number(editingTournament.teamCount) === Number(form.teamCount) ? editingTournament.firstRound || "Missing" : getStartingRound(form.teamCount) || "Unsupported"}</b></div>
         {configurationIssue && <div className="round-info" role="alert">{configurationIssue}<label><input type="checkbox" checked={repairStartingRound} onChange={e => setRepairStartingRound(e.target.checked)} /> Correct starting round explicitly (only before bracket activity)</label></div>}
         <div className="form-buttons"><button type="submit" disabled={busy || !admin}>{editingId ? "Update Tournament" : "Create Tournament"}</button>{editingId && <button type="button" onClick={reset}>Cancel</button>}</div>
+        {!admin && <Message>Approved Admin authorization required.</Message>}
+        {message?.target === "form" && !message.field && <Message severity={message.severity}>{message.text}</Message>}
       </form>
     </div>
     <div className="tournament-card">
       <h2>Created Tournaments</h2>
+      {message?.target === "list" && <Message>{message.text}</Message>}
       {tournaments.length === 0 && <p>No tournaments created yet.</p>}
       {sortTournaments(tournaments, activeId).map((t) => <div className="team-card" key={t.id}>
         <div className="team-name-registration">{t.name} {activeId === t.id && <strong>(ACTIVE)</strong>}</div>
         <div className="tournament-meta">{t.edition || ""} {t.venue ? `• ${t.venue}` : ""} {t.date ? `• ${t.date}` : ""}</div>
         {getStartingRoundIssue(t) && <div className="round-info" role="alert">{getStartingRoundIssue(t)}</div>}
         <div className="team-actions"><button className="edit-btn" onClick={() => edit(t)}>Edit</button>{activeId !== t.id && <button onClick={() => makeActive(t.id)} disabled={busy || !admin || !tabGranted}>Make Active</button>}</div>
+        {activeId !== t.id && !admin && <Message>Approved Admin authorization required.</Message>}
+        {activeId !== t.id && admin && !tabGranted && <Message>Tournament switching requires the authorized tab.</Message>}
+        {message?.target === t.id && (message.severity !== "error" || activeId !== t.id) && <Message severity={message.severity}>{message.text}</Message>}
       </div>)}
     </div>
   </div>;

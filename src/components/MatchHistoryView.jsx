@@ -26,10 +26,10 @@ export default function MatchHistoryView({ game, onClose, isPopup }) {
         </div>
         <p>{rallies.length} recorded rallies of {history.rallyCount ?? rallies.length} · {rows.length} state entries ({rows.filter(row => row.initial).length} initial)</p>
         {Boolean(game.setResults?.length) && <p>Game scores: {game.setResults.map(score => `${score.teamA}-${score.teamB}`).join(" | ")}</p>}
-        {!history.historyComplete && <p role="status">Complete rally history is unavailable for this older or partially recorded match. Available records are shown below.</p>}
-        {missingInitial.length > 0 && <p role="status">Initial state unavailable for game(s) {missingInitial.join(", ")}.</p>}
+        {!history.historyComplete && <p className="ui-message--warning" role="status">Complete rally history is unavailable for this older or partially recorded match. Available records are shown below.</p>}
+        {missingInitial.length > 0 && <p className="ui-message--warning" role="status">Initial state unavailable for game(s) {missingInitial.join(", ")}.</p>}
         {rows.some(row => row.reconstructed || row.legacy) && <p>* Reconstructed from available historical data; original start timestamps or post-rally court records may be unavailable.</p>}
-        {rows.some(row => !row.courtState) && <p role="status">Some historical court states cannot be reliably reconstructed.</p>}
+        {rows.some(row => !row.courtState) && <p className="ui-message--warning" role="status">Some historical court states cannot be reliably reconstructed.</p>}
         <div className="set-filter">
           <button className={activeSet === "all" ? "active" : ""} onClick={() => setSelectedSet("all")}>All Games</button>
           {games.map(number => <button key={number} className={activeSet === String(number) ? "active" : ""} onClick={() => setSelectedSet(String(number))}>Game {number}</button>)}
