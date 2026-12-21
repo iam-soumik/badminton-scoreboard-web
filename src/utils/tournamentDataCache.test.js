@@ -205,7 +205,7 @@ test("7 actual Prematch handlers select from the cache, reject stale Start and n
   const f=ready(), e=createScoringEngine(), actions=[];
   const source=readFileSync(new URL("../components/PrematchPanel.jsx",import.meta.url),"utf8");
   const code=transformSync(source,{loader:"jsx",jsx:"automatic",format:"cjs"}).code;
-  const require=createRequire(import.meta.url), module={exports:{}};
+  const require=createRequire(new URL("../components/PrematchPanel.jsx", import.meta.url)), module={exports:{}};
   const dispatch=action=>{actions.push(action.type); if(action.type==="load") e.loadPrematchData(action.payload); if(action.type==="start") e.startMatch();};
   const mockRequire=name=>{
     if(name==="react") return {useState:value=>[value,()=>{}]};

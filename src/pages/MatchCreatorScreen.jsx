@@ -48,12 +48,26 @@ function TournamentMatchCreator({ tournament, canDelete }) {
   const priorReady = firstRound !== "SUPER32" || round === firstRound || Boolean(priorWinners);
   const winnerEntries = round === firstRound ? [] : getRoundWinnerTeams(previousRound, results, matches, teams);
   const roundTeams = round === firstRound ? teams : winnerEntries.filter(entry => entry.team).map(entry => entry.team);
-  const teamOptions = [...roundTeams].sort((a, b) => a.teamName.localeCompare(b.teamName));
   const label = final ? "Final" : form.label;
   const teamAId = automaticFinal ? slots.teamA?.id || "" : form.teamAId;
   const teamBId = automaticFinal ? slots.teamB?.id || "" : form.teamBId;
   const usedLabels = matches.filter(m => getTournamentMatchRound(m) === round && m.id !== editingId);
-  const teamUsed = id => usedLabels.some(m => m.teamAId === id || m.teamBId === id);
+  // This cache is already scoped to the active tournament. Reserve participants
+  // by immutable ID for this round only, including completed matches and byes.
+  // The match being edited is excluded from usedLabels above.
+  const occupiedTeamIds = new Set(usedLabels.flatMap(m => [m.teamAId, m.teamBId]).filter(Boolean));
+  const selectionPool = automaticFinal ? [slots.teamA, slots.teamB].filter(Boolean) : roundTeams;
+  const teamOptions = [...new Map(selectionPool.filter(t => t?.id && !occupiedTeamIds.has(t.id)).map(t => [t.id, t])).values()]
+    .sort((a, b) => a.teamName.localeCompare(b.teamName));
+  const eligibleIds = new Set(teamOptions.map(t => t.id));
+  const unavailable = id => Boolean(id && !eligibleIds.has(id));
+  const selectionRestriction = id => occupiedTeamIds.has(id) ? "Team already used in this round. Select another team." :
+    "Selected team is no longer eligible for this round. Select another team.";
+  const availabilityIssue = ready && !automaticFinal && teamOptions.length < 2
+    ? teamOptions.length === 1 ? "Only one eligible team remains in this round. Two distinct teams are required."
+      : roundTeams.length ? "No eligible teams remain. All available teams are already assigned to matches in this round."
+        : round === firstRound ? "No eligible teams are registered for this tournament." : "No eligible previous-round winners are available yet."
+    : "";
   const duplicate = final ? finalExists : usedLabels.some(m => getTournamentMatchSequence(m) === getTournamentMatchSequence({ label }));
   const saveBlocks = [
     configurationIssue,
@@ -67,6 +81,8 @@ function TournamentMatchCreator({ tournament, canDelete }) {
     !label && "Select a match number.",
     (!teamAId || !teamBId) && "Select both teams.",
     teamAId && teamAId === teamBId && "Select two distinct teams.",
+    unavailable(teamAId) && selectionRestriction(teamAId),
+    unavailable(teamBId) && selectionRestriction(teamBId),
     automaticFinal && !slots.ready && "Confirm both Semi Final winners."
   ].filter(Boolean);
   const canSave = saveBlocks.length === 0;
@@ -99,15 +115,32 @@ function TournamentMatchCreator({ tournament, canDelete }) {
   }
 
   const labelError = duplicate ? "This match number is already used." : !label ? "Select a match number." : "";
-  const teamError = (!teamAId || !teamBId) ? "Select both teams." : teamAId === teamBId ? "Select two distinct teams." : "";
-  const teamErrorField = !teamAId ? "teamAId" : "teamBId";
-  const inlineBlocks = saveBlocks.filter(reason => reason !== labelError && reason !== teamError && reason !== configurationIssue && reason !== conflict && reason !== "A match operation is in progress." && reason !== "Refresh tournament data and wait for server confirmation." && !(final && reason === labelError));
+  const teamErrors = {
+    teamAId: unavailable(teamAId) ? selectionRestriction(teamAId) : !teamAId && !availabilityIssue ? "Select both teams." : "",
+    teamBId: unavailable(teamBId) ? selectionRestriction(teamBId) : teamBId && teamAId === teamBId ? "Select two distinct teams." :
+      teamAId && !teamBId && !availabilityIssue ? "Select both teams." : "",
+  };
+  const inlineBlocks = [...new Set(saveBlocks)].filter(reason => reason !== labelError && !Object.values(teamErrors).includes(reason) &&
+    !(availabilityIssue && reason === "Select both teams.") && reason !== configurationIssue && reason !== conflict &&
+    reason !== "A match operation is in progress." && reason !== "Refresh tournament data and wait for server confirmation.");
   const name = id => teams.find(t => t.id === id)?.teamName || "Unassigned";
-  const teamSelect = (value, field, title) => <label className="management-field">{title}<select {...fieldAttributes("match-error-" + field, Boolean(teamError && teamErrorField === field))} aria-label={title} value={value} disabled={busy || automaticFinal} onChange={e => update({ [field]: e.target.value })}>
-    <option value="">{title}</option>
-    {teamOptions.map(t => <option key={t.id} value={t.id} className={teamUsed(t.id) ? "team-used" : ""}>{t.teamName}</option>)}
-    {value && !teamOptions.some(t => t.id === value) && <option value={value}>{name(value)}</option>}
-  </select>{teamError && teamErrorField === field && <Message id={"match-error-" + field} className="ui-message-field">{teamError}</Message>}</label>;
+  const teamSelect = (value, field, title) => {
+    const opposite = field === "teamAId" ? teamBId : teamAId;
+    const options = teamOptions.filter(t => t.id !== opposite && (!automaticFinal || t.id === value));
+    // A realtime participant change may invalidate a draft selection. Never
+    // inject the stale ID as a selectable fallback; show the reason and require
+    // a new selection. Transaction validation still reads fresh server data.
+    const selected = options.some(t => t.id === value) ? value : "";
+    const reason = teamErrors[field];
+    const describedBy = [reason && "match-error-" + field, availabilityIssue && "match-team-availability"].filter(Boolean).join(" ");
+    return <label className="management-field">{title}<select
+      {...fieldAttributes("match-error-" + field, Boolean(reason))}
+      aria-describedby={describedBy || undefined} aria-label={title}
+      value={selected} disabled={busy || automaticFinal || !ready || !options.length} onChange={e => update({ [field]: e.target.value })}>
+      <option value="">{title}</option>
+      {options.map(t => <option key={t.id} value={t.id}>{t.teamName}</option>)}
+    </select>{reason && <Message id={"match-error-" + field} className="ui-message-field">{reason}</Message>}</label>;
+  };
   const teamDetails = id => {
     const team = teams.find(t => t.id === id);
     const players = Array.isArray(team?.players) ? team.players.join(" / ") : "";
@@ -137,8 +170,9 @@ function TournamentMatchCreator({ tournament, canDelete }) {
       {!final && winnerEntries.some(entry => !entry.team) && <div className="round-info" role="alert">A previous-round winner could not be resolved to a unique team.</div>}
       {teamSelect(teamAId, "teamAId", automaticFinal ? "SF1 winner" : "Select Team A")}
       {teamSelect(teamBId, "teamBId", automaticFinal ? "SF2 winner" : "Select Team B")}
+      {availabilityIssue && <Message id="match-team-availability">{availabilityIssue}</Message>}
       <div className="form-buttons">
-        <button className="save-btn" aria-describedby={inlineBlocks.length ? "match-action-restrictions" : undefined} disabled={!canSave} onClick={() => mutate(editingId ? "update" : "create", editingId)}>{busy ? "Saving..." : editingId ? "Update Match" : "Add Match"}</button>
+        <button className="save-btn" aria-describedby={[availabilityIssue && "match-team-availability", inlineBlocks.length && "match-action-restrictions"].filter(Boolean).join(" ") || undefined} disabled={!canSave} onClick={() => mutate(editingId ? "update" : "create", editingId)}>{busy ? "Saving..." : editingId ? "Update Match" : "Add Match"}</button>
         {editingId && <button className="cancel-btn" disabled={busy} onClick={() => changeRound(round)}>Cancel</button>}
       </div>
       {inlineBlocks.length > 0 && <Message id="match-action-restrictions"><ul>{inlineBlocks.map(reason => <li key={reason}>{reason === "Complete the previous round before creating this match." ? "Complete every earlier round slot (including recorded byes) before configuring this round." : reason}</li>)}</ul></Message>}

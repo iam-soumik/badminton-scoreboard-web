@@ -8,12 +8,13 @@ import { transformWithEsbuild } from "vite";
 import { createScoringEngine } from "../logic/scoringEngine.js";
 import * as utility from "./utility.js";
 
-const require = createRequire(import.meta.url);
 
 // Render the actual layout and center controls; unrelated child panels are
 // replaced with a small observer so the test needs neither Firebase nor a DOM.
 async function loadComponent(name, dependencies) {
-  const source = await readFile(new URL(`../components/${name}.jsx`, import.meta.url), "utf8");
+  const url = new URL(`../components/${name}.jsx`, import.meta.url);
+  const require = createRequire(url);
+  const source = await readFile(url, "utf8");
   const { code } = await transformWithEsbuild(source, `${name}.jsx`, { jsx: "automatic", format: "cjs" });
   const module = { exports: {} };
   new Function("require", "module", "exports", code)(

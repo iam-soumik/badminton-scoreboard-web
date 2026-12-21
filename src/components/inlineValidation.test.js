@@ -1,4 +1,6 @@
 import test from "node:test";
+import process from "node:process";
+import { setImmediate } from "node:timers";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -189,9 +191,10 @@ test("team form links existing validation to player fields, focuses first invali
 
 test("match setup renders inline missing fields; save remains disabled and screen blockers stay near action", () => {
   const h = harness();
+  const matchData = { ...data, teams: { records: [{ id: "a", teamName: "Team A" }, { id: "b", teamName: "Team B" }], status: "ready" } };
   const component = load("../pages/MatchCreatorScreen.jsx", {
     react: h.react, "../utils/useUpdateGate": bypass, "../utils/tournament": { useActiveTournament: () => tournament },
-    "../utils/useTournamentData": { useTournamentData: () => ({ data, cache: { refresh: fail } }) },
+    "../utils/useTournamentData": { useTournamentData: () => ({ data: matchData, cache: { refresh: fail } }) },
     "../utils/tournamentDataCache": cachePolicy, "../utils/utility": utility,
     "../firebase/tournamentMatchManagement": { saveTournamentMatch: fail },
     "../components/ActiveTournamentBanner": empty, "../components/UiIcon": empty, "../components/RoundDisclosure": empty,
@@ -231,3 +234,182 @@ test("responsive feedback markup uses actual shared styles and can export a loca
 });
 
 
+
+function dropdownHarness({ tournament: config = tournament, roster, matches = [], results = [], form, cache, save = fail }) {
+  const h = harness(form ? [form] : []);
+  const snapshot = { teams: { records: roster, status: "ready" }, matches: { records: matches, status: "ready" }, results: { records: results, status: "ready" } };
+  const localCache = cache || { read: () => snapshot, refresh: fail, expect: fail };
+  let currentTournament = config;
+  const component = load("../pages/MatchCreatorScreen.jsx", {
+    react: h.react, "../utils/useUpdateGate": bypass, "../utils/tournament": { useActiveTournament: () => currentTournament },
+    "../utils/useTournamentData": { useTournamentData: id => ({ data: localCache.read(id), cache: localCache }) },
+    "../utils/tournamentDataCache": cachePolicy, "../utils/utility": utility,
+    "../firebase/tournamentMatchManagement": { saveTournamentMatch: save },
+    "../components/ActiveTournamentBanner": empty, "../components/UiIcon": empty, "../components/RoundDisclosure": empty,
+  });
+  return { h, render: () => h.render(component, { canDelete: true }, true), changeTournament: t => { currentTournament = t; }, snapshot };
+}
+const rosterFor = count => Array.from({ length: count }, (_, i) => ({ id: "t" + (i + 1), teamName: i < 2 ? "Same team name" : "Team " + (i + 1) }));
+const matchFor = (id, round, a, b, extra = {}) => ({ id, label: id, round, teamAId: a, teamBId: b, gameFormat: 15, ...extra });
+const select = (root, label) => node(root, n => n.type === "select" && n.props["aria-label"] === label);
+const optionIds = (root, label) => nodes(select(root, label), n => n.type === "option").map(n => n.props.value).filter(Boolean);
+const hasDisabledSave = root => node(root, n => n.type === "button" && n.props.className === "save-btn").props.disabled;
+
+for (const size of [2, 4, 8, 16, 32]) {
+  test("Match Creator excludes occupied IDs for " + size + "-team configuration and explains exhaustion", () => {
+    const round = utility.getStartingRound(size);
+    const config = { ...tournament, teamCount: size, firstRound: round };
+    const roster = rosterFor(size);
+    const used = matchFor(utility.getMatchLabels(round)[0], round, "t1", "t2");
+    const h = dropdownHarness({ tournament: config, roster, matches: [used] });
+    const root = h.render();
+    const expected = new Set(roster.slice(2).map(t => t.id));
+    for (const label of ["Select Team A", "Select Team B"]) assert.deepEqual(new Set(optionIds(root, label)), expected);
+    assert.equal(hasDisabledSave(root), true);
+    if (size === 2) assert.match(html(root), /No eligible teams remain/);
+  });
+}
+
+test("same display name remains selectable by distinct ID, A/B are mutually exclusive, and editing keeps own teams", () => {
+  const roster = rosterFor(8), matches = [matchFor("QF1", "QF", "t3", "t4"), matchFor("QF2", "QF", "t5", "t6"), matchFor("SF1", "SF", "t1", "t8")];
+  const h = dropdownHarness({ roster, matches });
+  let root = h.render();
+  assert.ok(optionIds(root, "Select Team A").includes("t1"));
+  assert.ok(optionIds(root, "Select Team A").includes("t2"));
+  select(root, "Select Team A").props.onChange(event("", "t1"));
+  root = h.render();
+  assert.ok(!optionIds(root, "Select Team B").includes("t1"));
+  assert.ok(optionIds(root, "Select Team B").includes("t2"));
+  select(root, "Select Team B").props.onChange(event("", "t2"));
+  root = h.render();
+  assert.ok(!optionIds(root, "Select Team A").includes("t2"));
+  assert.ok(optionIds(root, "Select Team A").includes("t1"));
+  const firstCard = node(root, n => n.props.className === "match-card" && html(n).includes("QF1"));
+  node(firstCard, n => n.type === "button" && n.props.children === "Edit").props.onClick();
+  root = h.render();
+  assert.equal(select(root, "Select Team A").props.value, "t3");
+  assert.equal(select(root, "Select Team B").props.value, "t4");
+  assert.ok(optionIds(root, "Select Team A").includes("t3"));
+  assert.ok(!optionIds(root, "Select Team A").includes("t4"));
+  assert.ok(!optionIds(root, "Select Team B").includes("t5"));
+  assert.ok(!optionIds(root, "Select Team B").includes("t6"));
+  assert.equal(hasDisabledSave(root), false);
+});
+
+test("winner progression, recorded bye and automatic Final retain their existing eligible candidates", () => {
+  const roster = rosterFor(8);
+  const matches = [
+    matchFor("QF1", "QF", "t1", "t2"), matchFor("QF2", "QF", "t3", "t4"),
+    matchFor("QF3", "QF", "t5", "t6"), matchFor("QF4", "QF", "t7", null, { bye: true, winnerTeamId: "t7" }),
+    matchFor("SF1", "SF", "t1", "t3"),
+  ];
+  const results = [{ matchId: "QF1", round: "QF", winnerTeamId: "t1" }, { matchId: "QF2", round: "QF", winnerTeamId: "t3" }, { matchId: "QF3", round: "QF", winnerTeamId: "t5" }];
+  const h = dropdownHarness({ roster, matches, results, form: { round: "SF", label: "SF2", teamAId: "", teamBId: "", editingId: null } });
+  let root = h.render();
+  assert.deepEqual(new Set(optionIds(root, "Select Team A")), new Set(["t5", "t7"]));
+  // Round-one participants and completed records cannot be re-used in round one.
+  select(root, "Round").props.onChange(event("", "QF"));
+  root = h.render();
+  assert.deepEqual(optionIds(root, "Select Team A"), ["t8"]);
+  const completed = nodes(root, n => n.props.className === "match-card").find(n => html(n).includes("QF1"));
+  assert.equal(node(completed, n => n.type === "button" && n.props.children === "Edit").props.disabled, true);
+  assert.equal(node(completed, n => n.type === "button" && n.props.children === "Delete").props.disabled, true);
+  matches.push(matchFor("SF2", "SF", "t5", "t7"));
+  results.push({ matchId: "SF1", round: "SF", winnerTeamId: "t3" }, { matchId: "SF2", round: "SF", winnerTeamId: "t7" });
+  select(root, "Round").props.onChange(event("", "F"));
+  root = h.render();
+  assert.deepEqual(optionIds(root, "SF1 winner"), ["t3"]);
+  assert.deepEqual(optionIds(root, "SF2 winner"), ["t7"]);
+  assert.equal(select(root, "SF1 winner").props.disabled, true);
+  assert.equal(hasDisabledSave(root), false);
+});
+
+test("confirmed cache delete/edit restores options, stale snapshots cannot enable a save, and tournament scopes stay isolated", async () => {
+  const callbacks = new Map();
+  let listenerStarts = 0;
+  const cache = cachePolicy.createTournamentDataCache({ listen(id, kind, publish) { listenerStarts++; callbacks.set(id + "/" + kind, publish); return noop; } });
+  const publish = (id, kind, records) => callbacks.get(id + "/" + kind)({ records, verified: true });
+  const closeA = cache.acquire("t"), closeB = cache.acquire("other");
+  const roster = rosterFor(8);
+  const m = matchFor("QF1", "QF", "t1", "t2");
+  for (const id of ["t", "other"]) {
+    publish(id, "teams", roster); publish(id, "matches", id === "t" ? [m] : []); publish(id, "results", []);
+  }
+  const h = dropdownHarness({ roster, cache });
+  let root = h.render();
+  assert.ok(!optionIds(root, "Select Team A").includes("t1"));
+  cache.expect("t", "matches", m.id, null);
+  root = h.render();
+  assert.ok(!optionIds(root, "Select Team A").includes("t1"));
+  assert.equal(hasDisabledSave(root), true);
+  publish("t", "matches", []);
+  root = h.render();
+  assert.ok(optionIds(root, "Select Team A").includes("t1"));
+  publish("t", "matches", [m]);
+  const changed = { ...m, teamAId: "t3", teamBId: "t4" };
+  cache.expect("t", "matches", m.id, changed);
+  assert.equal(hasDisabledSave(h.render()), true);
+  publish("t", "matches", [changed]);
+  root = h.render();
+  assert.ok(optionIds(root, "Select Team A").includes("t1"));
+  assert.ok(!optionIds(root, "Select Team A").includes("t3"));
+  select(root, "Match number").props.onChange(event("", "QF2"));
+  root = h.render();
+  select(root, "Select Team A").props.onChange(event("", "t1"));
+  root = h.render();
+  select(root, "Select Team B").props.onChange(event("", "t2"));
+  root = h.render();
+  assert.equal(hasDisabledSave(root), false);
+  // Competing match arrives while this draft is open.
+  publish("t", "matches", [changed, matchFor("QF3", "QF", "t1", "t5")]);
+  root = h.render();
+  assert.equal(select(root, "Select Team A").props.value, "");
+  assert.ok(!optionIds(root, "Select Team A").includes("t1"));
+  assert.match(html(root), /Team already used in this round. Select another team./);
+  assert.equal(hasDisabledSave(root), true);
+  const other = dropdownHarness({ tournament: { ...tournament, id: "other" }, roster, cache });
+  assert.ok(optionIds(other.render(), "Select Team A").includes("t1"));
+  assert.equal(listenerStarts, 6);
+  closeA(); closeB();
+});
+
+test("Match Creator delete and participant edit acknowledge through the existing cache expectation path", async t => {
+  const callbacks = new Map();
+  let listenerStarts = 0;
+  const cache = cachePolicy.createTournamentDataCache({ listen(id, kind, publish) { listenerStarts++; callbacks.set(id + "/" + kind, publish); return noop; } });
+  const publish = (kind, records) => callbacks.get("t/" + kind)({ records, verified: true });
+  const close = cache.acquire("t");
+  t.after(close);
+  const oldWindow = globalThis.window;
+  globalThis.window = { confirm: () => true };
+  t.after(() => { if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow; });
+  const original = matchFor("QF1", "QF", "t1", "t2");
+  publish("teams", rosterFor(8)); publish("matches", [original]); publish("results", []);
+  const operations = [];
+  const h = dropdownHarness({ roster: rosterFor(8), cache, save: async (id, request) => {
+    operations.push({ id, ...request });
+    return { id: request.matchId, expected: request.operation === "delete" ? null : { ...request.input } };
+  } });
+  let root = h.render();
+  node(root, n => n.type === "button" && n.props.children === "Edit").props.onClick();
+  root = h.render();
+  select(root, "Select Team A").props.onChange(event("", "t3"));
+  root = h.render();
+  await node(root, n => n.type === "button" && n.props.className === "save-btn").props.onClick();
+  assert.equal(operations[0].operation, "update");
+  assert.equal(operations[0].input.teamAId, "t3");
+  assert.equal(cache.read("t").matches.status, "stale");
+  publish("matches", [{ ...original, teamAId: "t3" }]);
+  root = h.render();
+  assert.ok(optionIds(root, "Select Team A").includes("t1"));
+  assert.ok(!optionIds(root, "Select Team A").includes("t3"));
+  node(root, n => n.type === "button" && n.props.children === "Delete").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(operations[1].operation, "delete");
+  assert.equal(cache.read("t").matches.status, "stale");
+  publish("matches", []);
+  root = h.render();
+  assert.ok(optionIds(root, "Select Team A").includes("t2"));
+  assert.ok(optionIds(root, "Select Team A").includes("t3"));
+  assert.equal(listenerStarts, 3);
+});

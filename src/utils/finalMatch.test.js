@@ -176,3 +176,17 @@ test("6C Match Creator actual round-change handler restores numbered options", (
   find(tree, "Round").props.onChange({ target: { value: "F" } }); tree = render(); assert.ok(!find(tree, "Match number"));
   find(tree, "Round").props.onChange({ target: { value: "SF" } }); tree = render(); assert.ok(find(tree, "Match number")); assert.equal(find(tree, "Match number").props.children[1].length, 2);
 });
+
+test("10I stale dropdown clients cannot schedule the same team into two different matches of a round", async () => {
+  const f = fixture();
+  f.docs.set("A/tournament", { firstRound: "QF", teamCount: 8, registrationIntegrityVersion: 1 });
+  const first = { round: "QF", label: "QF1", teamAId: "a", teamBId: "b", gameFormat: 15 };
+  const second = { round: "QF", label: "QF2", teamAId: "a", teamBId: "c", gameFormat: 15 };
+  const outcomes = await Promise.allSettled([f.run("A", "QF1", "create", first), f.run("A", "QF2", "create", second)]);
+  assert.equal(outcomes.filter(x => x.status === "fulfilled").length, 1);
+  const rejected = outcomes.find(x => x.status === "rejected");
+  assert.match(rejected.reason.message, /Team already used in this round/);
+  assert.ok(f.retries >= 1);
+  assert.equal(f.list("A", "matches").filter(m => m.round === "QF").length, 1);
+  assert.equal(f.list("B", "matches").filter(m => m.round === "QF").length, 0);
+});
