@@ -7,17 +7,37 @@ export function registrationTournamentBlock(tournament) {
   if (!tournament || !SUPPORTED_TEAM_COUNTS.includes(Number(tournament.teamCount))) return "A valid active tournament with a supported team capacity is required. Ask an Admin to review Tournament Management.";
   return getStartingRoundIssue(tournament);
 }
+// Lazy ordered checks preserve the original submission short-circuit; the form
+// may consume all field issues for touched fields without changing the policy.
+function* registrationFieldIssues(input, teams, editingId) {
+  const p1 = String(input.player1 ?? "").trim(), p2 = String(input.player2 ?? "").trim();
+  for (const [field, name] of [["player1", p1], ["player2", p2]]) {
+    if (!name || name.length > 100) yield { field, text: "Enter both player names (1–100 characters each)." };
+  }
+  for (const [field, name] of [["player1", p1], ["player2", p2]]) {
+    if (name && !ruleCompatiblePlayerName(name)) yield { field, text: "Use the uppercase spelling of non-ASCII letters in player names; Firestore cannot verify their lowercase equivalents." };
+  }
+  if (p1 && p2 && normalize(p1) === normalize(p2)) yield { field: "player2", text: "Enter two different players." };
+  const teamName = String(input.teamName ?? "").trim() || `Team ${p1} & ${p2}`;
+  const address = String(input.address ?? "").trim();
+  const text = "Enter a valid team name, age group and address (maximum 250 characters).";
+  if (teamName.length > 250) yield { field: "teamName", text };
+  if (!AGE_GROUPS.includes(input.ageGroup)) yield { field: "ageGroup", text };
+  if (address.length > 250) yield { field: "address", text };
+  if (p1 && p2 && teams.some(t => t.id !== editingId && ((normalize(t.players?.[0]) === normalize(p1) && normalize(t.players?.[1]) === normalize(p2)) || (normalize(t.players?.[0]) === normalize(p2) && normalize(t.players?.[1]) === normalize(p1))))) yield { field: "player2", text: "This team is already registered (including reversed player order)." };
+}
+export function teamRegistrationFieldIssues(input, teams, editingId = null) {
+  const seen = new Set();
+  return [...registrationFieldIssues(input, teams, editingId)].filter(issue => !seen.has(issue.field) && seen.add(issue.field));
+}
 export function prepareTeamRegistration(input, teams, tournament, editingId = null) {
   const block = registrationTournamentBlock(tournament);
   if (block) throw new Error(block);
+  const issue = registrationFieldIssues(input, teams, editingId).next().value;
+  if (issue) throw new Error(issue.text);
   const p1 = String(input.player1 ?? "").trim(), p2 = String(input.player2 ?? "").trim();
-  if (!p1 || !p2 || p1.length > 100 || p2.length > 100) throw new Error("Enter both player names (1–100 characters each).");
-  if (![p1,p2].every(ruleCompatiblePlayerName)) throw new Error("Use the uppercase spelling of non-ASCII letters in player names; Firestore cannot verify their lowercase equivalents.");
-  if (normalize(p1) === normalize(p2)) throw new Error("Enter two different players.");
   const teamName = String(input.teamName ?? "").trim() || `Team ${p1} & ${p2}`;
   const address = String(input.address ?? "").trim();
-  if (teamName.length > 250 || address.length > 250 || !AGE_GROUPS.includes(input.ageGroup)) throw new Error("Enter a valid team name, age group and address (maximum 250 characters).");
-  if (teams.some(t => t.id !== editingId && ((normalize(t.players?.[0]) === normalize(p1) && normalize(t.players?.[1]) === normalize(p2)) || (normalize(t.players?.[0]) === normalize(p2) && normalize(t.players?.[1]) === normalize(p1))))) throw new Error("This team is already registered (including reversed player order).");
   if (!editingId && teams.length >= Number(tournament.teamCount)) throw new Error(`Tournament capacity reached (${tournament.teamCount} teams). Ask an Admin to review the registered teams.`);
   return { teamName, players: [p1, p2], ageGroup: input.ageGroup, address };
 }

@@ -1,4 +1,4 @@
-import Message, { feedback, fieldAttributes, focusField } from "../components/Message.js";
+import Message, { feedback, fieldAttributes, focusField, pristineValidation, validationEvent, visibleFieldError, waitingDataSeverity } from "../components/Message.js";
 import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useRef, useState } from "react";
 import { db } from "../firebase/firebase";
@@ -6,8 +6,7 @@ import { useActiveTournament, useActiveTournamentError } from "../utils/tourname
 import { useTournamentData } from "../utils/useTournamentData";
 import { TEAM_DATA, tournamentDataReady } from "../utils/tournamentDataCache";
 import { canOpenScreen } from "../utils/rolePolicy.js";
-import { ruleCompatiblePlayerName } from "../utils/registrationIntegrity.js";
-import { AGE_GROUPS, operationErrorMessage, prepareTeamRegistration, registrationTournamentBlock } from "../utils/teamRegistration.js";
+import { AGE_GROUPS, operationErrorMessage, prepareTeamRegistration, registrationTournamentBlock, teamRegistrationFieldIssues } from "../utils/teamRegistration.js";
 import { saveRegisteredTeam } from "../firebase/teamRegistration.js";
 import ActiveTournamentBanner from "../components/ActiveTournamentBanner";
 import GuideHelp from "../components/GuideHelp.js";
@@ -19,7 +18,7 @@ export default function TeamRegistrationScreen({ navigate, permissions }) {
   if (!permissions || !canOpenScreen("teams", permissions)) return <div role="alert">Player registration requires an approved Admin or Referee account.</div>;
   if (tournamentError) return <div role="alert">Unable to verify the active tournament. Check your connection and reopen Player & Team Registration.</div>;
   if (tournament === undefined) return <div role="status">Loading active tournament...</div>;
-  if (!tournament?.id) return <div className="round-info" role="alert">An Admin must activate a valid tournament before registering players. {permissions.admin && <button onClick={() => navigate?.("tournaments")}>Tournament Management</button>}</div>;
+  if (!tournament?.id) return <div className="round-info ui-message--info" role="status">An Admin must activate a valid tournament before registering players. {permissions.admin && <button onClick={() => navigate?.("tournaments")}>Tournament Management</button>}</div>;
   return <TournamentTeams key={tournament.id} tournament={tournament} canManage={permissions.admin} />;
 }
 
@@ -28,6 +27,8 @@ function TournamentTeams({ tournament, canManage }) {
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+  const [validation, setValidation] = useState(pristineValidation);
+  const touch = key => setValidation(current => validationEvent(current, "blur", key));
   const lock = useRef(false);
   useNavigationRisk("draft", () => (editingId || Object.keys(initial).some(key => form[key] !== initial[key])) ? "Unsaved form changes may be lost if you leave." : "");
   const { cache, data } = useTournamentData(tournament.id, TEAM_DATA);
@@ -35,38 +36,30 @@ function TournamentTeams({ tournament, canManage }) {
   const configBlock = registrationTournamentBlock(tournament);
   const ready = tournament._serverVerified && tournamentDataReady(data, TEAM_DATA) && !configBlock;
   const atCapacity = teams.length >= Number(tournament.teamCount);
-  // Map existing validator messages to the affected field; no new eligibility checks.
-  const validationField = (text, input) => {
-    if (text.startsWith("Enter both player names")) return !input.player1.trim() || input.player1.trim().length > 100 ? "player1" : "player2";
-    if (text.startsWith("Use the uppercase spelling")) return !ruleCompatiblePlayerName(input.player1.trim()) ? "player1" : "player2";
-    if (text === "Enter two different players." || text.startsWith("This team is already registered")) return "player2";
-    if (text.startsWith("Enter a valid team name")) return input.teamName.trim().length > 250 ? "teamName" : !AGE_GROUPS.includes(input.ageGroup) ? "ageGroup" : "address";
-    return null;
-  };
+  const issues = teamRegistrationFieldIssues(form, teams, editingId);
+  const validationField = (text, input) => teamRegistrationFieldIssues(input, teams, editingId).find(issue => issue.text === text)?.field || null;
   const change = (key, value) => {
-    const next = { ...form, [key]: value };
-    setForm(next);
-    setMessage(current => {
-      if (current?.target !== "form") return current;
-      if (!current.field) return null;
-      try { prepareTeamRegistration(next, teams, tournament, editingId); return null; }
-      catch (error) { return validationField(error.message, next) === current.field ? current : null; }
-    });
+    setForm(current => ({ ...current, [key]: value }));
+    setValidation(current => validationEvent(current, "change", key));
+    setMessage(current => current?.target === "form" ? null : current);
   };
-  const field = key => fieldAttributes("team-error-" + key, message?.field === key);
-  const fieldMessage = key => message?.field === key && <Message id={"team-error-" + key} className="ui-message-field">{message.text}</Message>;
-  const clear = () => { setForm(initial); setEditingId(null); setMessage(current => current?.target === "form" ? null : current); };
+  const reason = key => visibleFieldError(validation, key, issues.find(issue => issue.field === key)?.text || "") || (message?.field === key ? message.text : "");
+  const field = key => fieldAttributes("team-error-" + key, Boolean(reason(key)));
+  const fieldMessage = key => reason(key) && <Message id={"team-error-" + key} className="ui-message-field">{reason(key)}</Message>;
+  const clear = () => { setForm(initial); setEditingId(null); setValidation(pristineValidation()); setMessage(current => current?.target === "form" ? null : current); };
   const notify = (text, error = false, target = "form", field = null) => setMessage(feedback(text, error ? "error" : "success", target, field));
 
   function editTeam(team) {
     if (!canManage || lock.current || !ready) return;
     setEditingId(team.id);
+    setValidation(pristineValidation());
     setForm({ teamName: team.teamName || "", player1: team.players?.[0] || "", player2: team.players?.[1] || "", ageGroup: team.ageGroup || "Open", address: team.address || "" });
     setMessage(null);
   }
   async function perform(action, teamId, submittedForm) {
     if (lock.current) return;
     const target = action === "delete" ? teamId : "form";
+    if (action !== "delete") setValidation(current => validationEvent(current, "submit"));
     setMessage(null);
     if (action !== "create" && !canManage) return notify("Only an Admin can edit or delete existing teams.", true, target);
     if (!ready || !tournamentDataReady(cache.read(tournament.id), TEAM_DATA)) return notify(configBlock || "Wait for server-confirmed team and tournament data; select Refresh Teams to retry.", true, target);
@@ -89,23 +82,23 @@ function TournamentTeams({ tournament, canManage }) {
     <h1 className="team-title">PLAYER & TEAM REGISTRATION</h1>
     <GuideHelp sectionId="teams" />
     {canManage && <GuideHelp sectionId="team-management" />}
-    {!ready && <Message id="team-verification-restriction">{configBlock || data.teams.error || "Waiting for verified tournament and team data. Use Refresh Teams to retry."}</Message>}
+    {!ready && <Message id="team-verification-restriction" severity={configBlock ? "error" : waitingDataSeverity([data.teams], tournament._serverVerified)}>{configBlock || data.teams.error || "Waiting for verified tournament and team data. Use Refresh Teams to retry."}</Message>}
     {busy && <p role="status">Saving registration. Waiting for server confirmation…</p>}
     <button className="utility-btn" disabled={busy} onClick={() => { setMessage(null); cache.refresh(tournament.id, TEAM_DATA); }}>Refresh Teams</button>
     <div className="team-layout">
       <div className="team-form-panel">
         <h2>{editingId ? "Edit Team" : "Add Team"}</h2>
         <form className="team-form" onSubmit={e => { e.preventDefault(); void perform(editingId ? "update" : "create", editingId, e.currentTarget); }}>
-          <div className="ui-field"><input aria-label="Team Name (optional)" placeholder="Team Name (optional)" name="teamName" {...field("teamName")} value={form.teamName} onChange={e => change("teamName", e.target.value)} maxLength={250} disabled={busy} />{fieldMessage("teamName")}</div>
-          <div className="ui-field"><input aria-label="Player 1" placeholder="Player 1" name="player1" {...field("player1")} value={form.player1} onChange={e => change("player1", e.target.value)} maxLength={100} disabled={busy} />{fieldMessage("player1")}</div>
-          <div className="ui-field"><input aria-label="Player 2" placeholder="Player 2" name="player2" {...field("player2")} value={form.player2} onChange={e => change("player2", e.target.value)} maxLength={100} disabled={busy} />{fieldMessage("player2")}</div>
-          <div className="ui-field"><select aria-label="Age Group" name="ageGroup" {...field("ageGroup")} value={form.ageGroup} onChange={e => change("ageGroup", e.target.value)} disabled={busy}>{AGE_GROUPS.map(group => <option key={group}>{group}</option>)}</select>{fieldMessage("ageGroup")}</div>
-          <div className="ui-field"><input aria-label="Address" placeholder="Address" name="address" {...field("address")} value={form.address} onChange={e => change("address", e.target.value)} maxLength={250} disabled={busy} />{fieldMessage("address")}</div>
+          <div className="ui-field"><input aria-label="Team Name (optional)" placeholder="Team Name (optional)" name="teamName" {...field("teamName")} onBlur={() => touch("teamName")} value={form.teamName} onChange={e => change("teamName", e.target.value)} maxLength={250} disabled={busy} />{fieldMessage("teamName")}</div>
+          <div className="ui-field"><input aria-label="Player 1" placeholder="Player 1" name="player1" {...field("player1")} onBlur={() => touch("player1")} value={form.player1} onChange={e => change("player1", e.target.value)} maxLength={100} disabled={busy} />{fieldMessage("player1")}</div>
+          <div className="ui-field"><input aria-label="Player 2" placeholder="Player 2" name="player2" {...field("player2")} onBlur={() => touch("player2")} value={form.player2} onChange={e => change("player2", e.target.value)} maxLength={100} disabled={busy} />{fieldMessage("player2")}</div>
+          <div className="ui-field"><select aria-label="Age Group" name="ageGroup" {...field("ageGroup")} onBlur={() => touch("ageGroup")} value={form.ageGroup} onChange={e => change("ageGroup", e.target.value)} disabled={busy}>{AGE_GROUPS.map(group => <option key={group}>{group}</option>)}</select>{fieldMessage("ageGroup")}</div>
+          <div className="ui-field"><input aria-label="Address" placeholder="Address" name="address" {...field("address")} onBlur={() => touch("address")} value={form.address} onChange={e => change("address", e.target.value)} maxLength={250} disabled={busy} />{fieldMessage("address")}</div>
           <div className="form-buttons">
             <button type="submit" className="save-btn" aria-describedby={!ready ? "team-verification-restriction" : atCapacity && !editingId ? "team-capacity-restriction" : undefined} disabled={!ready || busy || (!editingId && atCapacity)}>{editingId ? "Update Team" : "Save Team"}</button>
             {editingId && <button type="button" className="cancel-btn" disabled={busy} onClick={clear}>Cancel</button>}
           </div>
-          {atCapacity && !editingId && <Message id="team-capacity-restriction">Tournament capacity reached ({tournament.teamCount} teams).</Message>}
+          {atCapacity && !editingId && <Message id="team-capacity-restriction" severity="info">Tournament capacity reached ({tournament.teamCount} teams).</Message>}
           {message?.target === "form" && !message.field && <Message severity={message.severity}>{message.text}</Message>}
         </form>
       </div>

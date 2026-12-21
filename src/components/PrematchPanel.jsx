@@ -88,7 +88,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
             {ready && game.prematch.matchId && !selectedMatchIsSelectable && <div className="round-info" role="alert">The prepared match or its teams have changed. Select an eligible match again before starting.</div>}
 
             {finalConflict && <div className="round-info" role="alert">{finalConflict}</div>}
-            {activeRound === "F" && ready && !finalConflict && !selectableMatches.length && <div className="round-info" role="alert">The Final requires both resolved Semi Final winners.</div>}
+            {activeRound === "F" && ready && !finalConflict && !selectableMatches.length && <Message severity="info">The Final requires both resolved Semi Final winners.</Message>}
 
             <div className="prematch-field">
               <label>Match Game Format</label>
@@ -144,7 +144,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
               </div>
             )}
             {activeRoundBlocked && !activeRoundHasMissingTeams && (
-              <div className="round-info" role="alert">Current round has no ready matches.</div>
+              <Message severity="info">Current round has no ready matches.</Message>
             )}
           </div>
         )}

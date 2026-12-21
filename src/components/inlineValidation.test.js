@@ -7,12 +7,14 @@ import { createRequire } from "node:module";
 import { transformSync } from "esbuild";
 import { createElement, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import Message, { feedback, fieldAttributes } from "./Message.js";
+import Message, * as messageHelpers from "./Message.js";
+const { feedback, fieldAttributes } = messageHelpers;
 import * as registration from "../utils/teamRegistration.js";
 import * as accounts from "../utils/accountPolicy.js";
 import * as utility from "../utils/utility.js";
 import * as rolePolicy from "../utils/rolePolicy.js";
 import * as cachePolicy from "../utils/tournamentDataCache.js";
+import { createScoringEngine } from "../logic/scoringEngine.js";
 
 const require = createRequire(import.meta.url);
 const empty = () => null;
@@ -30,7 +32,7 @@ function load(relative, deps) {
   new Function("require", "module", "exports", code)(name => {
     if (name in deps) return deps[name];
     if (name.endsWith(".css")) return {};
-    if (name.endsWith("Message.js")) return { default: Message, feedback, fieldAttributes, focusField: (form, field) => form?.elements?.namedItem(field)?.focus() , __esModule: true };
+    if (name.endsWith("Message.js")) return { ...messageHelpers, default: Message, focusField: (form, field) => form?.elements?.namedItem(field)?.focus() , __esModule: true };
     assert.doesNotMatch(name, /firebase|useUpdateGate|useTournamentData/);
     return require(name);
   }, module, module.exports);
@@ -49,6 +51,8 @@ function harness(seeds = []) {
     },
     useRef(initial) { const i = refCursor++; return refs[i] ||= { current: initial }; },
     useEffect: noop,
+    useMemo: compute => compute(),
+    useCallback: callback => callback,
   };
   return { slots, react, render(component, props = {}, inner = false) {
     cursor = refCursor = 0;
@@ -189,7 +193,7 @@ test("team form links existing validation to player fields, focuses first invali
   assert.equal(field(root, "address").props.value, "Club");
 });
 
-test("match setup renders inline missing fields; save remains disabled and screen blockers stay near action", () => {
+test("match setup is pristine initially, shows only touched errors and keeps save disabled", () => {
   const h = harness();
   const matchData = { ...data, teams: { records: [{ id: "a", teamName: "Team A" }, { id: "b", teamName: "Team B" }], status: "ready" } };
   const component = load("../pages/MatchCreatorScreen.jsx", {
@@ -199,10 +203,18 @@ test("match setup renders inline missing fields; save remains disabled and scree
     "../firebase/tournamentMatchManagement": { saveTournamentMatch: fail },
     "../components/ActiveTournamentBanner": empty, "../components/UiIcon": empty, "../components/RoundDisclosure": empty,
   });
-  const markup = html(h.render(component, { canDelete: false }, true));
-  messageFor(markup, "match-label-error");
+  let root = h.render(component, { canDelete: false }, true);
+  const initial = html(root);
+  assert.doesNotMatch(initial, /aria-invalid|Select a match number\.|Select Team A\./);
+  assert.match(initial, /<button[^>]*disabled[^>]*>Add Match<\/button>/);
+  select(root, "Match number").props.onBlur();
+  root = h.render(component, { canDelete: false }, true);
+  messageFor(html(root), "match-label-error");
+  assert.doesNotMatch(html(root), /match-error-teamAId/);
+  select(root, "Select Team A").props.onBlur();
+  root = h.render(component, { canDelete: false }, true);
+  const markup = html(root);
   messageFor(markup, "match-error-teamAId");
-  assert.match(markup, /<button[^>]*disabled[^>]*>Add Match<\/button>/);
   fixtures.match = markup;
 });
 
@@ -412,4 +424,237 @@ test("Match Creator delete and participant edit acknowledge through the existing
   assert.ok(optionIds(root, "Select Team A").includes("t2"));
   assert.ok(optionIds(root, "Select Team A").includes("t3"));
   assert.equal(listenerStarts, 3);
+});
+
+// Phase 10I lifecycle correction: keep existing policy tests and exercise the real handlers.
+test("validation lifecycle separates dirty from touched, submitted and reset", () => {
+  const { pristineValidation, validationEvent, visibleFieldError, waitingDataSeverity } = messageHelpers;
+  let state = pristineValidation();
+  assert.equal(visibleFieldError(state, "a", "Required"), "");
+  state = validationEvent(state, "change", "a");
+  assert.equal(state.dirty.a, true);
+  assert.equal(visibleFieldError(state, "a", "Required"), "");
+  state = validationEvent(state, "blur", "a");
+  assert.equal(visibleFieldError(state, "a", "Required"), "Required");
+  assert.equal(visibleFieldError(state, "a", ""), "");
+  assert.equal(visibleFieldError(state, "b", "Required"), "");
+  state = validationEvent(state, "submit");
+  assert.equal(visibleFieldError(state, "b", "Required"), "Required");
+  assert.deepEqual(validationEvent(state, "reset"), pristineValidation());
+  assert.equal(waitingDataSeverity([{status:"stale",error:"Waiting for acknowledged changes to appear."}]), "info");
+  assert.equal(waitingDataSeverity([{status:"stale",error:"Waiting for server-confirmed data."}]), "error");
+  assert.equal(waitingDataSeverity([{status:"loading"}], false), "error");
+});
+
+test("Match Creator invalid attempted submission never writes; correction and success reset field feedback, full round is information", async () => {
+  const callbacks = new Map();
+  const cache = cachePolicy.createTournamentDataCache({ listen(id, kind, publish) { callbacks.set(kind, publish); return noop; } });
+  const close = cache.acquire("t");
+  try {
+    const publish = (kind, records) => callbacks.get(kind)({ records, verified: true });
+    const config = { ...tournament, teamCount: 4, firstRound: "SF" };
+    const roster = rosterFor(4), first = matchFor("SF1", "SF", "t1", "t2");
+    publish("teams", roster); publish("matches", [first]); publish("results", []);
+    let calls = 0;
+    const h = dropdownHarness({ tournament: config, roster, cache, save: async (_, request) => { calls++; return { id: "SF2", expected: request.input }; } });
+    let root = h.render();
+    assert.doesNotMatch(html(root), /aria-invalid|role="alert"/);
+    assert.equal(hasDisabledSave(root), true);
+    await node(root, n => n.props.className === "save-btn").props.onClick(); // even synthetic invalid activation cannot write
+    root = h.render();
+    messageFor(html(root), "match-label-error"); messageFor(html(root), "match-error-teamAId"); messageFor(html(root), "match-error-teamBId");
+    assert.equal(calls, 0);
+    for (const [label, value] of [["Match number", "SF2"], ["Select Team A", "t3"], ["Select Team B", "t4"]]) { select(root, label).props.onChange(event("", value)); root = h.render(); }
+    assert.doesNotMatch(html(root), /aria-invalid|role="alert"/);
+    assert.equal(hasDisabledSave(root), false);
+    await node(root, n => n.props.className === "save-btn").props.onClick();
+    root = h.render();
+    assert.match(html(root), /ui-message--success.*Match saved successfully/);
+    assert.doesNotMatch(html(root), /aria-invalid|role="alert"/);
+    assert.equal(hasDisabledSave(root), true); // acknowledgement must reach the cache
+    publish("matches", [first, matchFor("SF2", "SF", "t3", "t4")]);
+    root = h.render();
+    assert.match(html(root), /ui-message--info.*All match slots in this round have already been created/);
+    assert.match(html(root), /ui-message--info.*No eligible teams remain/);
+    assert.match(html(root), /ui-message--success.*Match saved successfully/);
+    assert.doesNotMatch(html(root), /aria-invalid|role="alert"/);
+    assert.equal(calls, 1);
+    node(root, n => n.props.children === "Edit").props.onClick();
+    root = h.render();
+    assert.doesNotMatch(html(root), /aria-invalid/);
+    select(root, "Select Team B").props.onChange(event("", "")); root = h.render();
+    select(root, "Select Team B").props.onBlur(); root = h.render();
+    messageFor(html(root), "match-error-teamBId");
+    node(root, n => n.props.children === "Cancel").props.onClick();
+    root = h.render(); assert.doesNotMatch(html(root), /aria-invalid|role="alert"/);
+    select(root, "Round").props.onChange(event("", "F")); root = h.render();
+    assert.match(html(root), /ui-message--info.*Confirm both Semi Final winners/);
+    assert.doesNotMatch(html(root), /aria-invalid|role="alert"/);
+  } finally { close(); }
+});
+
+test("automatic Final already configured is information, not an invalid untouched winner field", () => {
+  const roster = rosterFor(4), config = {...tournament,teamCount:4,firstRound:"SF"};
+  const matches = [matchFor("SF1", "SF", "t1", "t2"), matchFor("SF2", "SF", "t3", "t4"), matchFor("Final", "F", "t1", "t3")];
+  const results = [{matchId:"SF1",round:"SF",winnerTeamId:"t1"},{matchId:"SF2",round:"SF",winnerTeamId:"t3"}];
+  const h = dropdownHarness({roster,matches,results,tournament:config,form:{round:"F",label:"",teamAId:"",teamBId:"",editingId:null}});
+  const markup = html(h.render());
+  assert.match(markup,/ui-message--info.*A Final already exists/);
+  assert.doesNotMatch(markup,/aria-invalid|Team already used in this round/);
+  assert.equal(hasDisabledSave(h.render()),true);
+});
+
+test("login, register and forgot-password fields start pristine, blur reveals only the invalid field, mode changes reset", async () => {
+  const h = harness(), authCalls = [];
+  const login = load("../pages/LoginScreen.jsx", { react:h.react, "../utils/useUpdateGate":bypass, "../firebase/auth":{auth:{}}, "firebase/auth":{signInWithEmailAndPassword:fail,sendPasswordResetEmail:async (_,email)=>authCalls.push(email)}, "../firebase/accountRegistration":{registerAccount:fail} });
+  let root = h.render(login);
+  assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  field(root,"email").props.onBlur({target:{validity:{valid:false},validationMessage:"Enter an email address."}});
+  root=h.render(login); messageFor(html(root),"login-error-email");
+  assert.doesNotMatch(html(root),/login-error-password/);
+  node(root,n=>n.props.children==="Register").props.onClick(); root=h.render(login);
+  assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  field(root,"password").props.onChange(event("password","short")); root=h.render(login);
+  assert.doesNotMatch(html(root),/aria-invalid/);
+  field(root,"password").props.onBlur(event("password","short")); root=h.render(login);
+  messageFor(html(root),"login-error-password"); assert.doesNotMatch(html(root),/login-error-name/);
+  field(root,"password").props.onChange(event("password","long-enough")); root=h.render(login); assert.doesNotMatch(html(root),/login-error-password/);
+  node(root,n=>n.props.children==="Back to Login").props.onClick(); root=h.render(login);
+  node(root,n=>n.props.children==="Forgot Password").props.onClick(); root=h.render(login); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  field(root,"email").props.onChange(event("email","court@example.test")); await submit(h.render(login)); root=h.render(login);
+  assert.match(html(root),/ui-message--success.*Firebase will send password reset instructions/); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  assert.deepEqual(authCalls,["court@example.test"]);
+});
+
+test("tournament creation and edit validation resets after success and cancellation; authorization stays visible", async () => {
+  const h=harness([[tournament]]); let saves=0;
+  const component=load("../pages/TournamentManagementScreen.jsx",{react:h.react,"../utils/useUpdateGate":bypass,"../utils/tournament":{useActiveTournament:()=>tournament,listTournaments:async()=>[tournament],createTournament:async()=>{saves++;},updateTournament:fail,setActiveTournament:fail},"../utils/durableRecovery":{inspectRecoveryForUpdate:fail,listRecoveryRecords:fail,unresolved:fail}});
+  const props={permissions:{admin:true},tabGranted:true,recoveryScope:{}};
+  let root=h.render(component,props); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  field(root,"name").props.onBlur(); root=h.render(component,props); messageFor(html(root),"tournament-name-error");
+  field(root,"name").props.onChange(event("name","New event")); await submit(h.render(component,props)); root=h.render(component,props);
+  assert.equal(saves,1); assert.match(html(root),/ui-message--success.*Tournament saved/); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  node(root,n=>n.props.children==="Edit").props.onClick(); root=h.render(component,props); assert.doesNotMatch(html(root),/aria-invalid/);
+  field(root,"name").props.onChange(event("name","")); root=h.render(component,props); field(root,"name").props.onBlur(); root=h.render(component,props); messageFor(html(root),"tournament-name-error");
+  node(root,n=>n.props.children==="Cancel").props.onClick(); root=h.render(component,props); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  assert.match(html(h.render(component,{...props,permissions:{admin:false}})),/ui-message--error.*Approved Admin authorization required/);
+});
+
+test("Tournament Setup name validation follows blur, valid correction and acknowledged save", async()=>{
+  const h=harness(); let calls=0;
+  const component=load("../pages/TournamentSetupScreen.jsx",{react:h.react,"../utils/useUpdateGate":bypass,"../utils/tournament":{useActiveTournament:()=>tournament,updateTournament:async()=>{calls++;}},"../utils/durableRecovery":{listRecoveryRecords:fail,unresolved:fail}});
+  let root=h.render(component,{},true); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  field(root,"name").props.onChange(event("name","")); root=h.render(component,{},true); assert.doesNotMatch(html(root),/aria-invalid/);
+  field(root,"name").props.onBlur(); root=h.render(component,{},true); messageFor(html(root),"setup-name-error");
+  await submit(root); assert.equal(calls,0);
+  field(root,"name").props.onChange(event("name","Revised")); await submit(h.render(component,{},true)); root=h.render(component,{},true);
+  assert.equal(calls,1); assert.match(html(root),/ui-message--success.*Tournament configuration saved/); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+});
+
+test("player and team registration validates independently on blur and resets after acknowledgement or edit cancel", async t=>{
+  Object.defineProperty(globalThis.navigator,"onLine",{value:true,configurable:true}); t.after(()=>{delete globalThis.navigator.onLine;});
+  const h=harness(), team={id:"old",teamName:"Old",players:["One","Two"],ageGroup:"Open",address:""};
+  const snapshot={...data,teams:{records:[team],status:"ready"}}; let calls=0;
+  const component=load("../pages/TeamRegistrationScreen.jsx",{react:h.react,"../utils/useUpdateGate":bypass,"../firebase/firebase":{db:{}},"../firebase/teamRegistration.js":{saveRegisteredTeam:async()=>{calls++;return {id:"new",expected:{}};}},"../utils/tournament":{useActiveTournament:()=>tournament,useActiveTournamentError:()=>null},"../utils/useTournamentData":{useTournamentData:()=>({data:snapshot,cache:{read:()=>snapshot,expect:noop,refresh:fail}})},"../utils/tournamentDataCache":cachePolicy,"../utils/rolePolicy":rolePolicy,"../utils/teamRegistration.js":registration,"../components/ActiveTournamentBanner":empty,"../components/GuideHelp.js":empty});
+  const props={permissions:rolePolicy.permissionsFor(["admin"])}; let root=h.render(component,props,true);
+  assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  field(root,"player2").props.onBlur(); root=h.render(component,props,true); messageFor(html(root),"team-error-player2"); assert.doesNotMatch(html(root),/team-error-player1/);
+  field(root,"player2").props.onChange(event("player2","Four")); root=h.render(component,props,true); assert.doesNotMatch(html(root),/aria-invalid/);
+  await submit(root); root=h.render(component,props,true); messageFor(html(root),"team-error-player1"); assert.equal(calls,0);
+  field(root,"player1").props.onChange(event("player1","Three")); await submit(h.render(component,props,true)); root=h.render(component,props,true);
+  assert.equal(calls,1); assert.match(html(root),/ui-message--success.*Players registered successfully/); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  node(root,n=>n.props.children==="Edit").props.onClick(); root=h.render(component,props,true); assert.doesNotMatch(html(root),/aria-invalid/);
+  field(root,"player1").props.onChange(event("player1","")); root=h.render(component,props,true); field(root,"player1").props.onBlur(); root=h.render(component,props,true); messageFor(html(root),"team-error-player1");
+  node(root,n=>n.props.children==="Cancel").props.onClick(); root=h.render(component,props,true); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  snapshot.teams.records=rosterFor(8); root=h.render(component,props,true); assert.match(html(root),/ui-message--info.*Tournament capacity reached/);
+});
+
+test("pending account request name is pristine, invalid blur is inline, correction and submit reset validation", async()=>{
+  const user={uid:"u",email:"x@example.test",displayName:"",emailVerified:true,getIdToken:async()=>{}}, h=harness([null]); let submissions=0;
+  const component=load("../pages/PendingApprovalScreen.jsx",{react:h.react,"../utils/useUpdateGate":bypass,"firebase/firestore":{doc:fail,onSnapshot:fail},"firebase/auth":{reload:async()=>{},sendEmailVerification:fail,signOut:fail},"../firebase/firebase":{db:{}},"../firebase/auth":{auth:{}},"../firebase/userManagement":{submitRegistration:async()=>{submissions++;return "pending";}}});
+  const props={user,approval:{status:"unapproved"},retry:fail}; const name=root=>node(root,n=>n.type==="input"&&n.props["aria-label"]==="Full name");
+  let root=h.render(component,props); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/); assert.equal(node(root,n=>n.props.children==="Submit registration request").props.disabled,true);
+  name(root).props.onBlur(); root=h.render(component,props); messageFor(html(root),"approval-name-error");
+  name(root).props.onChange(event("name","New Referee")); root=h.render(component,props); assert.doesNotMatch(html(root),/aria-invalid/);
+  await node(root,n=>n.props.children==="Submit registration request").props.onClick(); root=h.render(component,props);
+  assert.equal(submissions,1); assert.match(html(root),/ui-message--success.*Registration request received/); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  assert.match(html(h.render(component,{...props,approval:{status:"disabled"}})),/role="alert"[^>]*>Account disabled/);
+});
+
+test("optional tournament date uses native validation only after interaction, and a corrected date clears the inline error", () => {
+  const h=harness([[tournament]]);
+  const component=load("../pages/TournamentManagementScreen.jsx",{react:h.react,"../utils/useUpdateGate":bypass,"../utils/tournament":{useActiveTournament:()=>tournament,listTournaments:fail,createTournament:fail,updateTournament:fail,setActiveTournament:fail},"../utils/durableRecovery":{inspectRecoveryForUpdate:fail,listRecoveryRecords:fail,unresolved:fail}});
+  const props={permissions:{admin:true},tabGranted:true}; let root=h.render(component,props);
+  assert.doesNotMatch(html(root),/aria-invalid|role="alert"/);
+  const invalid={target:{value:"",validity:{valid:false},validationMessage:"Enter a valid date."}};
+  field(root,"date").props.onChange(invalid); root=h.render(component,props); assert.doesNotMatch(html(root),/aria-invalid/);
+  field(root,"date").props.onBlur(invalid); root=h.render(component,props); messageFor(html(root),"tournament-date-error");
+  field(root,"date").props.onChange(event("date","2027-01-01")); root=h.render(component,props); assert.doesNotMatch(html(root),/aria-invalid/);
+});
+
+test("prematch empty choices are informational, stale selection is an inline error, refresh clears it without enabling unsafe Start", t=>{
+  const h=harness(), engine=createScoringEngine(), config={...tournament,teamCount:4,firstRound:"SF"};
+  const roster=rosterFor(4).map((team,i)=>({...team,players:[`P${i}a`,`P${i}b`]}));
+  const snapshot={teams:{records:roster,status:"ready"},matches:{records:[],status:"ready"},results:{records:[],status:"ready"}};
+  let refreshed=0, serverCache=snapshot;
+  const cache={read:()=>serverCache,refresh:()=>{refreshed++;}};
+  const component=load("./PrematchPanel.jsx",{react:h.react,"react-redux":{useDispatch:()=>fail,useStore:()=>({getState:()=>({game:engine.getState()})})},"./GuideHelp.js":empty,"../utils/tournament":{useActiveTournament:()=>config},"../redux/gameSlice":{loadPrematch:fail,setFirstServerTeam:fail,startMatch:fail,swapTeams:fail}});
+  const render=()=>h.render(component,{game:engine.getState(),tournamentData:{data:snapshot,cache}},true);
+  let root=render(); assert.doesNotMatch(html(root),/aria-invalid|role="alert"/); assert.match(html(root),/No tournament matches generated/);
+  snapshot.matches.records=[matchFor("SF1","SF","t1","t2")]; root=render();
+  serverCache={...snapshot,matches:{records:[],status:"stale"}};
+  Object.defineProperty(globalThis.navigator,"onLine",{value:true,configurable:true}); t.after(()=>{delete globalThis.navigator.onLine;});
+  select(root,"Select Match").props.onChange(event("","SF1")); root=render(); messageFor(html(root),"prematch-selection-error");
+  node(root,n=>n.props.children==="Refresh Tournament Data").props.onClick(); root=render(); assert.doesNotMatch(html(root),/prematch-selection-error/); assert.equal(refreshed,1); assert.doesNotMatch(html(root),/>Start Match<\/button>/);
+});
+
+test("audio unprepared match is information but authorization and mandatory Pull restrictions remain red and action disabled",()=>{
+  const component=load("./AdminAudioSection.jsx",{"./GuideHelp.js":empty,"./DeviceAccountIdentity":empty});
+  const device={id:"d",mode:"primary",systemName:"Court"}, reason="Select a match in Primary Prematch after completing mandatory Pull and confirmation, then wait for the preparation to synchronize.";
+  const base={verified:true,assigned:false,rows:[{device,eligible:true,reasons:[reason],canAssign:false}],canDisable:true,controlsReasons:[],assignmentReasons:[reason]};
+  let mark=html(createElement(component,{state:base,isOnline:()=>true,onChange:fail}));
+  assert.match(mark,/ui-message--info[^>]*>.*Assignment unavailable/); assert.doesNotMatch(mark,/role="alert"/); assert.match(mark,/disabled[^>]*>Assign audio/);
+  const safety="An authorized Admin account and device are required.";
+  mark=html(createElement(component,{state:{...base,controlsReasons:[safety],assignmentReasons:[safety],canDisable:false,rows:[{...base.rows[0],reasons:[safety],pullRequired:true}]},isOnline:()=>true,onChange:fail}));
+  assert.match(mark,/ui-message--error.*An authorized Admin account/); assert.match(mark,/ui-message--error.*Complete mandatory Pull/); assert.match(mark,/disabled[^>]*>Assign audio/);
+});
+
+test("user role selector starts without field errors; changing a role clears operation feedback but preserves immediate authority restriction",()=>{
+  const h=harness([[],true]);
+  const component=load("../pages/UserManagement.jsx",{react:h.react,"../utils/useUpdateGate":bypass,"firebase/firestore":{collection:fail,onSnapshot:fail,query:fail,where:fail,getDocsFromServer:fail},"../firebase/firebase":{db:{}},"../firebase/auth":{auth:{currentUser:{uid:"admin"}}},"../firebase/userManagement":{manageAccount:fail}});
+  const account={uid:"ref",displayName:"Referee",roles:["referee"]}, dev={id:"p",userId:"ref",mode:"primary"};
+  const outer=h.render(component,{accountDirectory:{accounts:[account],verified:true},devices:[dev],isOnline:()=>true,authority:{deviceId:"p"},ready:true});
+  const card=node(outer,n=>typeof n.type==="function"&&n.type.name==="UserCard");
+  h.slots.length=0; let cleared=0;
+  const props={...card.props,clearMessage:()=>{cleared++;}};
+  let root=h.render(card.type,props); assert.doesNotMatch(html(root),/aria-invalid|Select a supported role combination/);
+  node(root,n=>n.type==="select").props.onChange(event("role","viewer")); root=h.render(card.type,props);
+  assert.equal(cleared,1); assert.match(html(root),/ui-message--error.*Transfer Primary authority safely before revoking this account/);
+  assert.equal(node(root,n=>n.props.children==="Save roles").props.disabled,true);
+});
+
+test("readiness checklist initial unchecked boxes are not validation errors; storage failure appears only after action and reset clears it", t=>{
+  const h=harness(); let blocked=true;
+  const oldWindow=globalThis.window; globalThis.window={localStorage:{getItem:()=>null,setItem:()=>{if(blocked)throw new Error("Storage blocked");}}}; t.after(()=>{if(oldWindow===undefined)delete globalThis.window;else globalThis.window=oldWindow;});
+  const dashboard=load("./TournamentReadiness.jsx",{react:h.react,"firebase/firestore":{doc:fail,getDocFromServer:fail,getDocsFromServer:fail},"../firebase/firebase":{db:{},app:{options:{projectId:"demo-local"}}},"../utils/tournament":{ACTIVE_TOURNAMENT_DOC:["appConfig","activeTournament"],tournamentCollection:fail},"./GuideHelp.js":empty});
+  const root=h.render(dashboard,{uid:"admin",tournament,permissions:rolePolicy.permissionsFor(["admin"]),canVerify:true,devices:[],devicesVerified:true,accountsByUid:new Map(),refreshLive:fail,navigate:fail,selectTab:fail},true);
+  const checklist=node(root,n=>typeof n.type==="function"&&n.type.name==="ManualChecklist"); h.slots.length=0;
+  let form=h.render(checklist.type,checklist.props); assert.doesNotMatch(html(form),/aria-invalid|role="alert"|checked=""/);
+  node(form,n=>n.type==="input").props.onChange({target:{checked:true}}); form=h.render(checklist.type,checklist.props); assert.match(html(form),/role="alert".*Could not save locally/);
+  blocked=false; node(form,n=>n.props.children==="Reset local confirmations").props.onClick(); form=h.render(checklist.type,checklist.props); assert.doesNotMatch(html(form),/role="alert"|checked=""/);
+});
+
+test("optional device nickname has no pristine field error; failed rename retains draft, correction and cancellation clear feedback", async()=>{
+  const device={id:"d",userId:"ref",mode:"standby",nickName:"Original",systemName:"Phone"}, local={userId:"admin",permissions:["admin"],_serverVerified:true};
+  const other={...device,id:"other",nickName:"Second phone"};
+  const h=harness(); h.slots[6]=[device,other]; h.slots[10]="connected"; h.slots[11]={verified:true,tournamentId:"t",data:{}};
+  const card=()=>null; let writes=0, reject=true;
+  const panel=load("../pages/AdminPanel.jsx",{react:h.react,"./UserManagement":empty,"../components/DeleteConfirmation":empty,"../firebase/adminDeletion.js":{deleteDevice:fail,deleteUser:fail},"../components/AdminDeviceCard":card,"../components/AdminAudioSection":empty,"../components/GuideHelp.js":empty,"../firebase/firebase":{db:{}},"firebase/firestore":{collection:fail,doc:()=>({}),onSnapshot:fail,updateDoc:async()=>{writes++;if(reject)throw new Error("Rename rejected.");},runTransaction:fail,serverTimestamp:fail,getDocFromServer:fail},"../firebase/auth":{auth:{currentUser:{uid:"admin"}}},"../firebase/audioAssignment":{assignMatchAudio:fail},"../utils/device":{getDeviceId:()=>"local"},"../utils/useAdminAccounts":{useAdminAccounts:()=>({accounts:[{uid:"ref",roles:["referee"]}],verified:true})},"../utils/tournament":{useActiveTournament:()=>tournament,useActiveTournamentError:()=>null,tournamentLiveDoc:fail},"../utils/useUpdateGate":bypass,"../components/ApplicationVersion":empty,"../components/TournamentReadiness":empty});
+  const props={device:local,tabGranted:true,permissions:{admin:true}}; const current=(id="d")=>node(h.render(panel,props),n=>n.type===card&&n.props.device.id===id).props;
+  let c=current(); assert.equal(c.message,null); c.onEdit(); c=current(); assert.equal(c.editing,true); assert.equal(c.nickname,"Original"); assert.equal(c.message,null);
+  c.onNicknameChange("Changed"); c=current(); await c.onSave(); c=current(); assert.equal(c.message.severity,"error"); assert.equal(c.nickname,"Changed");
+  c.onNicknameChange("Corrected"); c=current(); assert.equal(c.message,null); await c.onSave(); c=current(); assert.equal(c.message.severity,"error");
+  current("other").onEdit(); assert.equal(current().message,null); assert.equal(current("other").editing,true);
+  c=current(); c.onEdit(); c=current(); c.onNicknameChange(""); c=current(); assert.equal(c.message,null); c.onCancel(); c=current(); assert.equal(c.editing,false); assert.equal(c.message,null); assert.equal(writes,2);
+  c.onEdit(); c=current(); c.onNicknameChange(""); reject=false; c=current(); await c.onSave(); c=current(); assert.equal(c.editing,false); assert.equal(c.message.severity,"success"); assert.equal(writes,3);
 });

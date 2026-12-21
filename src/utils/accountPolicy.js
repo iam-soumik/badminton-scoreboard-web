@@ -2,11 +2,23 @@ export const ROLE_CHOICES = [["referee"], ["viewer"], ["admin"], ["admin", "refe
 export function validAccountRoles(roles) {
   return Array.isArray(roles) && ROLE_CHOICES.some(choice => roles.length === choice.length && choice.every(role => roles.includes(role)));
 }
-export function validateRegistration({ name, email, password, confirmation }) {
-  if (!name.trim() || name.trim().length > 100) return "Enter a full name (1–100 characters).";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 254) return "Enter a valid email address.";
-  if (password.length < 6) return "Password must contain at least 6 characters and meet the Firebase password policy.";
-  if (password !== confirmation) return "Passwords do not match.";
+// Shared per-field checks for inline presentation and the original ordered validator.
+const registrationFields = ["name", "email", "password", "confirmation"];
+function registrationFieldError(field, { name, email, password, confirmation }) {
+  if (field === "name" && (!name.trim() || name.trim().length > 100)) return "Enter a full name (1–100 characters).";
+  if (field === "email" && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 254)) return "Enter a valid email address.";
+  if (field === "password" && password.length < 6) return "Password must contain at least 6 characters and meet the Firebase password policy.";
+  if (field === "confirmation" && password !== confirmation) return "Passwords do not match.";
+  return "";
+}
+export function registrationFieldErrors(fields) {
+  return Object.fromEntries(registrationFields.map(field => [field, registrationFieldError(field, fields)]));
+}
+export function validateRegistration(fields) {
+  for (const field of registrationFields) {
+    const reason = registrationFieldError(field, fields);
+    if (reason) return reason;
+  }
   return "";
 }
 export function accountChangeBlock({ actorUid, uid, previous, roles, disabled, devices = [], authority, audio }) {

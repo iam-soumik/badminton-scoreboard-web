@@ -1,4 +1,4 @@
-import Message, { feedback, fieldAttributes, focusField } from "../components/Message.js";
+import Message, { feedback, fieldAttributes, focusField, pristineValidation, validationEvent, visibleFieldError, nativeValidationReason } from "../components/Message.js";
 import { useNavigationRisk, protectUpdateOperation } from "../utils/useUpdateGate";
 import { useEffect, useRef, useState } from "react";
 import { createTournament, useActiveTournament, listTournaments, setActiveTournament, updateTournament } from "../utils/tournament";
@@ -20,6 +20,12 @@ export default function TournamentManagementScreen({ device, permissions, recove
   const [repairStartingRound, setRepairStartingRound] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+  const [validation, setValidation] = useState(pristineValidation);
+  const [dateIssue, setDateIssue] = useState("");
+  const resetValidation = () => { setValidation(pristineValidation()); setDateIssue(""); };
+  const dateError = visibleFieldError(validation, "date", dateIssue);
+  const inspectDate = event => setDateIssue(nativeValidationReason(event.target));
+  const invalid = event => { event.preventDefault(); setValidation(current => validationEvent(current, "submit")); inspectDate(event); if (event.currentTarget.querySelector(":invalid") === event.target) event.target.focus(); };
   useNavigationRisk("draft", () => (Object.keys(edits).length || repairStartingRound) ? "Unsaved form changes may be lost if you leave." : "");
 
   const refresh = async () => {
@@ -30,14 +36,16 @@ export default function TournamentManagementScreen({ device, permissions, recove
 
   const editingTournament = tournaments.find(t => t.id === editingId);
   const configurationIssue = getStartingRoundIssue(editingTournament);
-  const change = (key, value) => { setForm(current => ({ ...current, [key]: value })); setEdits(current => ({ ...current, [key]: value })); setMessage(current => current?.target === "form" && (!current.field || (current.field === key && String(value).trim())) ? null : current); };
-  const edit = (t) => { setEditingId(t.id); setForm({ ...initial, ...t }); setEdits({}); setRepairStartingRound(false); setMessage(null); };
-  const reset = () => { setEditingId(null); setForm(initial); setEdits({}); setRepairStartingRound(false); setMessage(current => current?.target === "form" ? null : current); };
+  const nameError = visibleFieldError(validation, "name", (!editingId || Object.hasOwn(edits,"name")) && !form.name?.trim() ? "Tournament name is required" : "") || (message?.field === "name" ? message.text : "");
+  const change = (key, value) => { setValidation(current => validationEvent(current, "change", key)); setForm(current => ({ ...current, [key]: value })); setEdits(current => ({ ...current, [key]: value })); setMessage(current => current?.target === "form" && (!current.field || (current.field === key && String(value).trim())) ? null : current); };
+  const edit = (t) => { resetValidation(); setEditingId(t.id); setForm({ ...initial, ...t }); setEdits({}); setRepairStartingRound(false); setMessage(null); };
+  const reset = () => { resetValidation(); setEditingId(null); setForm(initial); setEdits({}); setRepairStartingRound(false); setMessage(current => current?.target === "form" ? null : current); };
 
   async function save(event) {
     return protectUpdateOperation("tournament configuration", async () => {
     event.preventDefault();
     if (lock.current) return;
+    setValidation(current => validationEvent(current, "submit"));
     if (!admin) return setMessage(feedback("Approved Admin authorization required.", "error", "form"));
     if ((!editingId || Object.hasOwn(edits,"name")) && !form.name?.trim()) { setMessage(feedback("Tournament name is required", "error", "form", "name")); focusField(event.currentTarget, "name"); return; }
     lock.current=true; setBusy(true); setMessage(null);
@@ -83,11 +91,11 @@ export default function TournamentManagementScreen({ device, permissions, recove
     <div className="tournament-card">
       <h2>Tournament Management</h2>
       <p>Metadata (name, edition, venue, date) can be edited without changing scoring. Structural changes require a safe, unused configuration.</p>
-      <form onSubmit={save}>
-        <label>Tournament name<input aria-label="Tournament name" name="name" {...fieldAttributes("tournament-name-error", message?.field === "name")} placeholder="e.g. Nasibpur Brahminpara Open" value={form.name} onChange={(e) => change("name", e.target.value)} />{message?.field === "name" && <Message id="tournament-name-error" className="ui-message-field">{message.text}</Message>}</label>
+      <form onSubmit={save} onInvalid={invalid}>
+        <label>Tournament name<input aria-label="Tournament name" name="name" onBlur={() => setValidation(current => validationEvent(current, "blur", "name"))} {...fieldAttributes("tournament-name-error", Boolean(nameError))} placeholder="e.g. Nasibpur Brahminpara Open" value={form.name} onChange={(e) => change("name", e.target.value)} />{nameError && <Message id="tournament-name-error" className="ui-message-field">{nameError}</Message>}</label>
         <label>Edition<input placeholder="e.g. 15" value={form.edition} onChange={(e) => change("edition", e.target.value)} /></label>
         <label>Venue<input placeholder="Venue name" value={form.venue} onChange={(e) => change("venue", e.target.value)} /></label>
-        <label>Date<input type="date" value={form.date} onChange={(e) => change("date", e.target.value)} /></label>
+        <label>Date<input type="date" name="date" aria-label="Date" {...fieldAttributes("tournament-date-error", Boolean(dateError))} value={form.date || ""} onBlur={e => { setValidation(current => validationEvent(current, "blur", "date")); inspectDate(e); }} onChange={e => { change("date", e.target.value); inspectDate(e); }} />{dateError && <Message id="tournament-date-error" className="ui-message-field">{dateError}</Message>}</label>
         <label>Number of teams<select value={form.teamCount} onChange={(e) => change("teamCount", Number(e.target.value))}>
           {SUPPORTED_TEAM_COUNTS.map((n) => <option key={n} value={n}>{n} Teams</option>)}
         </select></label>

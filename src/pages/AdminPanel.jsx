@@ -235,11 +235,13 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   const setStandby = deviceId => changeMode(deviceId, "standby");
   const setProjector = deviceId => changeMode(deviceId, "projector");
   const startEditNick = (device) => {
+    setOperationMessage(current => current?.target && (current.target === device.id || current.target === editingId) && current.field !== "user" ? "" : current);
     setEditingId(device.id);
     setTempNick(device.nickName || "");
   };
 
   const cancelEditNick = () => {
+    setOperationMessage(current => current?.target === editingId && current.field !== "user" ? "" : current);
     setEditingId(null);
     setTempNick("");
   };
@@ -300,7 +302,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   }
   const renderDevice = d => <AdminDeviceCard key={d.id}
     device={d} accountIdentity={identities.get(d.id)} ready={ready} recentHeartbeat={isOnline(d.lastHeartbeat)} authority={liveData?.authority} tournamentId={activeTournament?.id}
-    now={now} onDelete={() => selectDevice(d)} deleteBlock={deviceBlock(d)} editing={editingId === d.id} nickname={tempNick} onNicknameChange={setTempNick} onEdit={() => startEditNick(d)}
+    now={now} onDelete={() => selectDevice(d)} deleteBlock={deviceBlock(d)} editing={editingId === d.id} nickname={tempNick} onNicknameChange={value => { setTempNick(value); setOperationMessage(current => current?.target === d.id && current.field !== "user" ? "" : current); }} onEdit={() => startEditNick(d)}
     message={operationMessage?.target === d.id && operationMessage.field !== "user" ? operationMessage : null}
     onSave={() => run(() => saveNickName(d.id), false, d.id)} onCancel={cancelEditNick}
     onPrimary={() => run(() => setPrimary(d.id), true, d.id)} onActive={() => run(() => setActive(d.id), true, d.id)}
