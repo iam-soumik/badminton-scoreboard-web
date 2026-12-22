@@ -1351,7 +1351,7 @@ button:hover {
 
   grid-template-columns:
     80px              /* # / game */
-    80px              /* score */
+    100px             /* score */
     minmax(140px,1.5fr) /* server */
     minmax(140px,1.5fr) /* receiver */
     minmax(180px,2.5fr) /* winner */
@@ -1390,6 +1390,29 @@ button:hover {
   font-size:16px;
   font-weight:600;
   color:#ffd966;
+}
+
+/* Explicitly identify legacy team-order scores without implying court positions. */
+.history-score-fallback {
+  display:block;
+  margin-top:3px;
+  font-family:system-ui, sans-serif;
+  font-size:12px;
+  font-weight:400;
+  line-height:1.3;
+  color:#d1d5db;
+  overflow-wrap:anywhere;
+}
+.history-score-description {
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  margin:-1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+  border:0;
 }
 
 .server{
@@ -1643,8 +1666,8 @@ button:hover {
 .history-screen-wrapper { min-width: 0; padding: clamp(8px, 2vw, 25px); }
 .history-container { max-width: 100%; }
 .history-table { max-width: 100%; }
-.history-header, .history-row { min-width: 860px; }
-.history-body { min-width: 860px; }
+.history-header, .history-row { min-width: 880px; }
+.history-body { min-width: 880px; }
 .popup-card, .swap-popup-card { max-width: min(420px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; overflow-wrap: anywhere; }
 .cell, .info-strip-section { min-width: 0; overflow-wrap: anywhere; }
 .primary-pull-panel { min-width: 0; overflow-wrap: anywhere; }

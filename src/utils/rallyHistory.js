@@ -48,6 +48,14 @@ function hasKnownPositions(game) {
     game.players[team].filter(player => player.court === "LEFT").length === 1);
 }
 
+// Only use a live legacy snapshot to reconstruct a historical court if
+// both its service positions and its physical orientation are known.
+function hasKnownCourt(game) {
+  return hasKnownPositions(game) && TEAMS.includes(game.courtSides?.left) &&
+    game.courtSides?.right === TEAMS.find(team => team !== game.courtSides.left) &&
+    validCourt({ server: game.server, positions: getRallyPositions(game), leftTeam: game.courtSides.left });
+}
+
 function hasCompleteRallies(game, rallies, expected) {
   if (rallies.length !== expected) return false;
   const ids = new Set();
@@ -122,7 +130,7 @@ function legacyAfter(rally, next, game) {
   if (rally.server.team === team) positions[team] = right ? playerIndex : 1 - playerIndex;
   const terminal = isTerminalRally(rally, game);
   const current = game.gameNumber === rally.gameNumber && game.score?.teamA === rally.score.teamA && game.score?.teamB === rally.score.teamB;
-  if (current && hasKnownPositions(game) && !terminal) return decodeCourtState(encodeCourtState(game));
+  if (current && hasKnownCourt(game) && !terminal) return decodeCourtState(encodeCourtState(game));
   // At the deciding-game changeover, an isolated legacy rally cannot prove
   // whether the operator ever confirmed the change of ends.
   const threshold = game.gameFormat === 21 ? 11 : 8;
@@ -147,7 +155,7 @@ export function getHistoryRows(game) {
       initials.set(rally.gameNumber, { gameNumber: rally.gameNumber, score: { teamA: 0, teamB: 0 }, court: encodeCourtRecord(rally), matchId, reconstructed: true });
     }
   }
-  if (game.started && !game.matchFinished && game.score?.teamA === 0 && game.score?.teamB === 0 && !initials.has(game.gameNumber) && hasKnownPositions(game)) {
+  if (game.started && !game.matchFinished && game.score?.teamA === 0 && game.score?.teamB === 0 && !initials.has(game.gameNumber) && hasKnownCourt(game)) {
     initials.set(game.gameNumber, { gameNumber: game.gameNumber, score: { teamA: 0, teamB: 0 }, court: encodeCourtState(game), matchId, reconstructed: true });
   }
   const rows = [...initials.values()].map(entry => ({ ...entry, eventId: `initial-${entry.gameNumber}`, initial: true, courtState: decodeCourtState(entry.court) }));
@@ -164,6 +172,24 @@ export function getHistoryRowDisplay(row, roster) {
   if (!validCourt(row.courtState) || !TEAMS.every(team => roster?.[team]?.length === 2)) return null;
   const display = getRallyDisplay(row.courtState, roster);
   return row.terminal ? { ...display, server: null, receiver: null } : display;
+}
+
+// Match History scores are a display projection only. Use exactly the court
+// state selected for this row (the same snapshot used by MiniCourt), never the
+// current match orientation. Keep the canonical team scores untouched.
+export function getHistoryScoreDisplay(row, teamInfo = {}) {
+  const courtOrdered = validCourt(row.courtState);
+  const first = courtOrdered ? row.courtState.leftTeam : "teamA";
+  const second = TEAMS.find(team => team !== first);
+  const score = team => Number.isInteger(row.score?.[team]) && row.score[team] >= 0 ? row.score[team] : "—";
+  const name = team => teamInfo?.[team] || (team === "teamA" ? "Team A" : "Team B");
+  const label = (team, side) => `${side}: ${name(team)} ${score(team)}`;
+  return {
+    text: `${score(first)}–${score(second)}`,
+    courtOrdered,
+    description: courtOrdered ? `${label(first, "Left court")}; ${label(second, "Right court")}.`
+      : `Court order unavailable. Team A: ${name(first)} ${score(first)}; Team B: ${name(second)} ${score(second)}.`,
+  };
 }
 
 // Logical service courts are mirrored across the net, just as in the live
