@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createScoringEngine } from "../logic/scoringEngine.js";
 import { audioScope, audioEligible, authorizedAdmin, nextAudioAssignment, assignmentMatches, shouldRevokeAudio, revokeAudio, revokeOnModeChange, revokeOnPrimaryHandover, createAudioController, newestAnnouncement } from "./audioManagement.js";
+import { projectLive } from "./publicProjections.js";
 import { writeAudioAssignment } from "./audioAssignmentTransaction.js";
 import { createLatestStateSync } from "./latestStateSync.js";
 import { validatePullServerData } from "./pullStateValidation.js";
@@ -12,9 +13,9 @@ const projector = { id: "j", mode: "projector" };
 const otherProjector = { id: "j2", mode: "projector" };
 const authority = { deviceId: "p", epoch: 1, tournamentId };
 const admin = { role: "admin", userId: "uid", mode: "standby" };
-function engine() {
+function engine(gameFormat = 15) {
   const e = createScoringEngine();
-  e.loadPrematchData({ matchId: "qf1", tournamentMatchId: "qf1", matchLabel: "QF1", teamAId: "a", teamBId: "b", teamA: { name: "A", players: ["A1", "A2"] }, teamB: { name: "B", players: ["B1", "B2"] }, gameFormat: 15 });
+  e.loadPrematchData({ matchId: "qf1", tournamentMatchId: "qf1", matchLabel: "QF1", teamAId: "a", teamBId: "b", teamA: { name: "A", players: ["A1", "A2"] }, teamB: { name: "B", players: ["B1", "B2"] }, gameFormat });
   return e;
 }
 function point(e, team = "teamA") { e.addPoint(e.getState().courtSides.left === team ? "left" : "right"); }
@@ -194,16 +195,34 @@ test("6B coalesced snapshots announce at most newest fresh rally, not a backlog 
   j.observe(data(e,a)); assert.equal(j.spoken.length,1); assert.match(j.spoken[0],/3 0/);
   j.observe(data(e,a)); assert.equal(j.spoken.length,1);
 });
-test("6B game and match completion, service over, deuce and deciding court change derive from real rally events", () => {
+test("6B game and match completion, service over, tied scores and deciding court change derive from real rally events", () => {
   const e = engine(); e.startMatch(); point(e,"teamB"); assert.match(newestAnnouncement(e.getState(),0).text,/Service over/);
   for(let i=0;i<14;i++) { point(e,"teamA"); if(i<13) point(e,"teamB"); }
-  assert.match(newestAnnouncement(e.getState(),0).text,/Deuce/);
+  assert.match(newestAnnouncement(e.getState(),0).text,/14 14\.$/);
   point(e,"teamA"); point(e,"teamA"); assert.match(newestAnnouncement(e.getState(),0).text,/Game over/);
   e.clearLastSetResult(); e.startMatch(); for(let i=0;i<15;i++) point(e,"teamB");
   e.clearLastSetResult(); e.startMatch(); for(let i=0;i<8;i++) point(e);
   assert.match(newestAnnouncement(e.getState(),0).text,/Change court sides/);
   e.confirmThirdSetSwap(); for(let i=0;i<7;i++) point(e);
   assert.match(newestAnnouncement(e.getState(),0).text,/wins the match/);
+});
+for (const format of [15, 21]) test(`${format}-point tied scores announce only the score, without the former Deuce suffix`, () => {
+  const e = engine(format); e.startMatch();
+  for (let i = 1; i <= format; i++) {
+    point(e, "teamA"); point(e, "teamB");
+    if (i < format - 1) continue;
+    const game = e.getState(), event = newestAnnouncement(game, 0);
+    assert.equal(game.score.teamA, i); assert.equal(game.score.teamB, i);
+    assert.match(event.text, new RegExp(`${i} ${i}\\.$`));
+    assert.doesNotMatch(event.text, /deuce/i);
+    const publicGame = projectLive({ gameState: game, revision: game.revision }).gameState;
+    assert.equal(newestAnnouncement(publicGame, 0).text, event.text);
+    // A legacy publisher's event is spoken without the suffix, retaining dedup identity.
+    const legacy = { ...publicGame.latestAnnouncement, text: `${event.text} Deuce.` };
+    assert.deepEqual(newestAnnouncement({ latestAnnouncement: legacy }, 0), publicGame.latestAnnouncement);
+    assert.equal(newestAnnouncement({ latestAnnouncement: legacy }, legacy.revision), null);
+    assert.match(legacy.text, /Deuce\.$/);
+  }
 });
 test("10L playback initialization remains local and silent until activation and confirmation", () => {
   const e = engine(); e.startMatch(); const a = assign(e.getState(),primary), p = listener(primary);

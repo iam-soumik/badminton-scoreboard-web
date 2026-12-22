@@ -62,16 +62,21 @@ function scoreText(game, rally) {
   const target = game.gameFormat === 21 ? 21 : 15;
   const threshold = target === 21 ? 11 : 8;
   const service = rally.server?.team !== server ? `Service over. ${game.teamInfo[server]} to serve. ` : "";
-  const deuce = score.teamA === score.teamB && score.teamA >= target - 1 ? " Deuce." : "";
   const swap = rally.gameNumber === 3 && score[rally.winnerTeam] === threshold && score[other] < threshold ? " Change court sides." : "";
-  return `${service}${score[server]} ${score[other]}.${deuce}${swap}`;
+  return `${service}${score[server]} ${score[other]}.${swap}`;
 }
 
 // No backlogs: at most the newest newly observed event per confirmed snapshot.
 // A game start is not a rally; a new revision of an existing event (court
 // confirmation, Undo of a later point) is never a second score announcement.
 export function newestAnnouncement(game, previousRevision) {
-  if (Object.hasOwn(game, "latestAnnouncement")) return game.latestAnnouncement?.revision > previousRevision ? game.latestAnnouncement : null;
+  if (Object.hasOwn(game, "latestAnnouncement")) {
+    const event = game.latestAnnouncement;
+    if (!(event?.revision > previousRevision)) return null;
+    // Older Primary builds may still publish the former spoken score suffix.
+    const text = typeof event.text === "string" ? event.text.replace(/(\d+ \d+\.) Deuce\.$/, "$1") : event.text;
+    return text === event.text ? event : { ...event, text };
+  }
   const rallies = (game.rallyHistory || []).filter(r => r.eventId && Number(r.revision) > previousRevision);
   const starts = (game.gameInitialStates || []).filter(s => Number(s.revision) > previousRevision);
   const rally = rallies.at(-1), start = starts.at(-1);

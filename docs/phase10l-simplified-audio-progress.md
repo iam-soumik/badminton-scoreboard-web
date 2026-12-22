@@ -30,3 +30,5 @@ The repository initially had a modified Hosting cache; preserve it. No commit, p
 - [ ] Physical speaker acceptance and separately approved Hosting deployment. Previous 35 required emulator and two supplemental passes are historical and were not rerun for this local-only default change.
 
 No change to Firestore operations, rules, schema, dependencies, scoring or authority/recovery. No production actions.
+
+- [x] Follow-up: removed spoken Deuce suffix for 15/21-point ties; 85 targeted and 659 application tests passed; lint, build and verification passed (build 5a86fe28-9763-41da-9a14-646a74452c99). Hosting-only; physical acceptance pending.
