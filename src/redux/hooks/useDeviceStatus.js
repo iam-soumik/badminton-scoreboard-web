@@ -16,21 +16,21 @@ export function useDeviceStatus({ uid, roles, deviceId, attempt, tabGranted }) {
   useLayoutEffect(() => { currentRoles.current = roles; }, [roles]);
   useEffect(() => { lock.current = tabGranted; }, [tabGranted]);
   useEffect(() => {
-    if (!uid || !deviceId || !currentRoles.current.length) return;
+    if (!uid || !deviceId || !currentRoles.current.length || tabGranted === null) return;
     refreshed.current = null;
     const stillAuthenticated = () => auth.currentUser?.uid === uid;
     return startDeviceBootstrap({ uid, deviceId, onState: next => { latest.current = next; setState(next); },
       register: async (active, onRegistering) => registerApprovedDevice({ db, uid, roles: currentRoles.current, deviceId,
-        deviceInfo: getDeviceInfo(), isCurrent: () => active() && stillAuthenticated(), onRegistering, refreshExisting: () => lock.current === true }),
+        deviceInfo: getDeviceInfo(), isCurrent: () => active() && stillAuthenticated(), onRegistering, refreshExisting: () => lock.current === true, allowMetadataRefresh: () => lock.current === true }),
       subscribe: (next, error) => onSnapshot(doc(db, "devices", deviceId), { includeMetadataChanges: true },
         snap => { if (stillAuthenticated()) next(snap); }, error),
       onError: (code, status) => { if (import.meta.env.DEV) console.error("Device initialization:", status, code); },
     });
-  }, [uid, deviceId, attempt]);
+  }, [uid, deviceId, attempt, tabGranted]);
   useEffect(() => {
     // A confirmed additive role change must not restart an active scoring
     // screen or the existing device subscription. Refresh metadata once.
-    if (state.status !== "ready") return;
+    if (state.status !== "ready" || tabGranted !== true) return;
     const registered = latest.current.device;
     const recorded = registered?.permissions || [];
     if (recorded.length === roles.length && roles.every(role => recorded.includes(role))) { refreshed.current = null; return; }
@@ -44,7 +44,7 @@ export function useDeviceStatus({ uid, roles, deviceId, attempt, tabGranted }) {
       .then(() => { if (active) setMetadataError(""); })
       .catch(() => { if (active) setMetadataError("The account role changed, but device role metadata could not be refreshed. Reconnect and retry; authority is still server-checked."); });
     return () => { active = false; };
-  }, [uid, deviceId, roles, state.status, metadataRetry]);
+  }, [uid, deviceId, roles, state.status, metadataRetry, tabGranted]);
   const metadataMatches = state.device?.permissions?.length === roles.length && roles.every(role => state.device.permissions.includes(role));
   return { ...state, committedState: state, readLatest: () => latest.current, metadataError: metadataMatches ? "" : metadataError, retryMetadata: () => { refreshed.current = null; setMetadataRetry(n=>n+1); } };
 }

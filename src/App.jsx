@@ -53,8 +53,7 @@ export default function App() {
   const [approvalAttempt, setApprovalAttempt] = useState(0);
   useUpdateGuard("auth", () => user === null ? (auth.currentUser ? "blocked" : "login") : user && approval?.uid === user.uid && roleKey.current === approval.key && auth.currentUser?.uid === user.uid && permissionsFor(approval.roles).approved ? "authorized" : "blocked");
   useEffect(() => onAuthStateChanged(auth, next => {
-    if (next) bindDeviceToUser(next.uid, localStorage, () => crypto.randomUUID(), app.options.projectId);
-    else clearDeviceBinding();
+    clearDeviceBinding();
     roleKey.current = null;
     sessionKey.current = null;
     setApproval(null);
@@ -124,10 +123,40 @@ export default function App() {
   if (approval?.uid !== user.uid) return <><VersionNoticeOutlet /><p>Verifying account approval (connection required). <button onClick={() => setApprovalAttempt(n => n + 1)}>Retry</button> <button onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign out</button></p></>;
   const permissions = permissionsFor(approval.roles);
   if (!permissions.approved) return <><VersionNoticeOutlet /><PendingApprovalScreen key={user.uid + ":" + approvalAttempt} user={user} approval={approval} retry={() => { roleKey.current = null; setApprovalAttempt(n => n + 1); }} /></>;
-  return <AuthorizedApp key={approval.scoringKey} user={user} roles={approval.roles} permissions={permissions} refereeRevokedAt={approval.refereeRevokedAt} accountDisplayName={approval.displayName} />;
+  return <DeviceIdentityGate key={approval.scoringKey} user={user} roles={approval.roles} permissions={permissions} refereeRevokedAt={approval.refereeRevokedAt} accountDisplayName={approval.displayName} />;
 }
 
-function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisplayName }) {
+// No device registration, listeners or scoring lock until the authenticated
+// browser identity has converged. Cancellation prevents late auth completions
+// (including Strict Mode effect replay) from binding another account's ID.
+function DeviceIdentityGate(props) {
+  const uid = props.user.uid;
+  const [attempt, setAttempt] = useState(0);
+  const [identity, setIdentity] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const isCurrent = () => !controller.signal.aborted && auth.currentUser?.uid === uid;
+    queueMicrotask(async () => {
+      if (!isCurrent()) return;
+      try {
+        const id = await bindDeviceToUser(uid, undefined, undefined, app.options.projectId, { signal: controller.signal, isCurrent });
+        if (isCurrent()) setIdentity({ id });
+      } catch (error) {
+        if (isCurrent()) setIdentity({ error: error.message || "Device identity could not be verified. Enable browser storage and retry." });
+      }
+    });
+    return () => controller.abort();
+  }, [uid, attempt]);
+  if (identity?.id) return <AuthorizedApp {...props} deviceId={identity.id} />;
+  return <><VersionNoticeOutlet /><div className="menu-container"><div className="menu-card">
+    <h2>{identity?.error ? "Device identity unavailable" : "Verifying browser device..."}</h2>
+    <Message severity={identity?.error ? "error" : "info"}>{identity?.error || "Checking the persistent device identity for this account."}</Message>
+    {identity?.error && <button className="menu-btn primary" onClick={() => { setIdentity(null); setAttempt(n => n + 1); }}>Retry</button>}
+    <button className="menu-btn history" onClick={() => protectUpdateOperation("sign out", () => signOut(auth))}>Sign out</button>
+  </div></div></>;
+}
+
+function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisplayName, deviceId }) {
   const [attempt, setAttempt] = useState(0);
   const [retiring, setRetiring] = useState(false);
   const [retireMessage, setRetireMessage] = useState("");
@@ -145,7 +174,6 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       .catch(() => { if (active) setDurableRisk(""); });
     return () => { active = false; };
   }, [screen, matchStatus]);
-  const deviceId = getDeviceId();
   const recoveryScope = { projectId: app.options.projectId, userId: user.uid, deviceId };
   const tabGranted = useRecoveryTabLock(recoveryScope);
   const initialization = useDeviceStatus({ uid: user.uid, roles, deviceId, attempt, tabGranted });
@@ -177,7 +205,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
     return <><VersionNoticeOutlet /><LoginScreen /></>;
   }
 
-  const authorizedView = children => <GuideAccessContext.Provider value={guideAccess}><VersionNoticeOutlet />{initialization.metadataError && <p role="alert">{initialization.metadataError} <button onClick={initialization.retryMetadata}>Retry device role refresh</button></p>}{children}{navigation.confirmation && <BackConfirmation reasons={navigation.confirmation.reasons} onCancel={navigation.cancel} onConfirm={navigation.confirm} />}</GuideAccessContext.Provider>;
+  const authorizedView = children => <GuideAccessContext.Provider value={guideAccess}><VersionNoticeOutlet />{initialization.metadataError && <p role="alert">{initialization.metadataError} <button onClick={initialization.retryMetadata}>Retry device role refresh</button></p>}{tabGranted === false && !["admin", "teams", "create-match", "tournament-setup", "tournaments"].includes(screen) && (screen !== "scoreboard" || scoreboardViewFor(permissions, "scoreboard") !== "scoring") && <Message>This is a read-only scoring session. Another tab owns this device, or browser locking is unavailable. Close the owning tab and reload this tab to request ownership.</Message>}{children}{navigation.confirmation && <BackConfirmation reasons={navigation.confirmation.reasons} onCancel={navigation.cancel} onConfirm={navigation.confirm} />}</GuideAccessContext.Provider>;
   if (!deviceReady) {
     const status = initialization.status;
     const busy = status === "initializing" || status === "registering";
@@ -211,7 +239,11 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
   }
   if (retiring) return authorizedView(<div className="menu-container"><div className="menu-card" role="status"><h2>Verifying retirement...</h2><p>Checking local recovery and server authority. Do not close this page.</p></div></div>);
   /* 🧭 Navigation Controller */
-  const renderScreen = () => { switch (canOpenScreen(screen, permissions) ? screen : "menu") {
+  const renderScreen = () => {
+    if (tabGranted !== true && ["teams", "create-match", "tournament-setup", "tournaments"].includes(screen)) {
+      return <><TopBar showBack onBack={() => setScreen("menu")} /><main className="menu-container"><Message>Management changes require the owning tab. Close the owning tab and reload to request device ownership.</Message></main></>;
+    }
+    switch (canOpenScreen(screen, permissions) ? screen : "menu") {
 
     case "guide":
       return <><TopBar showBack onBack={() => setScreen("menu")} /><UserGuideScreen /></>;

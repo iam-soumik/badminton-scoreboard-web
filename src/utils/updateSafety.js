@@ -51,7 +51,7 @@ export function displayUpdateReason({ activeTournament, tournamentError, syncSta
 }
 
 export function createUpdateGate({ online = () => true, localReason = () => "", audioBusy = () => false } = {}) {
-  const readers = new Map(), navigationReaders = new Map(), operations = new Map(), subscribers = new Set(), navigationSubscribers = new Set();
+  const readers = new Map(), navigationReaders = new Map(), operations = new Map(), subscribers = new Set(), navigationSubscribers = new Set(), idleWaiters = new Set();
   let previous, previousNavigation;
   function reason() {
     try {
@@ -96,8 +96,12 @@ export function createUpdateGate({ online = () => true, localReason = () => "", 
   function removeNavigation(token) { navigationReaders.delete(token); notify(); }
   function set(name, token, read) { readers.set(name, { token, read }); notify(); }
   function remove(name, token) { if (readers.get(name)?.token === token) { readers.delete(name); notify(); } }
-  function begin(label) { const token = Symbol(); operations.set(token, label); notify(); return () => { operations.delete(token); notify(); }; }
-  return { reason, notify, set, remove, begin, navigationReasons, setNavigation, removeNavigation,
+  function begin(label) { const token = Symbol(); operations.set(token, label); notify(); return () => {
+    operations.delete(token); notify();
+    if (!operations.size) { idleWaiters.forEach(resolve => resolve()); idleWaiters.clear(); }
+  }; }
+  function whenOperationsIdle() { return operations.size ? new Promise(resolve => idleWaiters.add(resolve)) : Promise.resolve(); }
+  return { reason, notify, set, remove, begin, whenOperationsIdle, navigationReasons, setNavigation, removeNavigation,
     subscribeNavigation(fn) { navigationSubscribers.add(fn); return () => navigationSubscribers.delete(fn); },
     subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); } };
 }

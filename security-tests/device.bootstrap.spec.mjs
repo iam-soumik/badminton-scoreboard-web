@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator, doc, getDocFromServer, getDocsFromServer, collection, onSnapshot, setDoc, updateDoc, writeBatch, serverTimestamp, terminate, disableNetwork, enableNetwork } from "firebase/firestore";
+import { bindDeviceToUser } from "../src/utils/device.js";
 import { registerApprovedDevice, startDeviceBootstrap } from "../src/utils/deviceRegistration.js";
 import { resolveRoles, permissionsFor, canOpenScreen } from "../src/utils/rolePolicy.js";
 import { writeMatchState } from "../src/firebase/liveStateWriter.js";
@@ -198,4 +199,46 @@ test("actual authenticated live writer: first publication, acknowledgement, offl
   const next=(await getDocFromServer(doc(standby.db,live))).data().gameState;
   assert.equal(next.syncAuthorityEpoch,2);assert.equal(next.rallyHistory.length,2);assert.equal(next.gameInitialStates.length,1);
   assert.equal(stateToken(next),stateToken(game));
+});
+
+
+test("10J two independent authenticated SDK clients converge on one tracked browser registration; reuse is write-free and tombstone remains closed", async()=>{
+  const a=await account("referee","phase10j-shared-browser");
+  const accountRef=doc(a.db,"appUsers",a.uid);
+  const seeded=await fetch(`http://127.0.0.1:18080/v1/projects/${projectId}/databases/(default)/documents/appUsers/${a.uid}?updateMask.fieldPaths=deviceRegistry`,{method:"PATCH",headers:{Authorization:"Bearer owner","Content-Type":"application/json"},body:JSON.stringify({fields:{deviceRegistry:{mapValue:{fields:{open:{integerValue:"0"}}}}}})});
+  assert.ok(seeded.ok,await seeded.text());
+  const app2=initializeApp({projectId,apiKey:"demo-test-only"},"phase10j-tab2");apps.push(app2);
+  const auth2=getAuth(app2);connectAuthEmulator(auth2,"http://127.0.0.1:19099",{disableWarnings:true});
+  const db2=getFirestore(app2);dbs.push(db2);connectFirestoreEmulator(db2,"127.0.0.1",18080);
+  assert.equal((await signInWithEmailAndPassword(auth2,"phase10j-shared-browser@bootstrap.test",password)).user.uid,a.uid);
+  const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+  const tab2=await import("../src/utils/device.js?phase10j-tab2");
+  const [id,id2]=await Promise.all([bindDeviceToUser(a.uid,storage,()=>"phase10j-first",projectId),tab2.bindDeviceToUser(a.uid,storage,()=>"phase10j-second",projectId)]);
+  assert.equal(id,id2);assert.equal(values.size,1);
+  const b={...a,auth:auth2,db:db2,deviceId:id2};a.deviceId=id;
+  const initial=(await getDocsFromServer(collection(admin.db,"devices"))).size;
+  const registrations=await Promise.allSettled([registerApprovedDevice(params(a)),registerApprovedDevice({...params(b),refreshExisting:()=>false,allowMetadataRefresh:()=>false})]);
+  assert.equal((await getDocsFromServer(collection(admin.db,"devices"))).size,initial+1,JSON.stringify(registrations));
+  assert.equal((await getDocFromServer(accountRef)).data().deviceRegistry.open,1);
+  assert.deepEqual(registrations.map(r=>r.status),["fulfilled","fulfilled"],registrations.map(r=>r.reason?.message||"ok").join("; "));
+  assert.equal((await getDocsFromServer(collection(admin.db,"devices"))).size,initial+1);
+  const tracked=(await getDocFromServer(accountRef)).data().deviceRegistry;assert.equal(tracked.open,1);assert.equal(tracked.deviceId,id);
+  await updateDoc(doc(admin.db,"devices",id),{mode:"projector",nickName:"Shared display"});
+  const registered=(await getDocFromServer(doc(a.db,"devices",id))).data();
+  const updatedAt=async()=>{const res=await fetch(`http://127.0.0.1:18080/v1/projects/${projectId}/databases/(default)/documents/devices/${id}`,{headers:{Authorization:"Bearer owner"}});assert.ok(res.ok);return (await res.json()).updateTime;};
+  const before=await updatedAt();
+  await registerApprovedDevice({...params(b),refreshExisting:()=>false,allowMetadataRefresh:()=>false,deviceInfo:{deviceModel:"Pixel 9"}});
+  assert.equal(await updatedAt(),before);assert.deepEqual((await getDocFromServer(doc(a.db,"devices",id))).data(),registered);
+  assert.deepEqual((await getDocFromServer(accountRef)).data().deviceRegistry,tracked);
+  await signOut(auth2);await signInWithEmailAndPassword(auth2,"phase10j-shared-browser@bootstrap.test",password);
+  assert.equal(await tab2.bindDeviceToUser(a.uid,storage,()=>assert.fail("new identity"),projectId),id);
+  await updateDoc(doc(admin.db,"devices",id),{mode:"standby"});
+  // Use the existing owner retirement workflow, not raw deletes. The original
+  // fixture has a live match; this unrelated device has never been Primary.
+  const {retireDevice}=await import("../src/firebase/deviceRetirement.js");
+  await retireDevice(a.db,{uid:a.uid,deviceId:id,verifyLocal:async()=>true});
+  assert.equal((await getDocFromServer(accountRef)).data().deviceRegistry.open,0);
+  await assert.rejects(registerApprovedDevice(params(b)),error=>["device-retired","permission-denied"].includes(error.code));
+  assert.equal(await tab2.bindDeviceToUser(a.uid,storage,()=>assert.fail("revoked replacement"),projectId),id);
+  assert.equal((await getDocFromServer(accountRef)).data().deviceRegistry.open,0);
 });

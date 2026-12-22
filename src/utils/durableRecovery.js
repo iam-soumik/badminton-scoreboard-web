@@ -146,6 +146,12 @@ export function getRecoveryJournal(scope, onStatus = () => {}) {
   journal.setStatusListener(onStatus);
   return journal;
 }
+// Orderly session release waits for the already-running local journal flush.
+// No record is deleted or reconciled, and no new journal is opened.
+export async function flushDeviceRecovery(projectId, deviceId) {
+  await Promise.all([...journals.values()].filter(journal => journal.scope.projectId === projectId && journal.scope.deviceId === deviceId).map(journal => journal.flush()));
+}
+
 export async function listRecoveryRecords(scope, { includePreviousDevices = false, strictScope = false } = {}) {
   for (const journal of journals.values()) {
     if (journal.scope.projectId === scope.projectId && journal.scope.userId === scope.userId &&

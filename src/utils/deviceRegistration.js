@@ -1,5 +1,5 @@
 import { protectUpdateOperation } from "./useUpdateGate.js";
-import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { doc, getDocFromServer, runTransaction, serverTimestamp } from "firebase/firestore";
 import { buildSystemName } from "./device.js";
 import { deviceModelPatch } from "./deviceModel.js";
 import { resolveRoles } from "./rolePolicy.js";
@@ -19,25 +19,42 @@ export function describeBootstrapError(error) {
 
 // The transaction is server-confirmed, and a concurrent create is re-read
 // before any update. Never replace mode, ownership or authority on refresh.
-export async function registerApprovedDevice({ db, uid, roles, deviceId, systemName, deviceInfo, isCurrent = () => true, onRegistering = () => {}, refreshExisting = () => true }) {
+export async function registerApprovedDevice({ db, uid, roles, deviceId, systemName, deviceInfo, isCurrent = () => true, onRegistering = () => {}, refreshExisting = () => true, allowMetadataRefresh = () => true }) {
     return protectUpdateOperation("device registration", async () => {
   if (!uid || !deviceId || !resolveRoles({ roles }).length) throw bootstrapError("permission-denied", "Approved account required");
   const checkCurrent = () => { if (!isCurrent()) throw bootstrapError("aborted", "Registration cancelled"); };
   checkCurrent();
   const ref = doc(db, "devices", deviceId);
   const infoPromise = Promise.resolve(deviceInfo).catch(() => null);
-  let attemptedMetadata = false;
+  let attemptedMetadata = false, attemptedCreate = false;
+  const verifyOwnedRegistration = existing => {
+    if (existing.retired === true) throw bootstrapError("device-retired", "Device registration was retired");
+    if (existing.deleted === true) throw bootstrapError("device-deleted", "Device registration was deleted");
+    if (existing.userId !== uid || existing.deviceId !== deviceId) throw bootstrapError("device-ownership-mismatch", "Device is owned by another identity");
+  };
+  // A simultaneous tracked create can lose to the other tab with a rules
+  // denial rather than an SDK retryable contention error. Do not retry a
+  // destructive/create write or relax rules. Accept only fresh proof that the
+  // exact owned, open document already exists; otherwise preserve the failure.
+  const verifyConcurrentCreate = async error => {
+    if (!attemptedCreate || error?.code !== "permission-denied") return false;
+    checkCurrent();
+    const confirmed = await getDocFromServer(ref);
+    checkCurrent();
+    if (!confirmed.exists() || confirmed.metadata.fromCache || confirmed.metadata.hasPendingWrites) return false;
+    verifyOwnedRegistration(confirmed.data());
+    return true;
+  };
   const register = includeModel => runTransaction(db, async tx => {
     checkCurrent();
     const snapshot = await tx.get(ref);
     checkCurrent();
     if (snapshot.exists()) {
       const existing = snapshot.data();
-      if (existing.retired === true) throw bootstrapError("device-retired", "Device registration was retired");
-      if (existing.deleted === true) throw bootstrapError("device-deleted", "Device registration was deleted");
-      if (existing.userId !== uid || existing.deviceId !== deviceId) throw bootstrapError("device-ownership-mismatch", "Device is owned by another identity");
-      // Secondary tabs must not make a former scoring tab look online. Role
-      // metadata still needs to follow the server-approved account.
+      verifyOwnedRegistration(existing);
+      // A secondary tab performs verification only; the owning tab refreshes
+      // heartbeat and optional role/model metadata.
+      if (!allowMetadataRefresh()) return;
       const sameRoles = Array.isArray(existing.permissions) && roles.length === existing.permissions.length && roles.every(role => existing.permissions.includes(role));
       const info = await infoPromise;
       checkCurrent();
@@ -59,6 +76,7 @@ export async function registerApprovedDevice({ db, uid, roles, deviceId, systemN
     checkCurrent();
     const patch = includeModel ? deviceModelPatch(null, info) : {};
     attemptedMetadata ||= Object.keys(patch).length > 0;
+    attemptedCreate = true;
     onRegistering();
     tx.set(ref, { deviceId, userId: uid, permissions: roles, mode: "standby", systemName: systemName ?? buildSystemName(info || { platform: "Unknown", browser: "Unknown", deviceType: "Desktop" }), nickName: "", createdAt: serverTimestamp(), lastHeartbeat: serverTimestamp(), ...patch });
   }, { maxAttempts: 3 });
@@ -68,8 +86,10 @@ export async function registerApprovedDevice({ db, uid, roles, deviceId, systemN
     // A rejected optional metadata commit (e.g. older deployed rules) must
     // not block authorized initialization. Repeat all existing safety checks.
     // Never retry an ambiguous network failure as a metadata rejection.
+    if (await verifyConcurrentCreate(error)) return;
     if (!attemptedMetadata || !["permission-denied", "invalid-argument"].includes(error?.code)) throw error;
-    await register(false);
+    try { await register(false); }
+    catch (retryError) { if (!await verifyConcurrentCreate(retryError)) throw retryError; }
   }
 
     });

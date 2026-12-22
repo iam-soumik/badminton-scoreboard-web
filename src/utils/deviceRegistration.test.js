@@ -41,16 +41,16 @@ test("unapproved or cancelled bootstrap never calls Firestore",async()=>{
   await assert.rejects(registerApprovedDevice({uid:"u",deviceId:"d",roles:[],db:null}),{code:"permission-denied"});
   await assert.rejects(registerApprovedDevice({uid:"u",deviceId:"d",roles:["admin"],db:null,isCurrent:()=>false}),{code:"aborted"});
 });
-test("project and UID scoped identities preserve production journal keys and never reuse legacy identity in emulator",()=>{
+test("project and UID scoped identities preserve production journal keys and never reuse legacy identity in emulator",async()=>{
   const data=new Map([["deviceId","legacy-prod"],["deviceIdOwner","u"],["deviceId:uid:u","legacy-prod"]]);
   const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
   const prod="badminton-tournament-nasibpur",demo="demo-badminton-security";
   const oldScope={projectId:prod,userId:"u",deviceId:"legacy-prod",tournamentId:"t"};const oldKey=recoveryKey(oldScope);
-  assert.equal(bindDeviceToUser("u",storage,()=>"unexpected",prod),"legacy-prod");
-  assert.equal(bindDeviceToUser("u",storage,()=>"local-demo",demo),"local-demo");assert.equal(getDeviceId(),"local-demo");assert.equal(data.get("deviceId"),"legacy-prod");
-  assert.equal(bindDeviceToUser("v",storage,()=>"other-demo",demo),"other-demo");
-  assert.equal(bindDeviceToUser("u",storage,()=>"unexpected",demo),"local-demo");
-  assert.equal(bindDeviceToUser("u",storage,()=>"unexpected",prod),"legacy-prod");assert.equal(recoveryKey({...oldScope,deviceId:getDeviceId()}),oldKey);clearDeviceBinding();
+  assert.equal(await bindDeviceToUser("u",storage,()=>"unexpected",prod),"legacy-prod");
+  assert.equal(await bindDeviceToUser("u",storage,()=>"local-demo",demo),"local-demo");assert.equal(getDeviceId(),"local-demo");assert.equal(data.get("deviceId"),"legacy-prod");
+  assert.equal(await bindDeviceToUser("v",storage,()=>"other-demo",demo),"other-demo");
+  assert.equal(await bindDeviceToUser("u",storage,()=>"unexpected",demo),"local-demo");
+  assert.equal(await bindDeviceToUser("u",storage,()=>"unexpected",prod),"legacy-prod");assert.equal(recoveryKey({...oldScope,deviceId:getDeviceId()}),oldKey);clearDeviceBinding();
 });
 
 test("Admin dashboard tolerates empty tournament, null and obsolete live snapshots",()=>{

@@ -27,12 +27,12 @@ for (const [roles, admin, referee] of roleCases) test("trusted roles: " + (roles
 test("disabled, legacy, malformed and unknown roles are not permissions", () => {
   for (const value of [undefined, {role:"admin"}, {roles:"admin"}, {roles:["admin","root"]}, {roles:["admin"],disabled:true}]) assert.deepEqual(resolveRoles(value), []);
 });
-test("device identity and recovery scope are separated on account changes", () => {
+test("device identity and recovery scope are separated on account changes", async () => {
   const entries = new Map([["deviceId","original"]]);
   const storage = { getItem: key => entries.get(key), setItem: (key,value) => entries.set(key,value) };
-  assert.equal(bindDeviceToUser("first",storage,()=> "new"), "original");
-  assert.equal(bindDeviceToUser("second",storage,()=> "new"), "new");
-  assert.equal(bindDeviceToUser("first",storage,()=> "other"), "original");
+  assert.equal(await bindDeviceToUser("first",storage,()=> "new"), "original");
+  assert.equal(await bindDeviceToUser("second",storage,()=> "new"), "new");
+  assert.equal(await bindDeviceToUser("first",storage,()=> "other"), "original");
 });
 
 function match(format) {

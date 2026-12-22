@@ -48,6 +48,13 @@ test("Phase 8B four authenticated devices: real subscription policy, promotion, 
     await publish();const prepared=await verifier.verify(tid);assert.equal(audioScope(prepared.data.gameState),audioScope(engine.getState()));
     const audio=(target,scope,revision)=>fs.runTransaction(admin.db,tx=>writeAudioAssignment({tx,actorRef:device(admin),activeRef:fs.doc(admin.db,"appConfig","activeTournament"),liveRef:live(admin),publicRef:pub(admin),targetRef:target?fs.doc(admin.db,"devices",target.deviceId):null,actorId:admin.deviceId,targetId:target?.deviceId,uid:admin.uid,tournamentId:tid,expectedScope:scope,expectedAssignmentRevision:revision,timestamp:fs.serverTimestamp(),requireTrustedRoles:true}));
     await audio(a,audioScope(engine.getState()),0);await assert.rejects(audio(viewer,audioScope(engine.getState()),0),/assignment changed/);await until(()=>projection?.audioAssignment?.deviceId===a.deviceId,"prepared primary audio");
+    // Another tab of this Primary must not mutate the device, authority or
+    // audio assignment, even with different optional detected metadata.
+    const primaryBefore=(await fs.getDocFromServer(device(a))).data(), liveBefore=(await fs.getDocFromServer(live(a))).data();
+    await f.registration.registerApprovedDevice({db:a.db,uid:a.uid,roles:a.roles,deviceId:a.deviceId,deviceInfo:{deviceModel:"Pixel 9"},refreshExisting:()=>false,allowMetadataRefresh:()=>false});
+    assert.deepEqual((await fs.getDocFromServer(device(a))).data(),primaryBefore);
+    assert.deepEqual((await fs.getDocFromServer(live(a))).data(),liveBefore);
+
     engine.startMatch();await publish();const liveRead=await verifier.verify(tid);await assert.rejects(audio(viewer,"stale-session",liveRead.data.audioAssignment.revision),/Match preparation changed/);await audio(viewer,audioScope(engine.getState()),liveRead.data.audioAssignment.revision);await until(()=>projection?.audioAssignment?.deviceId===viewer.deviceId,"live projector audio");
     const before=fs.metrics();const adminReads=stats.adminReads;
     for(let i=0;i<6;i++){point(engine);await publish();await until(()=>projection?.revision===engine.getState().revision,"projector rally");}
