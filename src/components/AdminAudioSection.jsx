@@ -11,7 +11,7 @@ export default function AdminAudioSection({ state, isOnline, onChange, message, 
   const sortedRows = sortAudioRows(rows, { assignedDeviceId: verified ? assignment?.deviceId : null, isOnline });
   return <section className="admin-device-card admin-audio-section">
     <h2>Device audio</h2><GuideHelp sectionId="admin-audio" label="Device audio help" />
-    <p>Audio defaults to ON. On each device, open Scoreboard or Projector Display to mute or enable audio, choose a voice, activate browser audio and Test Audio. Keep only the intended speaker audible. Local preferences and physical playback cannot be verified remotely.</p>
+    <p>Audio defaults to OFF. On the intended device, open Scoreboard or Projector Display to enable audio, choose a voice, activate browser audio and Test Audio. Keep only the intended speaker audible. Local preferences and physical playback cannot be verified remotely.</p>
     {!verified && <p role="status">Legacy assignment status is not server verified. Refresh match status before clearing an old assignment.</p>}
     {verified && assignment?.deviceId && <div className="admin-audio-row">
       <div><strong>Legacy audio assignment: {owner ? audioDeviceName(owner) : assignment.deviceId}</strong>

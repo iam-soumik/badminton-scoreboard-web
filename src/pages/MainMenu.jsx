@@ -42,7 +42,7 @@ export default function MainMenu({ navigate, device, permissions, user, roles, a
     <h1 className="menu-title">Tournament menu</h1>
     <div className="menu-buttons">{entries.filter(([screen]) => canOpenScreen(screen, permissions)).map(([screen, label, style, icon]) =>
       <button type="button" key={screen} className={"menu-btn " + style} onClick={() => navigate(screen)}><UiIcon name={icon} />{label}</button>)}</div>
-    <p className="menu-audio-note">Audio defaults ON. Use Audio ON/OFF on Scoreboard or Projector Display; keep only the intended speaker audible.</p>
+    <p className="menu-audio-note">Audio defaults OFF. Use Audio ON/OFF on Scoreboard or Projector Display to enable the intended speaker.</p>
     {onRetire && <section className="menu-profile" aria-label="Device retirement">
       <button className="menu-btn history" disabled={!retirementReady} onClick={onRetire}>Retire this device</button>
       <small className={retirementReady ? "" : "ui-message--error"}>{retirementReady ? "Permanently close this registration after verifying local recovery. Use only when retiring this browser." : "Set this device to Standby, reconnect, and close other scoring tabs before retirement."}</small>

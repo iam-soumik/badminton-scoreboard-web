@@ -13,7 +13,7 @@ export const GUIDE_CONTENT = [
     id: "quick-admin", category: QUICK, title: "Administrator setup", screen: "admin", keywords: ["first time", "setup", "approval"],
     description: "Prepare the tournament, accounts and devices before the first match.", prerequisites: "Approved Admin, registered device and server confirmation.",
     path: "Home → Tournament Management / Player & Team Registration / Create Match / Admin Panel",
-    steps: ["Create the tournament, set its team count and game format, and select Make Active.", "Register both players per team in Player & Team Registration. Create first-round matches in Create Match.", "In Admin Panel → Users, review registration requests, select Application roles and Approve.", "In Devices, verify device identities, assign an approved Referee as Primary and configure displays. The assigned Referee must complete the required verification.", "Audio defaults ON. On the intended Scoreboard or Projector Display, activate if needed and Test Audio; mute other devices."],
+    steps: ["Create the tournament, set its team count and game format, and select Make Active.", "Register both players per team in Player & Team Registration. Create first-round matches in Create Match.", "In Admin Panel → Users, review registration requests, select Application roles and Approve.", "In Devices, verify device identities, assign an approved Referee as Primary and configure displays. The assigned Referee must complete the required verification.", "Audio defaults OFF. On the intended Scoreboard or Projector Display, enable audio, activate if needed and Test Audio."],
     outcome: "The active tournament, eligible matches, accounts and devices are ready.", warnings: ["Admin permission alone does not authorize scoring. Grant only the roles needed."]
   },
   {
@@ -80,7 +80,7 @@ export const GUIDE_CONTENT = [
   {
     id: "admin-audio", category: OPERATE, title: "Device audio and legacy cleanup", screen: "admin", keywords: ["speaker", "muted", "audio toggle", "legacy audio"],
     description: "Audio is local to each device; no Admin assignment is required.", path: "Home > Admin Panel > Audio", prerequisites: "Authorized Admin for legacy assignment cleanup only.",
-    steps: ["On the intended speaker device, open Scoreboard or Projector Display. Audio defaults ON; toggle OFF on other devices.", "If prompted, Tap to activate audio, choose a voice and Test Audio.", "Clear a recorded legacy assignment in Admin Audio before deleting or retiring that device. Local preferences are unaffected."],
+    steps: ["On the intended speaker device, open Scoreboard or Projector Display. Audio defaults OFF; toggle ON on the intended speaker device.", "If prompted, Tap to activate audio, choose a voice and Test Audio.", "Clear a recorded legacy assignment in Admin Audio before deleting or retiring that device. Local preferences are unaffected."],
     warnings: ["Multiple devices can speak independently. Remote mute and local playback readiness are not available; verify the physical speaker."],
     troubleshooting: ["Follow the disabled reason: preparation, eligible mode, authority or server confirmation. Test Bluetooth and playback on the chosen device."]
   },
@@ -120,7 +120,7 @@ export const GUIDE_CONTENT = [
   {
     id: "active-mode", category: OPERATE, title: "Active device — read-only monitoring", screen: "scoreboard", modes: ["active"], keywords: ["active", "monitor", "realtime", "promotion"],
     description: "Active is not Primary authority. Scoreboard shows live match state read-only (public display for non-Referee accounts).", path: "Home → Scoreboard",
-    steps: ["Check tournament and connection before relying on the score.", "Monitor the game and scores without changing points. Audio defaults ON; mute this device when it is not the intended speaker.", "Notify Admin if the scoring device fails; a mode change does not grant account privileges."],
+    steps: ["Check tournament and connection before relying on the score.", "Monitor the game and scores without changing points. Audio defaults OFF; enable it only if this is the intended speaker.", "Notify Admin if the scoring device fails; a mode change does not grant account privileges."],
     warnings: ["Active mode is read-only; contact Admin about a device assignment change."]
   },
   {
@@ -143,18 +143,18 @@ export const GUIDE_CONTENT = [
   {
     id: "projector-mode", category: OPERATE, title: "Projector device mode", screen: "projector", modes: ["projector"], keywords: ["assigned projector", "display"],
     description: "Projector Display is a read-only view with independent local audio.", path: "Home → Projector Display",
-    steps: ["Check the device mode is Projector; keep the public display open.", "Audio defaults ON; activate if prompted or toggle OFF locally.", "Leave match operation to its assigned Primary."], warnings: ["Projector assignment does not grant scoring or Admin permission."]
+    steps: ["Check the device mode is Projector; keep the public display open.", "Audio defaults OFF; enable locally and activate if prompted.", "Leave match operation to its assigned Primary."], warnings: ["Projector assignment does not grant scoring or Admin permission."]
   },
   {
     id: "projector-audio", category: TROUBLE, title: "Projector audio initialization and troubleshooting", screen: "projector", keywords: ["audio not playing", "bluetooth", "initialize audio", "test audio", "muted", "speaker"],
     description: "Prepare speech playback on this device.", path: "Home → Projector Display → audio status",
-    steps: ["Pair the Bluetooth speaker in system settings; check output and volume.", "Audio defaults ON. Toggle OFF to mute this device; settings persist.", "If prompted, Tap to activate audio; use Test Audio and choose a voice.", "If playback fails, check speaker, browser speech support and connection. Use the owning browser tab."],
+    steps: ["Pair the Bluetooth speaker in system settings; check output and volume.", "Audio defaults OFF. Toggle ON to enable this device; settings persist.", "If prompted, Tap to activate audio; use Test Audio and choose a voice.", "If playback fails, check speaker, browser speech support and connection. Use the owning browser tab."],
     warnings: ["Multiple devices can speak independently; mute all but the intended speaker during play. Wait for playback to finish before updating."]
   },
   {
     id: "primary-audio", category: TROUBLE, title: "Primary audio playback", screen: "scoreboard", permission: "referee", modes: ["primary"], keywords: ["audio not playing", "bluetooth", "initialize audio", "test audio", "score", "announce"],
     description: "Control local playback independently after authority and Pull confirmation.", path: "Home → Scoreboard → audio status",
-    steps: ["Connect the speaker in system settings and complete Pull/confirmation.", "Audio defaults ON; tap to activate if requested, then Test Audio.", "Use Score for current score or Announce for available final result when initialized and authorized.", "Your preference persists across matches and handover; mute other devices. No reassignment is needed."],
+    steps: ["Connect the speaker in system settings and complete Pull/confirmation.", "Audio defaults OFF; toggle ON, tap to activate if requested, then Test Audio.", "Use Score for current score or Announce for available final result when initialized and authorized.", "Your preference persists across matches and handover; mute other devices. No reassignment is needed."],
     warnings: ["Historical events are not replayed. Mute unintended speakers and wait for speech to finish before updating."]
   },
   {

@@ -143,7 +143,7 @@ test("audio section renders actual disabled reasons, owner, heartbeat advisory a
   const input = { activeTournament: { id: "t1" }, devices, localDevice: { permissions: ["admin"], userId: "a", _serverVerified: true }, uid: "a", tabGranted: true, syncStatus: "connected", live: { tournamentId: "t1", verified: true, data: { authority: { deviceId: "p", epoch: 2, tournamentId: "t1" } } } };
   const markup = state => render(component, { state, isOnline: () => false, onChange() {} });
   const unprepared = markup(audioPanel.audioPanelState(input));
-  assert.match(unprepared, /Audio defaults to ON/);
+  assert.match(unprepared, /Audio defaults to OFF/);
   assert.match(unprepared, /Passive Standby/);
   assert.doesNotMatch(unprepared, /Assign audio|Clear legacy audio assignment/);
   assert.match(unprepared, /Heartbeat stale or unavailable/);

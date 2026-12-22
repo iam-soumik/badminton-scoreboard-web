@@ -11,7 +11,7 @@ export function createAudioPreference(identity, { storage = () => globalThis.win
     try {
       const target = storage();
       if (!key || !target) throw new Error("Storage unavailable");
-      enabled = target.getItem(key) !== "off";
+      enabled = target.getItem(key) === "on";
       error = "";
     } catch {
       // Do not silently turn on an output when an existing mute cannot be read.

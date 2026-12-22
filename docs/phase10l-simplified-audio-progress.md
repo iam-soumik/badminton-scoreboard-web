@@ -3,7 +3,7 @@
 Date: 22 Dec 2026 (IST).
 
 - [x] Inspect Phase 10K baseline and existing audio, device identity, authority, recovery, public projection, deletion, readiness and guide paths.
-- [x] Implement environment/account/device-scoped local preference (default ON, explicit OFF preserved).
+- [x] Implement environment/account/device-scoped local preference (initially default ON; superseded by the OFF default below).
 - [x] Integrate Scoreboard and public display controls, truthful browser activation, voice and Test Audio.
 - [x] Reuse the device-wide Phase 10J ownership lock; storage events synchronize preference without additional Firestore traffic.
 - [x] Remove exclusive assignment controls; retain explicit verified Admin-only legacy cleanup and existing deletion/retirement protections.
@@ -20,3 +20,13 @@ Date: 22 Dec 2026 (IST).
 The repository initially had a modified Hosting cache; preserve it. No commit, push, production operations or Phase 11.
 
 **CONDITIONAL GO** for Hosting-only release after separate explicit deployment approval and physical acceptance. Read the implementation report for the two initial validation failures and successful isolated retries.
+
+## Approved follow-up: default audio OFF
+
+- [x] Missing local preference now defaults OFF; saved explicit ON/OFF remains unchanged. Enable using the existing Audio ON/OFF control; browser activation still applies.
+- [x] Home, Admin Audio, Tournament Readiness and role-specific guide updated.
+- [x] Targeted tests 127/127 and consolidated application regression 657/657 (656 prior + 1 new); ESLint, production build and local artifact verification passed.
+- [x] Local build ID: 4fc5dcbf-d77c-4206-a465-3ad1db1d8f0d.
+- [ ] Physical speaker acceptance and separately approved Hosting deployment. Previous 35 required emulator and two supplemental passes are historical and were not rerun for this local-only default change.
+
+No change to Firestore operations, rules, schema, dependencies, scoring or authority/recovery. No production actions.

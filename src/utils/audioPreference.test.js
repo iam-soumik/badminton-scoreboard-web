@@ -18,20 +18,20 @@ function browser() {
   return { storage, eventTarget, get writes(){return writes;}, get listeners(){return listeners.size;},
     notify(key, newValue) { for(const fn of listeners) fn({key,newValue}); }, preference(scope=identity) {return createAudioPreference(scope,{storage,eventTarget});} };
 }
-test("10L default ON without writes; explicit OFF persists across refresh, restart, sign-in and match/tournament settings", () => {
-  const f=browser(); const p=f.preference(); assert.equal(p.enabled,true); assert.equal(f.writes,0);
-  assert.equal(p.set(false),false); assert.equal(f.writes,1);
+test("10L default OFF without writes; explicit ON and OFF persist across refresh, restart, sign-in and match/tournament settings", () => {
+  const f=browser(); const p=f.preference(); assert.equal(p.enabled,false); assert.equal(f.writes,0);
+  assert.equal(p.set(true),true); assert.equal(f.writes,1);
   for(const context of [{},{tournamentId:"outdoor"},{tournamentId:"indoor",mode:"primary"},{mode:"standby",build:"new"}]) {
-    const next=f.preference({...identity,...context}); assert.equal(next.enabled,false); assert.equal(next.refresh(),false);
+    const next=f.preference({...identity,...context}); assert.equal(next.enabled,true); assert.equal(next.refresh(),true);
   }
-  assert.equal(f.writes,1); assert.equal(f.preference().set(true),true); assert.equal(f.preference().enabled,true);
+  assert.equal(f.writes,1); assert.equal(f.preference().set(false),false); assert.equal(f.preference().enabled,false); assert.equal(f.writes,2);
 });
 test("10L preference isolates accounts, environments, device IDs and separate browser profiles", () => {
-  const f=browser(); f.preference().set(false);
+  const f=browser(); f.preference().set(true);
   for(const scope of [{...identity,userId:"viewer"},{...identity,deviceId:"different-device"},{...identity,projectId:"emulator"}]) {
-    assert.notEqual(audioPreferenceKey(scope),audioPreferenceKey(identity)); assert.equal(f.preference(scope).enabled,true);
+    assert.notEqual(audioPreferenceKey(scope),audioPreferenceKey(identity)); assert.equal(f.preference(scope).enabled,false);
   }
-  assert.equal(browser().preference().enabled,true);
+  assert.equal(browser().preference().enabled,false); assert.equal(f.preference().enabled,true);
 });
 test("10L local storage events synchronize preference; delayed events cannot overwrite latest value; unsubscribe on exit", () => {
   const f=browser(), owning=f.preference(), secondary=f.preference(); const observed=[];
@@ -44,7 +44,7 @@ test("10L local storage events synchronize preference; delayed events cannot ove
 test("10L denied storage fails muted rather than forgetting explicit OFF; failed save cannot reactivate until retry", () => {
   const denied=createAudioPreference(identity,{storage:()=>{throw Error("denied");}});
   assert.equal(denied.enabled,false); assert.match(denied.error,/storage/i);
-  let fail=true, saved=null;
+  let fail=true, saved="on";
   const p=createAudioPreference(identity,{storage:()=>({getItem:()=>saved,setItem:(_,v)=>{if(fail)throw Error("denied");saved=v;}})});
   assert.equal(p.enabled,true); assert.equal(p.set(false),false); assert.equal(p.refresh(),false); assert.match(p.error,/could not be saved/);
   fail=false; assert.equal(p.set(false),false); assert.equal(p.error,"");

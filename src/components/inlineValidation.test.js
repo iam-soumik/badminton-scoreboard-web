@@ -613,7 +613,7 @@ test("audio unprepared match is information but authorization and mandatory Pull
   const device={id:"d",mode:"primary",systemName:"Court"}, reason="Select a match in Primary Prematch after completing mandatory Pull and confirmation, then wait for the preparation to synchronize.";
   const base={verified:true,assigned:false,rows:[{device,eligible:true,reasons:[reason],canAssign:false}],canDisable:true,controlsReasons:[],assignmentReasons:[reason]};
   let mark=html(createElement(component,{state:base,isOnline:()=>true,onChange:fail}));
-  assert.match(mark,/Audio defaults to ON/); assert.doesNotMatch(mark,/role="alert"|Assign audio/);
+  assert.match(mark,/Audio defaults to OFF/); assert.doesNotMatch(mark,/role="alert"|Assign audio/);
   const safety="An authorized Admin account and device are required.";
   mark=html(createElement(component,{state:{...base,assignment:{deviceId:"d"},controlsReasons:[safety],assignmentReasons:[safety],canDisable:false,rows:[{...base.rows[0],reasons:[safety],pullRequired:true}]},isOnline:()=>true,onChange:fail}));
   assert.match(mark,/ui-message--error.*An authorized Admin account/); assert.match(mark,/ui-message--error.*Complete mandatory Pull/); assert.match(mark,/disabled[^>]*>Clear legacy audio assignment/);

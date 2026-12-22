@@ -28,9 +28,9 @@ function listener(device, options = {}) {
   return { c, spoken, get cancellations() { return cancellations; }, observe: (d, extra = {}) => c.observe({ data: d, verified: true, online: true, initialized: true, device, tournamentId, ...extra }) };
 }
 
-test("10L default ON: independent Primary and Projector play, passive Standby remains unavailable", () => {
+test("10L explicit ON: independent Primary and Projector play, passive Standby remains unavailable", () => {
   const e = engine(); e.startMatch(); const p = listener(primary), j = listener(projector);
-  p.observe(data(e)); j.observe(data(e)); point(e); p.observe(data(e)); j.observe(data(e));
+  p.observe(data(e), { enabled: true }); j.observe(data(e), { enabled: true }); point(e); p.observe(data(e), { enabled: true }); j.observe(data(e), { enabled: true });
   assert.equal(p.spoken.length, 1); assert.deepEqual(j.spoken,p.spoken); assert.equal(j.c.manual("test"), true);
   assert.equal(audioEligible({ id: "new", mode: "standby" }, authority, tournamentId), false);
 });

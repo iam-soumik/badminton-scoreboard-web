@@ -11,6 +11,8 @@ import { createVoicePreference } from "./voicePreference.js";
 
 // Execute the actual hook source with isolated browser/Firebase dependencies.
 // Never query the application's live Firestore project during a test.
+const preferenceKey = 'badminton.audioEnabled:["demo-test","viewer","device-1"]';
+
 function loadHook(hooks = react, options = {}) {
   const source = readFileSync(new URL("./useMatchAudio.js", import.meta.url), "utf8");
   const { code } = transformSync(source, { format: "cjs", loader: "js" });
@@ -60,7 +62,7 @@ function setup() {
     useCallback(fn) { return fn; },
     useEffect() {},
   };
-  const hook = loadHook(hooks);
+  const hook = loadHook(hooks, { local: new Map([[preferenceKey, "on"]]) });
   return { render(tournamentId, currentDevice = device) { cursor = 0; return hook.useMatchAudio({ tournamentId, device: currentDevice }); }, get reads() { return hook.reads; } };
 }
 
@@ -102,7 +104,7 @@ test("audio remains muted on tournament switches, stale snapshots, pending write
 
 // Run the actual hook's committed effects as well as its controller and manual
 // authorization flow, with only browser playback and server I/O substituted.
-function previewFixture() {
+function previewFixture(initialPreference = "on") {
   const slots = [], effects = [], spoken = [], spokenVoices = [];
   let cursor = 0, nextEffects = [], busy = false, readOverride, server, outputCallbacks, onStarted;
   const oldUtterance = globalThis.SpeechSynthesisUtterance; globalThis.SpeechSynthesisUtterance = class {};
@@ -119,7 +121,7 @@ function previewFixture() {
   };
   const preference = createVoicePreference({ getStorage: () => undefined, getSynthesis: () => ({ getVoices: () => [{ voiceURI: "test-local", name: "Test voice", lang: "en-IN", localService: true }] }) });
   const output = { play: (text, callbacks = {}) => { spoken.push(text); spokenVoices.push(preference.resolve()?.voiceURI); busy = true; onStarted = callbacks.onStarted; }, cancel: () => { busy = false; onStarted = undefined; }, cancelOwn: () => { busy = false; onStarted = undefined; }, isBusy: () => busy, voicePreference: preference };
-  const local = new Map(), listeners = new Map();
+  const local = new Map(initialPreference === null ? [] : [[preferenceKey, initialPreference]]), listeners = new Map();
   const browserWindow = {addEventListener(type,fn){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn);},removeEventListener(type,fn){listeners.get(type)?.delete(fn);},speechSynthesis:{resume(){}}};
   const hook = loadHook(hooks, { local, output, onOutputCreated: callbacks => { outputCallbacks = callbacks; }, read: () => readOverride ? readOverride() : server,
     window: browserWindow });
@@ -136,7 +138,7 @@ function previewFixture() {
     deferRead() { let resolve; const deferred = new Promise(done => { resolve = done; }); readOverride = () => deferred; return snap => { readOverride = undefined; resolve(snap); }; },
     cleanup() { for (const effect of effects) effect?.cleanup?.(); if (oldUtterance === undefined) delete globalThis.SpeechSynthesisUtterance; else globalThis.SpeechSynthesisUtterance = oldUtterance; },
     start() { onStarted?.(); return f.render(); },
-    otherTab(on) { const key = 'badminton.audioEnabled:["demo-test","viewer","device-1"]'; local.set(key,on?"on":"off"); for(const fn of listeners.get("storage")||[])fn({key}); return f.render(); },
+    otherTab(on) { const key = preferenceKey; local.set(key,on?"on":"off"); for(const fn of listeners.get("storage")||[])fn({key}); return f.render(); },
     unsupported() { delete browserWindow.speechSynthesis; return f.render(); },
     async initialize(snap = f.snapshot(1)) {
       f.deliver(snap).initialize(); return f.start();
@@ -144,6 +146,22 @@ function previewFixture() {
   };
   return f;
 }
+
+test("10L fresh devices remain silent until explicitly enabled; no historical replay", () => {
+  const f = previewFixture(null);
+  try {
+    let audio = f.deliver(f.snapshot(1));
+    assert.equal(audio.enabled, false); assert.equal(audio.selected, false);
+    audio.initialize(); audio.test(); f.deliver(f.snapshot(2));
+    assert.deepEqual(f.spoken, []);
+    f.render().toggle(); audio = f.render();
+    assert.equal(audio.enabled, true); assert.equal(audio.activating, true);
+    assert.equal(f.start().initialized, true); f.finish();
+    f.deliver(f.snapshot(2)); f.deliver(f.snapshot(3));
+    assert.deepEqual(f.spoken, ["Audio initialized.", "Rally 3"]);
+    assert.equal(f.reads, 0);
+  } finally {f.cleanup();}
+});
 
 test("10L Test Audio and voice selection are local, never play while muted or before activation", async () => {
   const f = previewFixture();
