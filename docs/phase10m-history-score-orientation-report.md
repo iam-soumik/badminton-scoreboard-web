@@ -43,24 +43,37 @@ The test fixture in `src/utils/historyScoreOrientation.test.js` builds SF1 with 
 | Refresh, Pull and offline recovery | JSON state round trip, validated Pull, actual journal recreation and restored game, repeated render adds zero sync writes |
 | Legacy | reliable v1 reconstruction, unknown threshold and malformed orientation fallback, absent initial orientation not invented, known orientation without roster |
 
-Targeted history/scoring/recovery suite **105/105**. Initial targeted run was 104/105 because the mock selection handler looked for a string while JSX renders numbered button children as an array; test harness fixed without changing the application or weakening assertions. Consolidated application suite **669/669** (659 prior + ten new). This preserves the requested 691 combined required baseline and the existing supplemental specs; prior Phase 10L had 656+35, subsequent small changes added three app tests. Required isolated emulator gates also passed (see below). The two earlier supplemental stress/workload specs and historical results are preserved unchanged; they were not rerun for this local rendering-only change. No test assertions were removed. Logs: `%TEMP%/phase10m-targeted.log`, `%TEMP%/phase10m-application.log`, `%TEMP%/phase10m-validation-20261222/`.
+Targeted history/scoring/recovery suite **105/105**. Initial targeted run was 104/105 because the mock selection handler looked for a string while JSX renders numbered button children as an array; test harness fixed without changing the application or weakening assertions. Consolidated application suite **669/669** (659 prior + ten new). This preserves the requested 691 combined required baseline and the existing supplemental specs; see the exact test-count reconciliation below. Required isolated emulator gates also passed (see below). The two earlier supplemental stress/workload specs and historical results are preserved unchanged; they were not rerun for this local rendering-only change. No test assertions were removed. Logs: `%TEMP%/phase10m-targeted.log`, `%TEMP%/phase10m-application.log`, `%TEMP%/phase10m-validation-20261222/`.
 
-ESLint PASS; Vite production build PASS (existing large JS chunk warning); production artifact verified local only: version 0.9.0, `0de8d9ad-4fb8-4179-9655-8e009308eaae`, project `badminton-tournament-nasibpur`, HEAD as above, dirty source. No production verification reads/writes; the verification script checks local artifacts. Git diff validation passed (both working-tree and cached diffs checked; new-file whitespace checked). During testing, the six Phase 10M files became externally staged; no staging operation was performed by this agent, and the index was preserved. Latest documentation results are in the working tree.
+ESLint PASS; Vite production build PASS (existing large JS chunk warning); production artifact verified local only: version 0.9.0, `0de8d9ad-4fb8-4179-9655-8e009308eaae`, project `badminton-tournament-nasibpur`, HEAD as above, dirty source. No production verification reads/writes; the verification script checks local artifacts. Git diff validation passed (both working-tree and cached diffs checked; new-file whitespace checked). During implementation testing, the six Phase 10M files became externally staged; no staging operation was performed by this agent, and the index was preserved. At closure, HEAD is `0fb103d` (Phase 10M implementation). The pre-existing modified `.firebase/hosting.ZGlzdA.cache` was preserved; its presence is not independent deployment evidence.
 
 ## Security, quota and compatibility
 
 No new Firestore application operations, listeners, polling, heartbeat, scoring-time or security-rule-dependent reads/writes/deletes. History still uses its existing data sources. Local presentation functions are pure; no new dependencies, data/schema migration, security rule change, or backend. Canonical result ordering, authority epochs, mandatory Pull, recovery, multi-tab ownership and local audio preferences are unchanged. The older frontend can still read the same history documents (but will display scores in the old order until updated).
 
-## Manual acceptance checklist
+## Manual acceptance closure (22 December 2026 IST)
 
-- [ ] On desktop and mobile portrait/landscape open live Scoreboard History: re-create A left 5/B right 2 and then B left 2/A right 5; verify column heading and diagram.
-- [ ] Repeat with prematch Swap Teams, game 2 and game 3 starts, and both 8/11 deciding-game swap prompts; confirm threshold and previous rows do not misrepresent historical sides.
-- [ ] Check terminal rows, Undo and game filters; completed history matches live popup, while Results retains team-based set scores.
-- [ ] Refresh / perform authorized handover and mandatory Pull / inspect a restored recovery record; verify orientation and recorded scores; do not discard any unresolved production journal.
-- [ ] Review legacy unknown score label and unavailable court; readable heading and accessible team descriptions; verify the wide history table scrolls inside its frame at 320/360/390/412px and desktop.
-- [ ] Physical device/audio acceptance remains separate; no browser/physical device test was performed in this implementation. Automated JSX checks do not establish actual viewport or audible hardware behavior.
+The operator confirmed that all 12 Phase 10M manual acceptance scenarios passed, with no additional defects or observations reported. This list records exactly the reported scope; no unreported physical, legacy, audio or viewport-specific test is claimed as separately exercised.
 
-Deployment recommendation: **CONDITIONAL GO - frontend Hosting-only**, contingent on explicit approval and physical acceptance. No rule deployment needed. No production data modified or deployment, commit, push or Phase 11 initiated.
+| # | Manual scenario | Status |
+|---:|---|---|
+| 1 | Team A on left - correct score ordering | PASS |
+| 2 | Team B on left - correct score ordering | PASS |
+| 3 | Reported Game 2 scenario displays 2-5 | PASS |
+| 4 | Initial 0-0 entries | PASS |
+| 5 | Historical orientation across game transitions | PASS |
+| 6 | Third-game court change in 15-point format | PASS |
+| 7 | Third-game court change in 21-point format | PASS |
+| 8 | Undo across court change | PASS |
+| 9 | All Games and individual game filters | PASS |
+| 10 | Completed match history matches live history | PASS |
+| 11 | Refresh and mandatory Pull preserve history | PASS |
+| 12 | Mobile and desktop column heading and layout | PASS |
+| | **Manual acceptance total** | **12/12** |
+
+The manual evidence is the operator's supplied acceptance confirmation, not an independent deployment or browser verification carried out by this agent. The automated regression evidence includes the other targeted cases (e.g. prematch Swap Teams, legacy unknown orientation, offline restoration and terminal results). No new manual work is required for Phase 10M functional closure; standalone audio/hardware, exact viewport-width or production-specific checks are not independently asserted here.
+
+**Functional acceptance: GO. Phase 10M: CLOSED.** The previous conditional recommendation's manual acceptance condition is satisfied. Functional closure does not imply production deployment or approve it. The correction is Hosting-only if deployment is separately requested; no Firestore rules deployment or migration is required. Production deployment was not independently verified and is not claimed.
 
 ## Consolidated required integration gates (final)
 
@@ -85,4 +98,37 @@ Each current-rule suite ran against fresh Auth/Firestore loopback emulators (dem
 | **Application + emulator required** | **704/704** |
 | Supplemental device pressure / optimized normal15 workload | 2/2 historical, not rerun in Phase 10M |
 
-Full lifecycle result: 22 matches (Outdoor 15 and Indoor 7), 754 effective scoring rallies (544/210), 845 live-write calls (607/238), 23 result saves, one result deletion, 848 public snapshot deliveries. These equal the previous accepted Phase 10L counts; emulator adapter observations are not billed Firestore production usage. Phase 10M adds zero operations. Supplemental specs and metrics were kept unchanged because they verify independent scoring/Firestore workloads not modified by the rendering-only correction; do not count those two historical passes as newly executed. All 704 required tests ran in this turn, with no failed final gate. See the local logs in `%TEMP%/phase10m-validation-20261222/`.
+Full lifecycle result: 22 matches (Outdoor 15 and Indoor 7), 754 effective scoring rallies (544/210), 845 live-write calls (607/238), 23 result saves, one result deletion, 848 public snapshot deliveries. These equal the previous accepted Phase 10L counts; emulator adapter observations are not billed Firestore production usage. Phase 10M adds zero operations. Supplemental specs and metrics were kept unchanged because they verify independent scoring/Firestore workloads not modified by the rendering-only correction; do not count those two historical passes as newly executed. All 704 required tests ran during Phase 10M implementation, with no failed final gate. No suites were rerun during manual acceptance closure. See the local logs in `%TEMP%/phase10m-validation-20261222/`.
+
+## Required regression test inventory reconciliation (691 to 704)
+
+The Git test inventory and existing validation outputs were inspected without executing tests. The required emulator inventory stayed unchanged at 34 current-rule tests plus one archived compatibility test (35 total); `git diff --name-only 29807b2 HEAD -- security-tests` returned no changed test files.
+
+| Milestone | New application tests | Application total | Required emulator total | Required total |
+|---|---:|---:|---:|---:|
+| Original Phase 10L (`29807b2`) | Baseline | 656 | 35 | 691 |
+| Default audio OFF follow-up (`5f4cd70`) | +1 | 657 | 35 | 692 |
+| Remove spoken Deuce follow-up (`c5255aa`) | +2 | 659 | 35 | 694 |
+| Phase 10M (`0fb103d`) | +10 | 669 | 35 | 704 |
+
+The original baseline is 656 + 35 = 691. The 13-test increase comprises:
+
+- **+1** in `src/utils/useMatchAudio.test.js`: fresh devices remain silent until explicitly enabled; no historical replay.
+- **+2** in `src/utils/audioManagement.test.js`: tied score announcements without the former Deuce suffix, one test each for 15- and 21-point formats. The pre-existing completion/service/court-change test was updated, not counted as an addition.
+- **+10** in `src/utils/historyScoreOrientation.test.js`: SF1 rally 48 (1), prematch Swap Teams (1), deciding-game changeover and Undo (2 formats), Undo across game start (1), maximum match/history/result persistence (2 formats), live/permanent filtering (1), refresh/Pull/durable journal (1), legacy orientation/fallback (1).
+
+The final `phase10m-application.log` records 669 tests, 669 passes and zero failures. The existing isolated emulator logs record all 13 process exits as zero and 35/35 tests passed (34 current rule + 1 archived compatibility). Thus the final required regression total is **669 + 35 = 704/704**. Targeted tests are a subset of required tests, not added to the total. The two supplemental stress/workload tests (device pressure and optimized normal15 Outdoor/Indoor workload) previously passed in Phase 10L (2/2), were not rerun during Phase 10M, and are excluded from the required count. No supplemental pass is attributed to a new execution.
+
+## Final closure summary
+
+| Gate | Result |
+|---|---|
+| Required automated regression | 704/704 PASS |
+| Operator-reported manual acceptance | 12/12 PASS |
+| Additional Firestore operations | 0 |
+| Additional defects/observations reported | None |
+| Functional acceptance | GO |
+| Phase 10M | CLOSED |
+| Production deployment | Not independently verified; not claimed |
+
+Closure modifies only the two Phase 10M documents. No application code changed, rebuild or regression suite rerun, production data modified, deployment performed, commit or push made, or Phase 11 initiated. Feature freeze remains active.
