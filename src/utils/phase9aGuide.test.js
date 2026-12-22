@@ -47,7 +47,7 @@ test("admin, referee and viewer topics respect actual screen permissions in ever
       assert.equal(permitted.includes("teams"), roles.includes("admin") || roles.includes("referee"));
       assert.equal(permitted.includes("history"), roles.includes("admin") || roles.includes("referee"));
       assert.equal(permitted.includes("local-recovery"), roles.includes("referee"));
-      assert.equal(permitted.includes("projector-audio"), mode === "projector");
+      assert.equal(permitted.includes("projector-audio"), canOpenScreen("projector", value.permissions));
       for (const section of permittedGuideSections(value)) assert.equal(canOpenScreen(section.screen, value.permissions), true);
     }
   }

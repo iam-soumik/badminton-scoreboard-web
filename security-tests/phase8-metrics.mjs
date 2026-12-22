@@ -24,7 +24,8 @@ export function documentBytes(path,data) {
   return 16 + path.split("/").reduce((n,s)=>n+Buffer.byteLength(s)+1,0) + estimateHistoryBytes(data);
 }
 export function metricFile(name,data) {
-  const dir=resolve("docs/phase8-metrics"); mkdirSync(dir,{recursive:true});
+  // Allow a validation run to keep generated evidence outside tracked historical metrics.
+  const dir=resolve(process.env.PHASE8_METRICS_DIR || "docs/phase8-metrics"); mkdirSync(dir,{recursive:true});
   const path=resolve(dir,`${name}.json`); writeFileSync(path,JSON.stringify(data,null,2)+"\n");
   console.log("PHASE8_METRIC",name,JSON.stringify(data));
 }

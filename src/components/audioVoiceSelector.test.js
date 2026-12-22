@@ -28,19 +28,19 @@ const preferenceFor = (voices, saved = "") => voicePreference.createVoicePrefere
   getSynthesis: () => ({ getVoices: () => voices }), getStorage: () => ({ getItem: () => saved, setItem() {}, removeItem() {} }),
 });
 
-test("10D the actual audio status renders Voice beside Initialize/Test only on the selected device", () => {
+test("10D the actual audio status renders Voice beside Initialize/Test on the enabled owning device", () => {
   const preference = preferenceFor(sampleVoices);
-  const audio = { selected: false, initialized: true, voicePreference: preference };
+  const audio = { enabled: false, usable: true, supported: true, selected: false, initialized: true, voicePreference: preference };
   const muted = render(Status, { audio });
   assert.doesNotMatch(muted, /<select|Test Audio|Initialize Audio/);
-  const selected = render(Status, { audio: { ...audio, selected: true, initialized: false } });
-  assert.match(selected, /Initialize Audio/);
+  const selected = render(Status, { audio: { ...audio, enabled: true, selected: true, initialized: false } });
+  assert.match(selected, /Tap to activate audio/);
   assert.match(selected, /<label><span>Voice<\/span><select>/);
   assert.match(selected, /System Default/);
   for (const accent of ["Indian English", "British English", "American English", "Other English"]) assert.match(selected, new RegExp(`optgroup label="${accent}"`));
   for (const voice of sampleVoices) assert.ok(selected.includes(`${voice.name} (${voice.lang})`));
   assert.doesNotMatch(selected, /Male|Female/);
-  assert.match(render(Status, { audio: { ...audio, selected: true, initialized: true } }), /Test Audio/);
+  assert.match(render(Status, { audio: { ...audio, enabled: true, selected: true, initialized: true } }), /Test Audio/);
 });
 
 test("10D saved unavailable and empty voice lists show truthful fallback with System Default available", () => {
@@ -79,28 +79,39 @@ test("10D real selector change handler selects only local preference and voicesc
 
 test("10D actual Initialize/Test button delegates to the appropriate guarded handler", () => {
   const calls = [];
-  const audio = { selected: true, initialize: () => calls.push("initialize"), test: () => calls.push("test"), voicePreference: preferenceFor([]) };
+  const audio = { enabled: true, usable: true, supported: true, selected: true, initialize: () => calls.push("initialize"), test: () => calls.push("test"), voicePreference: preferenceFor([]) };
   for (const initialized of [false, true]) {
     const element = Status({ audio: { ...audio, initialized } });
-    const controls = element.props.children[1];
+    const controls = element.props.children[2];
     controls.props.children[0].props.onClick();
   }
   assert.deepEqual(calls, ["initialize", "test"]);
 });
 
 test("10D reassigned device shows highlighted initialization action only until playback is initialized", () => {
-  const audio = { selected: true, initialized: false, voicePreference: preferenceFor(sampleVoices) };
+  const audio = { enabled: true, usable: true, supported: true, selected: true, initialized: false, voicePreference: preferenceFor(sampleVoices) };
   const pending = render(Status, { audio });
-  assert.match(pending, /Audio assigned to this device\. Please initialize audio\./);
-  assert.match(pending, /<button[^>]*class="utility-btn audio-initialize-required"[^>]*>Initialize Audio<\/button>/);
+  assert.match(pending, /Audio ON - browser activation required/);
+  assert.match(pending, /<button[^>]*class="utility-btn audio-initialize-required"[^>]*>Tap to activate audio<\/button>/);
   assert.doesNotMatch(pending, /Test Audio/);
   const ready = render(Status, { audio: { ...audio, initialized: true } });
-  assert.match(ready, /Audio initialized\./);
+  assert.match(ready, /Audio ON - ready/);
   assert.match(ready, /<button[^>]*class="utility-btn"[^>]*>Test Audio<\/button>/);
   assert.doesNotMatch(ready, /audio-initialize-required|Please initialize audio/);
-  const muted = render(Status, { audio: { ...audio, selected: false } });
-  assert.match(muted, /Match audio muted/);
+  const muted = render(Status, { audio: { ...audio, enabled: false, selected: false } });
+  assert.match(muted, /Audio OFF/);
   assert.doesNotMatch(muted, /audio-initialize-required|Audio assigned to this device/);
   const css = readFileSync(new URL("../index.css", import.meta.url), "utf8");
   assert.match(css, /\.audio-playback-status \.audio-initialize-required\s*\{[^}]*background:\s*#e5c38e[^}]*color:\s*#2d2116/i);
+});
+
+test("10L accessible ON/OFF toggle and owner/unsupported status use a wrapping touch control",()=>{
+  let toggled=0;
+  const audio={enabled:true,supported:true,usable:false,selected:false,initialized:false,reason:"Use the owning browser tab.",toggle:()=>toggled++,voicePreference:preferenceFor([])};
+  const secondary=render(Status,{audio}); assert.match(secondary,/aria-label="Mute audio on this device" aria-pressed="true"/);assert.match(secondary,/Use the owning browser tab/);assert.doesNotMatch(secondary,/Tap to activate audio|Test Audio/);
+  Status({audio}).props.children[0].props.onClick();assert.equal(toggled,1);
+  assert.match(render(Status,{audio:{...audio,enabled:false}}),/aria-label="Enable audio on this device" aria-pressed="false"/);
+  assert.match(render(Status,{audio:{...audio,supported:false}}),/Audio unavailable/);
+  const css=readFileSync(new URL("../index.css",import.meta.url),"utf8");assert.match(css,/\.audio-playback-status \.audio-toggle[^}]*min-height: 44px/);
+  for(const file of ["../pages/ScoreboardScreen.jsx","../pages/ProjectorView.jsx"])assert.match(readFileSync(new URL(file,import.meta.url),"utf8"),/<AudioPlaybackStatus audio=\{audio\}/);
 });

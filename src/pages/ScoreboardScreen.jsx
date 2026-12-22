@@ -146,7 +146,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   });
   const primaryAssignmentPending = authorityMatchesDevice && !isPrimaryPullConfirmed(device, activeTournament?.id);
   const primaryReady = scoreboardPrimaryReady({ recoveryReady, authorityMatchesDevice, primaryAssignmentPending, device, pullStatus });
-  const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, blocked: tabGranted !== true || (device?.mode === "primary" && !primaryReady) || blockedRecovery,
+  const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, identity: recoveryScope, tabGranted, blocked: tabGranted !== true || (device?.mode === "primary" && !primaryReady) || blockedRecovery,
     expectedScope: device?.mode === "primary" ? audioScope(game) : undefined });
   const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
   // Keep one lightweight bracket lease across the entire Primary scoring session.
@@ -366,7 +366,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     }
     if (device?.mode !== "primary" || !primaryReady || !journalRef.current?.get()?.pendingLive) return;
     if (game.matchStatus === "idle") {
-      // Publish a selected preparation once so Admin audio assignment can bind
+      // Publish a selected preparation once so the verified public and private views can bind
       // to the actual intended match. Position/format edits remain local until start.
       const scope = audioScope(game);
       if (!scope || remotePreparationRef.current === scope) return;
@@ -1031,10 +1031,12 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
 
   const tournamentMessage = tournamentWaitingMessage(activeTournament, tournamentError, device?.permissions?.includes("admin"));
   if (!activeTournament) return <div><div className="round-info" role={tournamentError ? "alert" : "status"}>{tournamentMessage}<GuideHelp sectionId="display-connection" label="Troubleshoot tournament connection" /></div>
+    <AudioPlaybackStatus audio={audio} />
     <PrimaryPullSteps device={device} primaryAssignmentPending={false} tabGranted={tabGranted} />
   </div>;
   if (!hydrated && device?.mode !== "standby") {
     return <div><div role={["error", "permission-denied"].includes(liveReadStatus) ? "alert" : "status"}>{liveConnectionMessage(liveReadStatus) || "Verifying local recovery and restoring match state…"}</div>
+      <AudioPlaybackStatus audio={audio} />
       <PrimaryPullSteps device={device} primaryAssignmentPending={false} tabGranted={tabGranted} />
     </div>
   }

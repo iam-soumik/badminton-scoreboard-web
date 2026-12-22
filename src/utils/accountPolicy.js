@@ -29,7 +29,7 @@ export function accountChangeBlock({ actorUid, uid, previous, roles, disabled, d
   if (previous?.roles?.includes("admin") && !roles.includes("admin") && !(previous.roles.includes("referee") && roles.length === 1 && roles.includes("referee"))) return "Only Admin + Referee can be changed to Referee here. Other Admin account changes require trusted provisioning.";
   const losesReferee = previous?.roles?.includes("referee") && !roles.includes("referee");
   if (previous && (disabled || losesReferee) && devices.some(d => d.userId === uid && (d.mode === "primary" || d.id === authority?.deviceId))) return "Transfer Primary authority safely before revoking this account.";
-  if (disabled && devices.some(d => d.userId === uid && d.id === audio?.deviceId)) return "Disable the user's audio assignment before disabling access.";
+  if (disabled && devices.some(d => d.userId === uid && d.id === audio?.deviceId)) return "Clear the user's legacy audio assignment in Admin Panel > Audio before disabling access.";
   return "";
 }
 // Only scoring entitlement/revocation changes invalidate local scoring state.

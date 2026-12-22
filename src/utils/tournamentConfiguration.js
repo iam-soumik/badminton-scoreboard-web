@@ -57,7 +57,8 @@ export async function editTournamentConfiguration({ transaction, refs, input, re
     const block = getTournamentSwitchBlockReason({ liveData, primary, verifyPrimary: Boolean(verifyPrimary), tournamentId: tournamentId || liveData.tournamentId });
     const game = liveData.gameState;
     if (block) throw new Error(`Configuration changes are blocked: ${block}`);
-    if ((game?.matchStatus && game.matchStatus !== "idle") || game?.prematch?.matchId || game?.prematch?.tournamentMatchId || liveData.audioAssignment?.deviceId) throw new Error("Configuration changes are blocked while a match is loaded or audio is assigned. Finish and clear the match and remove audio first.");
+    if ((game?.matchStatus && game.matchStatus !== "idle") || game?.prematch?.matchId || game?.prematch?.tournamentMatchId) throw new Error("Configuration changes are blocked while a match is loaded. Finish and clear the match first.");
+    if (liveData.audioAssignment?.deviceId) throw new Error("Configuration changes are blocked by a legacy audio assignment. Safely activate this tournament if needed and clear the legacy assignment in Admin Panel > Audio. Local audio preferences do not block configuration.");
     const guard = await transaction.get(refs.guard);
     const finalSlot = await transaction.get(refs.finalSlot);
     if (guard.exists() || finalSlot.exists() || await readBracketEvidence()) throw new Error("Cannot change structural configuration after bracket activity. Preserve this tournament and create a new correctly configured tournament instead.");

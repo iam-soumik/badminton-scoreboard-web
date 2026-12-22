@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { voiceAccent } from "../utils/voicePreference.js";
 
-// Mounted only for the confirmed assigned output device. Selection never
+// Mounted for the locally enabled owning audio session. Selection never
 // invokes playback, reinitialization, or the live-state controller.
 export default function AudioVoiceSelector({ preference }) {
   const [voices, setVoices] = useState(() => preference.voices());

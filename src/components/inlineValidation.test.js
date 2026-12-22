@@ -226,10 +226,10 @@ test("device and audio feedback remains in the selected card and nonblocking hea
   assert.match(mark, /class="action-delete" disabled/);
   fixtures.device = '<main class="admin-dashboard"><div class="admin-device-grid">' + mark + '</div></main>';
   const audio = load("./AdminAudioSection.jsx", { "./GuideHelp.js": empty, "./DeviceAccountIdentity": empty });
-  const state = { verified: true, assigned: false, rows: [{ device, eligible: false, reasons: ["Only an eligible device can receive audio."], canAssign: false }], canDisable: false, controlsReasons: [], assignmentReasons: [] };
+  const state = { verified: true, assigned: false, assignment:{deviceId:device.id}, rows: [{ device, eligible: false, reasons: ["Only an eligible device can receive audio."], canAssign: false }], canDisable: false, controlsReasons: [], assignmentReasons: [] };
   const audioMark = html(createElement(audio, { state, isOnline: () => false, onChange: noop, message: feedback("Audio assignment failed.", "error", device.id) }));
   assert.match(audioMark, /audio-warning.*Heartbeat stale or unavailable/);
-  assert.match(audioMark, /disabled[^>]*>Assign audio<\/button>.*ui-message--error.*Audio assignment failed/);
+  assert.match(audioMark, /disabled[^>]*>Clear legacy audio assignment<\/button>.*ui-message--error.*Audio assignment failed/);
   fixtures.audio = '<main class="admin-dashboard">' + audioMark + '</main>';
 });
 
@@ -613,10 +613,10 @@ test("audio unprepared match is information but authorization and mandatory Pull
   const device={id:"d",mode:"primary",systemName:"Court"}, reason="Select a match in Primary Prematch after completing mandatory Pull and confirmation, then wait for the preparation to synchronize.";
   const base={verified:true,assigned:false,rows:[{device,eligible:true,reasons:[reason],canAssign:false}],canDisable:true,controlsReasons:[],assignmentReasons:[reason]};
   let mark=html(createElement(component,{state:base,isOnline:()=>true,onChange:fail}));
-  assert.match(mark,/ui-message--info[^>]*>.*Assignment unavailable/); assert.doesNotMatch(mark,/role="alert"/); assert.match(mark,/disabled[^>]*>Assign audio/);
+  assert.match(mark,/Audio defaults to ON/); assert.doesNotMatch(mark,/role="alert"|Assign audio/);
   const safety="An authorized Admin account and device are required.";
-  mark=html(createElement(component,{state:{...base,controlsReasons:[safety],assignmentReasons:[safety],canDisable:false,rows:[{...base.rows[0],reasons:[safety],pullRequired:true}]},isOnline:()=>true,onChange:fail}));
-  assert.match(mark,/ui-message--error.*An authorized Admin account/); assert.match(mark,/ui-message--error.*Complete mandatory Pull/); assert.match(mark,/disabled[^>]*>Assign audio/);
+  mark=html(createElement(component,{state:{...base,assignment:{deviceId:"d"},controlsReasons:[safety],assignmentReasons:[safety],canDisable:false,rows:[{...base.rows[0],reasons:[safety],pullRequired:true}]},isOnline:()=>true,onChange:fail}));
+  assert.match(mark,/ui-message--error.*An authorized Admin account/); assert.match(mark,/ui-message--error.*Complete mandatory Pull/); assert.match(mark,/disabled[^>]*>Clear legacy audio assignment/);
 });
 
 test("user role selector starts without field errors; changing a role clears operation feedback but preserves immediate authority restriction",()=>{

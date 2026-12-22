@@ -228,8 +228,8 @@ test("the actual public-live parent uses compact Scoreboard presentation for Adm
     "../utils/updateSafety": { displayUpdateReason: noop },
   }).default;
   const app = readFileSync(new URL("../App.jsx", import.meta.url), "utf8");
-  assert.match(app, /<ProjectorView device=\{device\} tabGranted=\{tabGranted\} projectorView=\{false\}/);
-  assert.match(app, /case "projector":[\s\S]*?<ProjectorView device=\{device\} tabGranted=\{tabGranted\} \/>/);
+  assert.match(app, /<ProjectorView device=\{device\} recoveryScope=\{recoveryScope\} tabGranted=\{tabGranted\} projectorView=\{false\}/);
+  assert.match(app, /case "projector":[\s\S]*?<ProjectorView device=\{device\} recoveryScope=\{recoveryScope\} tabGranted=\{tabGranted\} \/>/);
   for (const permissions of [["admin"], ["viewer"]]) {
     const props = { device: { mode: "standby", permissions }, tabGranted: true };
     const scoreboard = renderToStaticMarkup(createElement(projector, { ...props, projectorView: false }));

@@ -8,15 +8,16 @@ export function createSpeechOutput({ onError = () => {}, onActivity = () => {}, 
   let current;
   const voicePreference = createVoicePreference();
   function cancel() {
+    if (!current) return; // Never cancel another session's speech.
     clearTimeout(timer);
     current = undefined;
     globalThis.window?.speechSynthesis?.cancel();
     onActivity();
   }
-  function play(text) {
+  function play(text, { onStarted = () => {}, onFailed = () => {} } = {}) {
     const synthesis = globalThis.window?.speechSynthesis;
     if (!synthesis || !globalThis.SpeechSynthesisUtterance) {
-      onError("Speech synthesis is unavailable in this browser.");
+      onError("Speech synthesis is unavailable in this browser."); onFailed();
       return;
     }
     cancel();
@@ -26,32 +27,36 @@ export function createSpeechOutput({ onError = () => {}, onActivity = () => {}, 
     // Leave both properties untouched for System Default, exactly as before.
     if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
     current = utterance;
+    let started = false;
+    const startedPlayback = () => {
+      if (current !== utterance || started) return;
+      started = true; onStarted(); onActivity();
+    };
     const finished = () => {
       if (current === utterance) { current = undefined; clearTimeout(timer); }
       onActivity();
     };
-    const blocked = () => {
-      // A delayed refusal for a cancelled utterance must not invalidate the
-      // current playback session or a later successful initialization.
-      if (current === utterance) {
-        onPlaybackBlocked();
-        onError("Browser blocked audio playback. Please initialize audio again.");
-      }
-      finished();
+    const failed = (error, blocked = false) => {
+      if (current !== utterance) return;
+      if (blocked) onPlaybackBlocked();
+      onFailed(); onError(error); finished();
     };
-    utterance.onend = finished;
-    utterance.onstart = onActivity;
+    utterance.onend = () => { startedPlayback(); finished(); };
+    utterance.onstart = startedPlayback;
     utterance.onerror = event => {
-      if (event.error === "not-allowed") { blocked(); return; }
-      if (!["canceled", "interrupted"].includes(event.error)) onError("Speech playback failed: " + event.error);
-      finished();
+      if (event.error === "not-allowed") { failed("Browser blocked audio playback. Tap to activate audio again.", true); return; }
+      if (["canceled", "interrupted"].includes(event.error)) { if (current === utterance) onFailed(); finished(); }
+      else failed("Speech playback failed: " + event.error);
     };
-    timer = setTimeout(cancel, MAX_SPEECH_MS);
-    try { synthesis.speak(utterance); }
+    timer = setTimeout(() => {
+      if (current !== utterance) return;
+      if (!started) { onFailed(); onError("Audio did not start. Tap to activate audio and check the speaker."); }
+      cancel();
+    }, MAX_SPEECH_MS);
+    try { synthesis.resume?.(); synthesis.speak(utterance); }
     catch (error) {
-      if (error?.name === "NotAllowedError") { blocked(); return; }
-      finished();
-      throw error;
+      failed(error?.name === "NotAllowedError" ? "Browser blocked audio playback. Tap to activate audio again." : "Speech playback failed: " + (error?.message || "unavailable"), error?.name === "NotAllowedError");
+      return;
     }
     onActivity();
   }
@@ -59,5 +64,5 @@ export function createSpeechOutput({ onError = () => {}, onActivity = () => {}, 
     const synthesis = globalThis.window?.speechSynthesis;
     return Boolean(current || synthesis?.speaking || synthesis?.pending);
   }
-  return { play, cancel, isBusy, voicePreference };
+  return { play, cancel, cancelOwn: cancel, isBusy, voicePreference };
 }

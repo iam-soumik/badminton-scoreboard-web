@@ -2,146 +2,181 @@ import { protectUpdateOperation, updateGate } from "./useUpdateGate.js";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { getDocFromServer } from "firebase/firestore";
 import { tournamentLiveDoc } from "./tournament";
-import { audioScope, assignmentMatches, createAudioController } from "./audioManagement";
+import { audioScope, localAudioEligible, createAudioController } from "./audioManagement";
 import { createSpeechOutput } from "./speak";
+import { createAudioPreference } from "./audioPreference.js";
 import { getDeviceId } from "./device";
 
 export function isServerVerified(snap) {
   return Boolean(snap && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites);
 }
-
 const TEST_ANNOUNCEMENT = "This is an audio test.";
 const INITIALIZATION_ANNOUNCEMENT = "Audio initialized.";
 const liveRevision = data => Number(data?.revision ?? data?.gameState?.revision ?? -1);
 
-function samePreviewState(previous, fresh) {
-  return audioScope(previous?.gameState) === audioScope(fresh?.gameState) &&
-    liveRevision(previous) === liveRevision(fresh) &&
-    Number(previous?.audioAssignment?.revision) === Number(fresh?.audioAssignment?.revision);
-}
-
-// The existing scoreboard/projector listener feeds this hook. No listener,
-// timer polling or Firestore write is introduced for audio playback.
-export function useMatchAudio({ tournamentId, device, blocked = false, expectedScope, publicView = false }) {
+// Only existing permitted live snapshots feed the controller. Preference,
+// activation and test speech are local. Explicit current-score/result speech
+// retains its existing one-time fresh state verification.
+export function useMatchAudio({ tournamentId, device, identity, tabGranted = false, blocked = false, expectedScope, publicView = false }) {
   const [snapshot, setSnapshot] = useState(null);
   const [initialized, setInitialized] = useState(false);
+  const [activating, setActivating] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [error, setError] = useState("");
-  const [output] = useState(() => createSpeechOutput({ onError: setError, onActivity: updateGate.notify,
-    // An autoplay refusal invalidates only the local playback permission, not
-    // the authoritative assignment. The operator can initialize again.
-    onPlaybackBlocked: () => setInitialized(false) }));
-  const [controller] = useState(() => createAudioController(output));
+  const [preference] = useState(() => createAudioPreference(identity));
+  const [enabled, setEnabled] = useState(() => preference.enabled);
+  const [storageError, setStorageError] = useState(() => preference.error);
+  const activationPending = useRef(false);
   const latest = useRef(null);
   const activeRequest = useRef(0);
+  const [output] = useState(() => createSpeechOutput({
+    onError: message => { setError(message); if (activationPending.current) { activationPending.current = false; setActivating(false); setInitialized(false); } },
+    onActivity: updateGate.notify,
+    onPlaybackBlocked: () => { activationPending.current = false; setActivating(false); setInitialized(false); },
+  }));
+  const [controller] = useState(() => createAudioController(output));
+  const supported = Boolean(window?.speechSynthesis && globalThis.SpeechSynthesisUtterance);
+  const currentDevice = device ? { ...device, id: identity?.deviceId || getDeviceId() } : null;
+  const currentSnapshot = tournamentId && snapshot?.tournamentId === tournamentId ? snapshot : null;
+  const data = currentSnapshot?.data ?? null;
+  const verified = Boolean(currentSnapshot?.verified && device?._serverVerified && (!data?.tournamentId || data.tournamentId === tournamentId));
+  const pendingOnly = Boolean(currentSnapshot?.pendingOnly && device?._serverVerified);
+  const owns = tabGranted === true;
+  const modeAvailable = ["primary", "active", "projector"].includes(device?.mode) || (publicView && device?.mode === "standby");
+  const usable = owns && modeAvailable && Boolean(device?._serverVerified && !device.deleted && !device.retired) && !blocked && (device?.mode !== "primary" || localAudioEligible({ device: currentDevice, authority: data?.authority, tournamentId, publicView }));
+  const scopeBlocked = blocked || !owns || !modeAvailable || (expectedScope !== undefined && audioScope(data?.gameState) !== expectedScope);
+  const selected = Boolean(enabled && verified && online && !scopeBlocked && audioScope(data?.gameState) &&
+    localAudioEligible({ device: currentDevice, authority: data?.authority, tournamentId, publicView }));
+
+  const stop = useCallback(() => {
+    activeRequest.current++;
+    controller.suspend();
+    // Adapter cancels only its own active utterance; secondary tabs never
+    // issue a synthesis cancellation for the owner's playback.
+    output.cancelOwn?.();
+    if (activationPending.current) {
+      activationPending.current = false;
+      setActivating(false);
+    }
+  }, [controller, output]);
 
   const receive = useCallback((snap, id) => {
     const pendingOnly = Boolean(snap?.metadata.hasPendingWrites && !snap.metadata.fromCache);
+    const on = preference.refresh();
+    setEnabled(on); setStorageError(preference.error);
+    if (!on) { controller.suspend(); output.cancelOwn?.(); }
     if (pendingOnly) controller.pausePending();
     else if (!isServerVerified(snap)) controller.suspend();
     setSnapshot({ tournamentId: id, data: snap?.data(), verified: isServerVerified(snap), pendingOnly });
-  }, [controller]);
+  }, [controller, preference, output]);
   const invalidate = useCallback(() => {
-    activeRequest.current++;
-    controller.suspend();
+    stop();
     setSnapshot(null);
-  }, [controller]);
+  }, [stop]);
+
+  useEffect(() => preference.watch((on, reason) => {
+    stop(); setEnabled(on); setStorageError(reason); setError("");
+  }), [preference, stop]);
 
   useEffect(() => {
-    const cancelRequest = () => { activeRequest.current++; };
-    const disconnected = () => { controller.suspend(); setOnline(false); setSnapshot(null); cancelRequest(); };
+    const disconnected = () => { stop(); setOnline(false); setSnapshot(null); };
     const connected = () => { setOnline(true); };
     window.addEventListener("offline", disconnected);
     window.addEventListener("online", connected);
     return () => {
       window.removeEventListener("offline", disconnected);
       window.removeEventListener("online", connected);
-      controller.suspend();
-      cancelRequest();
+      stop();
     };
-  }, [controller]);
-
-  const currentDevice = device ? { ...device, id: getDeviceId() } : null;
-  // Before the active tournament loads, both IDs can be undefined. An equal
-  // pair of missing IDs must not be treated as a valid audio snapshot.
-  const currentSnapshot = tournamentId && snapshot?.tournamentId === tournamentId ? snapshot : null;
-  const data = currentSnapshot?.data ?? null;
-  const verified = Boolean(currentSnapshot?.verified && device?._serverVerified);
-  const pendingOnly = Boolean(currentSnapshot?.pendingOnly && device?._serverVerified);
-  const scopeBlocked = blocked || (expectedScope !== undefined && audioScope(data?.gameState) !== expectedScope);
-  const selected = verified && online && !scopeBlocked && assignmentMatches({ assignment: data?.audioAssignment, game: data?.gameState, authority: data?.authority, device: currentDevice, tournamentId });
+  }, [stop]);
 
   useEffect(() => {
-    const input = { data, verified, pendingOnly, online, initialized, device: device ? { ...device, id: getDeviceId() } : null, tournamentId, blocked: scopeBlocked, expectedScope };
+    const input = { data, verified, pendingOnly, online, initialized: initialized && supported, enabled: enabled && preference.refresh(), device: device ? { ...device, id: identity?.deviceId || getDeviceId() } : null,
+      tournamentId, blocked: scopeBlocked, expectedScope, publicView };
     latest.current = input;
     controller.observe(input);
-  }, [controller, data, verified, pendingOnly, online, initialized, device, tournamentId, scopeBlocked, expectedScope]);
+  }, [controller, data, verified, pendingOnly, online, initialized, supported, enabled, device, tournamentId, scopeBlocked, expectedScope, publicView, identity?.deviceId, preference]);
 
-  async function manual(text, initialize = false, preview = false) {
-    return protectUpdateOperation("audio initialization or announcement", async () => {
-    if (!selected || !navigator.onLine) return;
-    // Assignment changes do not reset a still-initialized screen session.
-    if (initialize && initialized) return;
-    if (preview && !initialized) {
-      setError("Initialize audio before testing the selected voice.");
-      return;
-    }
-    if (preview && output.isBusy()) {
-      setError("Wait until the current announcement finishes before testing audio.");
-      return;
-    }
-    if (initialize) {
-      if (!window.speechSynthesis || !globalThis.SpeechSynthesisUtterance) {
-        setError("Speech synthesis is unavailable in this browser.");
-        return;
-      }
-      // User gesture unlocks speech on browsers that require it; no speech
-      // is produced until fresh server authorization has been verified.
-      window.speechSynthesis?.resume();
-    }
-    const request = ++activeRequest.current;
-    let timer;
-    try {
-      const snap = await Promise.race([
-        getDocFromServer(tournamentLiveDoc(tournamentId, publicView)),
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Audio verification timed out")), 5000); }),
-      ]);
-      const input = latest.current;
-      if (request !== activeRequest.current || !navigator.onLine || !input || input.tournamentId !== tournamentId) return;
-      const fresh = { ...input, data: snap.data(), pendingOnly: false, verified: isServerVerified(snap) && input.device?._serverVerified, initialized: initialize || input.initialized,
-        blocked: input.blocked || (input.expectedScope !== undefined && audioScope(snap.data()?.gameState) !== input.expectedScope) };
-      if (preview) {
-        // Preview must not start, re-baseline or cancel an authorized rally.
-        // Verify the same assignment using the existing one-time server read,
-        // then use the already-ready controller without advancing its revision.
-        if (!fresh.verified || !fresh.online || !fresh.initialized || fresh.blocked ||
-            !assignmentMatches({ assignment: fresh.data?.audioAssignment, game: fresh.data?.gameState,
-              authority: fresh.data?.authority, device: fresh.device, tournamentId })) {
-          controller.suspend();
-          setError("Audio is no longer authorized on this device.");
-        } else if (output.isBusy() || !input.verified || input.pendingOnly || !samePreviewState(input.data, fresh.data)) {
-          setError("Wait until live announcements are up to date and playback is idle before testing audio.");
-        } else if (controller.manual(text)) {
-          setError("");
-        } else {
-          setError("Audio is not ready. Wait for server confirmation and try again.");
-        }
-        return;
-      }
-      if (controller.observe({ ...fresh, baselineOnly: true })) {
-        if (initialize) setInitialized(true);
-        setError("");
-        controller.manual(typeof text === "function" ? text(snap.data()?.gameState) : text);
-      } else setError("Audio is no longer authorized on this device.");
-    } catch {
-      if (request === activeRequest.current) {
-        controller.suspend();
-        setError("Audio verification failed. Reconnect and try again.");
-      }
-    } finally { clearTimeout(timer); }
+  useEffect(() => { if (!usable || !enabled || !online) stop(); }, [usable, enabled, online, stop]);
 
+  function activate(override = enabled) {
+    if (!override || !preference.refresh() || !usable || !supported || initialized || activationPending.current || !online) return;
+    activationPending.current = true;
+    setActivating(true); setError("");
+    // Speak synchronously inside the trusted user gesture. Do not mark ready
+    // merely on enqueue/resume; actual start/end of this utterance is required.
+    output.play(INITIALIZATION_ANNOUNCEMENT, {
+      onStarted: () => {
+        if (!activationPending.current || !preference.refresh()) return;
+        activationPending.current = false; setActivating(false); setInitialized(true); setError("");
+      },
+      onFailed: () => { activationPending.current = false; setActivating(false); setInitialized(false); },
     });
   }
-  return { receive, invalidate, selected, initialized, error, voicePreference: output.voicePreference,
-    initialize: () => manual(INITIALIZATION_ANNOUNCEMENT, true), test: () => manual(TEST_ANNOUNCEMENT, false, true), announce: text => manual(text) };
+
+  // An ordinary trusted click in this screen can unlock audio without a
+  // separate activation step. Avoid controls that already handle the gesture.
+  const autoAttempted = useRef(false);
+  useEffect(() => {
+    if (!enabled || initialized || !usable || !supported || !online || autoAttempted.current) return;
+    const gesture = event => {
+      if (!event.isTrusted || event.target?.closest?.(".audio-playback-status")) return;
+      autoAttempted.current = true;
+      activate();
+    };
+    window.addEventListener("click", gesture, true);
+    return () => window.removeEventListener("click", gesture, true);
+  }); // Uses current render and removes its handler before replacement.
+
+  function toggle() {
+    const next = !preference.refresh();
+    stop();
+    const persisted = preference.set(next);
+    setEnabled(persisted); setStorageError(preference.error); setError("");
+    if (persisted) activate(true);
+  }
+
+  function test() {
+    if (!enabled || !preference.refresh() || !usable || !initialized || !supported || !online) return;
+    if (output.isBusy()) { setError("Wait until the current announcement finishes before testing audio."); return; }
+    setError(""); output.play(TEST_ANNOUNCEMENT);
+  }
+
+  async function announce(text) {
+    return protectUpdateOperation("audio announcement", async () => {
+      if (!selected || !initialized || !supported || !preference.refresh() || !navigator.onLine) return;
+      const request = ++activeRequest.current;
+      let timer;
+      try {
+        const snap = await Promise.race([
+          getDocFromServer(tournamentLiveDoc(tournamentId, publicView)),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Audio verification timed out")), 5000); }),
+        ]);
+        const input = latest.current;
+        if (request !== activeRequest.current || !preference.refresh() || !navigator.onLine || !input || input.tournamentId !== tournamentId) return;
+        const freshData = snap.data();
+        const fresh = { ...input, data: freshData, pendingOnly: false, verified: isServerVerified(snap) && input.device?._serverVerified,
+          blocked: input.blocked || (input.expectedScope !== undefined && audioScope(freshData?.gameState) !== input.expectedScope) };
+        if (!input.enabled || !input.initialized || !input.verified || input.pendingOnly || !fresh.verified || fresh.blocked ||
+          Number(input.data?.authority?.epoch ?? 0) !== Number(freshData?.authority?.epoch ?? 0) || input.data?.authority?.deviceId !== freshData?.authority?.deviceId || audioScope(input.data?.gameState) !== audioScope(freshData?.gameState) ||
+          liveRevision(input.data) !== liveRevision(freshData) || !localAudioEligible({ device: fresh.device, authority: freshData?.authority, tournamentId, publicView })) {
+          setError("Wait for current verified match state before announcing the score."); return;
+        }
+        if (controller.manual(typeof text === "function" ? text(freshData.gameState) : text)) setError("");
+        else setError("Audio is not ready. Wait for verified state and retry.");
+      } catch {
+        if (request === activeRequest.current) { controller.suspend(); setError("Audio verification failed. Reconnect and try again."); }
+      } finally { clearTimeout(timer); }
+    });
+  }
+
+  const reason = !supported ? "Speech synthesis is unavailable in this browser."
+    : !owns ? "Use the owning browser tab for playback. The preference is shared across tabs."
+    : !modeAvailable ? "Announcements are unavailable in passive Standby. Open Projector Display for live announcements."
+    : !usable ? "Waiting for verified device authority or recovery readiness."
+    : !online ? "Offline. Announcements resume with new verified events after reconnecting."
+    : !selected ? "Waiting for a verified match. Historical announcements will not replay." : "";
+  return { receive, invalidate, enabled, selected, initialized: initialized && supported, activating, supported, usable: usable && online,
+    error: storageError || error, reason, voicePreference: output.voicePreference,
+    toggle, initialize: () => activate(), test, announce };
 }

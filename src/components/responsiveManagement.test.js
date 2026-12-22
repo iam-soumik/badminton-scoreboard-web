@@ -143,17 +143,17 @@ test("audio section renders actual disabled reasons, owner, heartbeat advisory a
   const input = { activeTournament: { id: "t1" }, devices, localDevice: { permissions: ["admin"], userId: "a", _serverVerified: true }, uid: "a", tabGranted: true, syncStatus: "connected", live: { tournamentId: "t1", verified: true, data: { authority: { deviceId: "p", epoch: 2, tournamentId: "t1" } } } };
   const markup = state => render(component, { state, isOnline: () => false, onChange() {} });
   const unprepared = markup(audioPanel.audioPanelState(input));
-  assert.match(unprepared, /Select a match in Primary Prematch/);
-  assert.match(unprepared, /Only the current Primary or an assigned Projector/);
-  assert.equal((unprepared.match(/<button[^>]*disabled[^>]*>Assign audio<\/button>/g) || []).length, 3);
+  assert.match(unprepared, /Audio defaults to ON/);
+  assert.match(unprepared, /Passive Standby/);
+  assert.doesNotMatch(unprepared, /Assign audio|Clear legacy audio assignment/);
   assert.match(unprepared, /Heartbeat stale or unavailable/);
   const gameState = { prematch: { tournamentMatchId: "QF1" } };
   const prepared = audioPanel.audioPanelState({ ...input, live: { ...input.live, data: { ...input.live.data, gameState, audioAssignment: { tournamentId: "t1", scope: '[1,"QF1",null]', deviceId: "j", mode: "projector" } } } });
   const html = markup(prepared);
-  assert.match(html, /Output assigned to Hall display/);
-  assert.match(html, /Initialize Audio/);
-  assert.equal((html.match(/<button[^>]*disabled[^>]*>Assign audio<\/button>/g) || []).length, 1);
-  assert.equal((html.match(/<button[^>]*>Assign audio<\/button>/g) || []).length, 3);
+  assert.match(html, /Legacy audio assignment: Hall display/);
+  assert.match(html, /Test Audio/);
+  assert.doesNotMatch(html, /Assign audio/);
+  assert.match(html, /Clear legacy audio assignment/);
 });
 
 test("round disclosure has a native keyboard button, matching ARIA target and hidden collapsed content", () => {
@@ -260,7 +260,7 @@ test("audio target rows identify the owning account without changing button elig
   const state = audioPanel.audioPanelState({ activeTournament: { id: "t1" }, devices, localDevice: { permissions: ["admin"], userId: "a", _serverVerified: true }, uid: "a", tabGranted: true, syncStatus: "connected", live: { tournamentId: "t1", verified: true, data: { gameState: { prematch: { tournamentMatchId: "QF1" } } } } });
   const markup = render(component, { state, accountsByUid, isOnline: () => true, onChange() {} });
   assert.match(markup, /Speaker.*speaker@example.test.*Standby.*standby@example.test/);
-  assert.equal((markup.match(/<button[^>]*disabled[^>]*>Assign audio<\/button>/g) || []).length, 1);
+  assert.doesNotMatch(markup, /Assign audio/);
 });
 
 function matchCreator(status = "ready") {

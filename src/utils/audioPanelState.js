@@ -19,7 +19,7 @@ export function audioPanelState({ activeTournament, tournamentError, live, liveE
   if (syncStatus !== "connected") controlsReasons.push(syncStatus === "error" ? "Device synchronization failed. Reconnect and retry." : "Waiting for server confirmation of registered devices.");
   if (!tournamentId) controlsReasons.push(tournamentError ? "Active tournament could not be verified. Check your connection and permissions." : activeTournament === undefined ? "Waiting for active tournament confirmation." : "No active tournament selected. Activate a tournament first.");
   else if (!liveData) controlsReasons.push(liveError === "permission-denied" ? "Permission denied reading match state." : liveError ? "Match synchronization failed. Reconnect and retry." : "Waiting for server confirmation of match state.");
-  if (audioBusy) controlsReasons.push("Audio assignment is in progress.");
+  if (audioBusy) controlsReasons.push("Legacy audio assignment removal is in progress.");
   const assignmentReasons = [...controlsReasons];
   if (liveData && !scope) assignmentReasons.push("Select a match in Primary Prematch after completing mandatory Pull and confirmation, then wait for the preparation to synchronize.");
   const rows = devices.map(device => {

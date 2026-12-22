@@ -78,24 +78,22 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     return () => { verifier.cancel(); verificationScope.current = null; };
   }, [canVerify, tournamentId, refreshLive, verifier, authoritySignature, tab]);
 
-  async function changeAudio(targetId) {
-    return protectUpdateOperation("audio assignment", async () => {
-    if (audioLock.current || operationLock.current || deletionLock.current) return;
-    if (targetId ? !audioState.rows.find(row => row.device.id === targetId)?.canAssign : !audioState.canDisable) { setAudioMessage(feedback("Audio assignment is not verified or eligible. Refresh match status and review the restrictions.", "error", targetId)); return; }
-    audioLock.current = true; setAudioBusy(true); setAudioMessage("");
-    try {
-      const fresh = await refreshLive();
-      if (!fresh || verificationScope.current !== tournamentId) throw new Error("Unable to verify match state. Refresh and retry.");
-      const reviewed = audioPanelState({ activeTournament, tournamentError, live: fresh, devices: ordinaryDevices, localDevice, uid: auth.currentUser?.uid, tabGranted, syncStatus, audioBusy: false, identities });
-      if (targetId && (!reviewed.rows.find(row => row.device.id === targetId)?.canAssign || reviewed.scope !== audioState.scope || audioAssignmentRevision(reviewed.assignment) !== audioAssignmentRevision(assignment))) throw new Error("Match or audio assignment changed. Review the refreshed state and retry.");
-      if (!targetId && !reviewed.canDisable) throw new Error("Audio controls are not verified.");
-      if (targetId && reviewed.assignment?.deviceId && reviewed.assignment.deviceId !== targetId &&
-          !window.confirm(`Transfer audio to ${deviceDisplayName(reviewed.rows.find(row => row.device.id === targetId)?.device, targetId)}? Previous playback may continue briefly if the device is disconnected. Verify that the previous speaker has stopped before relying on exclusive playback.`)) return;
-      await assignMatchAudio({ tournamentId, actorId: getDeviceId(), targetId, expectedScope: reviewed.scope, expectedAssignmentRevision: targetId ? audioAssignmentRevision(reviewed.assignment) : undefined });
-      setAudioMessage(feedback(targetId ? "Audio assignment acknowledged. Initialize playback on the selected device." : "All audio disabled on the server.", "success", targetId));
-    } catch (error) { setAudioMessage(feedback(operationErrorMessage(error, "change audio assignment"), "error", targetId)); }
-    finally { try { if (verificationScope.current === tournamentId) await refreshLive(); } finally { audioLock.current = false; setAudioBusy(false); } }
-
+  async function clearLegacyAudio() {
+    return protectUpdateOperation("legacy audio assignment removal", async () => {
+      if (audioLock.current || operationLock.current || deletionLock.current) return;
+      if (!assignment?.deviceId || !audioState.canDisable) {
+        setAudioMessage(feedback("Legacy audio assignment is not verified. Refresh match status and retry.", "error")); return;
+      }
+      audioLock.current = true; setAudioBusy(true); setAudioMessage("");
+      try {
+        const fresh = await refreshLive();
+        if (!fresh || verificationScope.current !== tournamentId) throw new Error("Unable to verify match state. Refresh and retry.");
+        const reviewed = audioPanelState({ activeTournament, tournamentError, live: fresh, devices: ordinaryDevices, localDevice, uid: auth.currentUser?.uid, tabGranted, syncStatus, audioBusy: false, identities });
+        if (!reviewed.canDisable || reviewed.assignment?.deviceId !== assignment.deviceId || reviewed.scope !== audioState.scope || audioAssignmentRevision(reviewed.assignment) !== audioAssignmentRevision(assignment)) throw new Error("Legacy assignment changed. Review the refreshed state and retry.");
+        await assignMatchAudio({ tournamentId, actorId: getDeviceId(), targetId: null, expectedScope: reviewed.scope, expectedAssignmentRevision: audioAssignmentRevision(reviewed.assignment) });
+        setAudioMessage(feedback("Legacy audio assignment cleared. Local audio preferences are unchanged.", "success"));
+      } catch (error) { setAudioMessage(feedback(operationErrorMessage(error, "clear legacy audio assignment"), "error")); }
+      finally { try { if (verificationScope.current === tournamentId) await refreshLive(); } finally { audioLock.current = false; setAudioBusy(false); } }
     });
   }
 
@@ -312,9 +310,9 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
   return <main className="admin-dashboard">
     {tabGranted !== true && <p role="alert">Device controls are read-only until this tab holds the recovery lock. Close the other scoring tab and refresh.</p>}
     <header className="admin-heading"><h1>Admin Panel</h1><span className={`admin-pill sync-${syncStatus}`} role="status">{({ connected: "Server confirmed", connecting: "Connecting", cached: "Cached data", error: "Sync unavailable" })[syncStatus] || syncStatus}</span></header>
-    <div className="admin-metrics">{[["Registered devices", devices.filter(d=>!d.deleted&&!identities.get(d.id)?.deleted).length], ["Recent heartbeat", ordinaryDevices.filter(d => isOnline(d.lastHeartbeat)).length], ["Primary", primarySummary], ["Audio", audioState.summary]].map(([label,value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+    <div className="admin-metrics">{[["Registered devices", devices.filter(d=>!d.deleted&&!identities.get(d.id)?.deleted).length], ["Recent heartbeat", ordinaryDevices.filter(d => isOnline(d.lastHeartbeat)).length], ["Primary", primarySummary], ["Audio", "Device-local"]].map(([label,value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
     <nav className="admin-tabs" aria-label="Admin sections">{["Devices","Audio","Tournament",...(canAccessReadiness(permissions) ? ["Readiness"] : []),"Users","Security"].map(name => <button key={name} aria-pressed={tab === name} onClick={() => { setTab(name); setOperationMessage(""); setAudioMessage(""); }}>{name}</button>)}</nav>
-    {tournamentId && <p role={live?.status === "error" ? "alert" : "status"}>Match authority and audio: {canVerify && live?.tournamentId === tournamentId && live.verified ? `last server verified at ${new Date(live.verifiedAt).toLocaleTimeString()}. Not a continuous score feed.` : live?.status === "error" ? "verification failed." : "awaiting server verification."} Refresh after match preparation, completion or external audio changes. <button disabled={!canVerify || live?.status === "loading" || audioBusy || busy} onClick={refreshLive}>Refresh match status</button></p>}
+    {tournamentId && <p role={live?.status === "error" ? "alert" : "status"}>Match authority and legacy audio: {canVerify && live?.tournamentId === tournamentId && live.verified ? `last server verified at ${new Date(live.verifiedAt).toLocaleTimeString()}. Not a continuous score feed.` : live?.status === "error" ? "verification failed." : "awaiting server verification."} Refresh after match preparation, completion or legacy assignment changes. <button disabled={!canVerify || live?.status === "loading" || audioBusy || busy} onClick={refreshLive}>Refresh match status</button></p>}
     {syncStatus !== "connected" && <Message>Device information is not server confirmed. Changes are unavailable.</Message>}
     {(tab === "Devices" || tab === "Audio") && !accountDirectory.verified && <p role={accountDirectory.error ? "alert" : "status"}>{accountDirectory.error === "permission-denied" ? "Permission denied loading account identities." : accountDirectory.error ? "Unable to load account identities." : "Waiting for server-confirmed account identities."} Check device IDs under Device details in the Devices tab. {accountDirectory.error && <button onClick={accountDirectory.retry}>Retry</button>}</p>}
     {tab === "Devices" && <>
@@ -329,7 +327,7 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
       {deviceGroups.projectors.length > 0 && <section aria-label="Projector devices"><h2>Projector devices</h2><div className="admin-device-grid">{deviceGroups.projectors.map(renderDevice)}</div></section>}
       {deviceGroups.count === 0 && <p className="admin-empty">{devices.length ? "No devices match the selected filters." : "No registered devices yet."}</p>}
     </>}
-    {tab === "Audio" && <AdminAudioSection state={audioState} isOnline={isOnline} onChange={changeAudio} message={audioMessage} accountsByUid={accountsByUid} />}
+    {tab === "Audio" && <AdminAudioSection state={audioState} isOnline={isOnline} onChange={clearLegacyAudio} message={audioMessage} accountsByUid={accountsByUid} />}
     {tab === "Tournament" && <section className="admin-device-card"><h2>{activeTournament?.name || "No active tournament"}</h2><p>Switching is subject to match and synchronization safety checks.</p><div className="admin-actions"><button onClick={() => navigate("tournaments")}>Manage tournaments</button><button onClick={() => navigate("teams")}>Manage teams</button><button onClick={() => navigate("create-match")}>Manage matches</button></div></section>}
     {tab === "Readiness" && canAccessReadiness(permissions) && <TournamentReadiness permissions={permissions} uid={auth.currentUser?.uid} tournament={activeTournament} tournamentError={tournamentError} canVerify={canVerify} devices={ordinaryDevices} devicesVerified={syncStatus === "connected"} accountsByUid={accountsByUid} refreshLive={refreshLive} navigate={navigate} selectTab={setTab} now={now} />}
     {tab === "Users" && <UserManagement accountDirectory={accountDirectory} devices={devices} isOnline={isOnline} authority={liveData?.authority} audio={assignment} ready={ready && (!tournamentId || Boolean(liveData))} deletionVerified={deletionVerified} now={now} live={liveData} primary={primary} onDelete={selectUser} deletionMessage={operationMessage?.field === "user" ? operationMessage : null} onChanged={refreshLive} />}

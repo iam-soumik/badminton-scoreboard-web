@@ -28,10 +28,10 @@ function listener(device, options = {}) {
   return { c, spoken, get cancellations() { return cancellations; }, observe: (d, extra = {}) => c.observe({ data: d, verified: true, online: true, initialized: true, device, tournamentId, ...extra }) };
 }
 
-test("6B default and newly registered/legacy devices are muted; initialization cannot override Admin", () => {
+test("10L default ON: independent Primary and Projector play, passive Standby remains unavailable", () => {
   const e = engine(); e.startMatch(); const p = listener(primary), j = listener(projector);
   p.observe(data(e)); j.observe(data(e)); point(e); p.observe(data(e)); j.observe(data(e));
-  assert.deepEqual(p.spoken, []); assert.deepEqual(j.spoken, []); assert.equal(j.c.manual("test"), false);
+  assert.equal(p.spoken.length, 1); assert.deepEqual(j.spoken,p.spoken); assert.equal(j.c.manual("test"), true);
   assert.equal(audioEligible({ id: "new", mode: "standby" }, authority, tournamentId), false);
 });
 test("6B primary and projector eligibility is exclusive and authority-epoch bound", () => {
@@ -89,13 +89,13 @@ test("6B concurrent Admin requests serialize on one live document and last ackno
   assert.deepEqual([a.revision,b.revision,c.revision],[1,2,3]);
   assert.equal(f.docs.get("live").audioAssignment.deviceId, "j2");
 });
-test("6B projector announces synchronized rally while Primary and Standby remain silent", () => {
+test("10L Projector announces synchronized rally while explicitly muted Primary and passive Standby remain silent", () => {
   const e = engine(), a = assign(e.getState(), projector);
   const p = listener(primary), j = listener(projector), s = listener({ id: "s", mode: "standby" });
-  for (const l of [p,j,s]) l.observe(data(e,a));
-  e.startMatch(); for (const l of [p,j,s]) l.observe(data(e,a));
+  for (const l of [p,j,s]) l.observe(data(e,a), { enabled: l !== p });
+  e.startMatch(); for (const l of [p,j,s]) l.observe(data(e,a), { enabled: l !== p });
   assert.match(j.spoken[0], /Game 1/);
-  point(e); for (const l of [p,j,s]) l.observe(data(e,a));
+  point(e); for (const l of [p,j,s]) l.observe(data(e,a), { enabled: l !== p });
   assert.equal(j.spoken.length, 2); assert.match(j.spoken[1], /1 0/);
   assert.equal(p.spoken.length, 0); assert.equal(s.spoken.length, 0);
 });
@@ -113,18 +113,18 @@ test("6B hydration, refresh, remount, Pull confirmation and re-enable baseline s
   e.setFullState(restored.serverGame);
   p.observe(data(e,a)); assert.deepEqual(p.spoken, []);
   const refreshed = listener(primary); refreshed.observe(data(e,a)); assert.deepEqual(refreshed.spoken, []);
-  const off = assign(e.getState(), null, a); p.observe(data(e,off)); point(e);
-  p.observe(data(e,off)); const enabled = assign(e.getState(), primary, off); p.observe(data(e,enabled));
+  const off = assign(e.getState(), null, a); p.observe(data(e,off), {enabled:false}); point(e);
+  p.observe(data(e,off), {enabled:false}); const enabled = assign(e.getState(), primary, off); p.observe(data(e,enabled));
   assert.deepEqual(p.spoken, []); point(e); p.observe(data(e,enabled)); assert.equal(p.spoken.length, 1);
 });
-test("6B transfer cancels prior output and never announces unchanged score; Disable All cancels new output", () => {
+test("10L independent mute cancels prior output and enabling never announces unchanged score", () => {
   const e = engine(); e.startMatch(); const a = assign(e.getState(), primary);
-  const p = listener(primary), j = listener(projector); p.observe(data(e,a)); j.observe(data(e,a)); point(e); p.observe(data(e,a));
-  const b = assign(e.getState(), projector, a); p.observe(data(e,b)); j.observe(data(e,b));
+  const p = listener(primary), j = listener(projector); p.observe(data(e,a)); j.observe(data(e,a),{enabled:false}); point(e); p.observe(data(e,a));
+  const b = assign(e.getState(), projector, a); p.observe(data(e,b),{enabled:false}); j.observe(data(e,b));
   assert.equal(p.cancellations, 1); assert.equal(j.spoken.length, 0);
-  point(e); p.observe(data(e,b)); j.observe(data(e,b));
+  point(e); p.observe(data(e,b),{enabled:false}); j.observe(data(e,b));
   assert.equal(p.spoken.length, 1); assert.equal(j.spoken.length, 1);
-  j.observe(data(e,assign(e.getState(), null,b))); assert.equal(j.cancellations, 1); assert.equal(j.c.manual("test"), false);
+  j.observe(data(e,assign(e.getState(), null,b)),{enabled:false}); assert.equal(j.cancellations, 1); assert.equal(j.c.manual("test"), false);
 });
 test("6B existing Projector assignment survives Primary handover but former Primary cannot retain audio", () => {
   const e = engine(); e.startMatch();
@@ -157,8 +157,8 @@ test("6B cached snapshots, disconnected devices and reconnection do not replay m
   j.observe(data(e,a)); point(e); j.observe(data(e,a), { online:false });
   point(e); j.observe(data(e,a), { verified:false }); j.observe(data(e,a));
   assert.deepEqual(j.spoken, []); point(e); j.observe(data(e,a)); assert.equal(j.spoken.length,1);
-  const off = assign(e.getState(), null,a); j.observe(data(e,off));
-  j.observe(data(e,a)); point(e); j.observe(data(e,a)); assert.equal(j.spoken.length,1); assert.equal(j.c.manual("test"),false);
+  const off = assign(e.getState(), null,a); j.observe(data(e,off), {enabled:false});
+  j.observe(data(e,a), {enabled:false}); point(e); j.observe(data(e,a), {enabled:false}); assert.equal(j.spoken.length,1); assert.equal(j.c.manual("test"),false);
 });
 test("6B stale timestamps are dropped even when browser missed a network disconnect", () => {
   const e = engine(); e.startMatch(); const a = assign(e.getState(), projector);
@@ -175,11 +175,11 @@ test("6B New Match and reselecting same fixture revoke assignment, distinct prep
   assert.equal(shouldRevokeAudio(a,original,replacement),true);
   assert.equal(assignmentMatches({assignment:a,game:replacement,device:projector,authority,tournamentId}),false);
 });
-test("6B tournament boundaries and returning to a tournament with revoked assignment stay muted", () => {
+test("10L tournament boundaries and returning to a tournament with explicit local OFF stay muted", () => {
   const e = engine(); e.startMatch(); const a = assign(e.getState(),projector), j = listener(projector);
   j.observe(data(e,a)); const off = revokeAudio(a,tournamentId,e.getState(),"admin");
-  j.observe(data(e,a), { tournamentId:"indoor" }); assert.equal(j.c.manual("test"),false);
-  j.observe(data(e,off)); point(e); j.observe(data(e,off)); assert.equal(j.spoken.length,0);
+  j.observe({...data(e,a), tournamentId}, { tournamentId:"indoor" }); assert.equal(j.c.manual("test"),false);
+  j.observe(data(e,off), {enabled:false}); point(e); j.observe(data(e,off), {enabled:false}); assert.equal(j.spoken.length,0);
 });
 test("6B Undo and re-score same score uses new event ID; metadata-only court update is silent", () => {
   const e = engine(); e.startMatch(); const a = assign(e.getState(),projector), j = listener(projector);
@@ -205,7 +205,7 @@ test("6B game and match completion, service over, deuce and deciding court chang
   e.confirmThirdSetSwap(); for(let i=0;i<7;i++) point(e);
   assert.match(newestAnnouncement(e.getState(),0).text,/wins the match/);
 });
-test("6B playback initialization remains local and muted until assignment plus confirmation", () => {
+test("10L playback initialization remains local and silent until activation and confirmation", () => {
   const e = engine(); e.startMatch(); const a = assign(e.getState(),primary), p = listener(primary);
   p.observe(data(e,a),{initialized:false}); point(e); p.observe(data(e,a),{initialized:false});
   assert.equal(p.c.manual("test"),false); p.observe(data(e,a)); assert.equal(p.spoken.length,0);
@@ -221,13 +221,13 @@ test("6B scoring sync coalescer is unaffected by audio-only updates and no annou
   assert.equal(j.spoken.length,0);
 });
 
-test("6B delayed same-revision conflicting assignment and previous preparation cannot restore playback", () => {
+test("10L delayed legacy assignment cannot override mute; previous preparation cannot restore playback", () => {
   const e = engine(); e.startMatch();
   const a = assign(e.getState(), projector), j = listener(projector);
   j.observe(data(e,a)); const off = assign(e.getState(),null,a);
-  j.observe(data(e,off)); point(e);
-  j.observe(data(e,{...a,revision:off.revision})); assert.equal(j.c.manual("test"),false);
-  j.observe(data(e,off)); const next = engine(); const b = assign(next.getState(),projector,off);
+  j.observe(data(e,off),{enabled:false}); point(e);
+  j.observe(data(e,{...a,revision:off.revision}),{enabled:false}); assert.equal(j.c.manual("test"),false);
+  j.observe(data(e,off),{enabled:false}); const next = engine(); const b = assign(next.getState(),projector,off);
   j.observe(data(next,b)); j.observe(data(e,a)); assert.equal(j.c.manual("test"),false);
   j.observe(data(next,b)); next.startMatch(); j.observe(data(next,b));
   assert.equal(j.spoken.length,1); assert.match(j.spoken[0],/Game 1/);
@@ -242,9 +242,18 @@ test("6B browser speech adapter cancels previous speech and never retains a stal
   try {
     const out = createSpeechOutput();
     out.play("one"); out.play("two"); out.cancel();
-    assert.deepEqual(spoken,["one","two"]); assert.equal(cancels,3);
+    assert.deepEqual(spoken,["one","two"]); assert.equal(cancels,2);
   } finally {
     if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow;
     if (oldUtterance === undefined) delete globalThis.SpeechSynthesisUtterance; else globalThis.SpeechSynthesisUtterance = oldUtterance;
   }
+});
+
+test("10L legacy cleanup requires reviewed scope and assignment revision, without changing score or authority",async()=>{
+  const e=engine(), f=transactionFixture(e); const a=await f.run("j");
+  await assert.rejects(f.run(null,{expectedAssignmentRevision:a.revision-1}),/assignment changed/i);
+  await assert.rejects(f.run(null,{expectedAssignmentRevision:a.revision,expectedScope:"other"}),/preparation changed/i);
+  const before=structuredClone(f.docs.get("live"));
+  const off=await f.run(null,{expectedAssignmentRevision:a.revision}); assert.equal(off.deviceId,null);
+  assert.deepEqual(f.docs.get("live").gameState,before.gameState); assert.deepEqual(f.docs.get("live").authority,before.authority);
 });

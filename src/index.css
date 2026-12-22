@@ -1791,3 +1791,12 @@ input[aria-invalid="true"]:focus-visible, select[aria-invalid="true"]:focus-visi
 .handover-next { display: grid; gap: 8px; min-width: 0; }
 .utility-btn.handover-action { align-self: stretch; min-height: 44px; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; background: #1d4ed8; border: 1px solid #93c5fd; color: #fff; font-weight: 700; }
 .utility-btn.handover-action:disabled { opacity: .55; cursor: not-allowed; }
+/* Device-local audio: large touch toggle, no horizontal overflow. */
+.audio-playback-status { min-width: 0; overflow-wrap: anywhere; }
+.audio-playback-status .audio-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 128px; font-weight: 700; }
+.audio-toggle.audio-on { background: #14532d; border-color: #4ade80; color: #dcfce7; }
+.audio-toggle.audio-off { background: #450a0a; border-color: #f87171; color: #fee2e2; }
+.audio-local-status { flex: 1 1 150px; min-width: 0; }
+.audio-local-status small { display: block; margin-top: 4px; overflow-wrap: anywhere; color: #cbd5e1; }
+.audio-playback-status button { min-height: 44px; max-width: 100%; white-space: normal; }
+.audio-playback-status .ui-message { flex-basis: 100%; min-width: 0; }

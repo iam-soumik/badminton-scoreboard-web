@@ -13,7 +13,7 @@ export const GUIDE_CONTENT = [
     id: "quick-admin", category: QUICK, title: "Administrator setup", screen: "admin", keywords: ["first time", "setup", "approval"],
     description: "Prepare the tournament, accounts and devices before the first match.", prerequisites: "Approved Admin, registered device and server confirmation.",
     path: "Home → Tournament Management / Player & Team Registration / Create Match / Admin Panel",
-    steps: ["Create the tournament, set its team count and game format, and select Make Active.", "Register both players per team in Player & Team Registration. Create first-round matches in Create Match.", "In Admin Panel → Users, review registration requests, select Application roles and Approve.", "In Devices, verify device identities, assign an approved Referee as Primary and configure displays. The assigned Referee must complete the required verification.", "After the Primary has prepared and synchronized a match, refresh match status and assign one eligible audio device if needed. Test the speaker on that device."],
+    steps: ["Create the tournament, set its team count and game format, and select Make Active.", "Register both players per team in Player & Team Registration. Create first-round matches in Create Match.", "In Admin Panel → Users, review registration requests, select Application roles and Approve.", "In Devices, verify device identities, assign an approved Referee as Primary and configure displays. The assigned Referee must complete the required verification.", "Audio defaults ON. On the intended Scoreboard or Projector Display, activate if needed and Test Audio; mute other devices."],
     outcome: "The active tournament, eligible matches, accounts and devices are ready.", warnings: ["Admin permission alone does not authorize scoring. Grant only the roles needed."]
   },
   {
@@ -68,20 +68,20 @@ export const GUIDE_CONTENT = [
     id: "accounts", category: OPERATE, title: "User approval and account roles", screen: "admin", keywords: ["user management", "register", "approve", "reject", "save roles", "disable access"],
     description: "Manage access separately from device mode.", path: "Home → Admin Panel → Users", prerequisites: "Server-confirmed user information.",
     steps: ["Share the login page. The new user registers, verifies email and submits a registration request.", "Find the pending user with Search users or Account status. Select Application roles (Admin, Referee, Viewer or Admin + Referee) as appropriate. Choose Approve or Reject.", "For an existing account use Save roles, Enable access or Disable access when permitted; confirm the operation.", "Use Associated devices and View account activity when reviewing authorization changes."],
-    warnings: ["You cannot change your own authorization here. Another enabled Admin may remove Admin from Admin + Referee while retaining Referee. Admin-only demotion, disabling, deletion and self-management remain protected. Transfer Primary and disable assigned audio before removing access where required."]
+    warnings: ["You cannot change your own authorization here. Another enabled Admin may remove Admin from Admin + Referee while retaining Referee. Admin-only demotion, disabling, deletion and self-management remain protected. Transfer Primary and clear legacy audio assignments before removing access where required."]
   },
   {
     id: "devices", category: OPERATE, title: "Identify and assign devices", screen: "admin", keywords: ["device card", "nickname", "model", "heartbeat", "set primary", "active", "standby", "projector"],
     description: "Identify devices by registered account and device, not system name alone.", path: "Home → Admin Panel → Devices", prerequisites: "Server confirmed device state and current Admin authorization.",
-    steps: ["Search by name, email, nickname, commercial device model, raw model number, system, device ID or UID. Check Account roles, device mode and Heartbeat; use Device details when necessary.", "Use Edit nickname and Save to distinguish similar devices. The automatically detected model is informational, may be unavailable, and is separate from the nickname and device identity.", "For an approved Referee and active tournament choose Set Primary or Reassign Primary; review warnings and confirm. Wait for Current Primary.", "Use Set Active for monitoring, Standby for a reserve or Assign as Projector for public display. Transfer Primary before changing the current Primary's mode.", "Use Refresh match status after match preparation, completion or external audio changes; Admin Panel is not a continuous score feed."],
+    steps: ["Search by name, email, nickname, commercial device model, raw model number, system, device ID or UID. Check Account roles, device mode and Heartbeat; use Device details when necessary.", "Use Edit nickname and Save to distinguish similar devices. The automatically detected model is informational, may be unavailable, and is separate from the nickname and device identity.", "For an approved Referee and active tournament choose Set Primary or Reassign Primary; review warnings and confirm. Wait for Current Primary.", "Use Set Active for monitoring, Standby for a reserve or Assign as Projector for public display. Transfer Primary before changing the current Primary's mode.", "Use Refresh match status after match preparation, completion or legacy assignment changes; Admin Panel is not a continuous score feed."],
     warnings: ["Primary requires Referee authorization. A recent heartbeat does not prove synchronized points; older heartbeats alone do not prove disconnection. Set Active checks a maximum of two Primary/Active devices."],
     troubleshooting: ["When controls are disabled, check server verification, account roles and displayed restriction."]
   },
   {
-    id: "admin-audio", category: OPERATE, title: "Assign match audio", screen: "admin", keywords: ["speaker", "muted", "assign audio", "disable all audio"],
-    description: "Select one eligible output for a synchronized preparation/match session.", path: "Home → Admin Panel → Audio", prerequisites: "Verified tournament, prepared match, devices/authority and authorized Admin.",
-    steps: ["Ask the Primary to prepare and synchronize the match; choose Refresh match status.", "Review Match audio and Assignment unavailable reasons. Choose Assign audio for an eligible current Primary or assigned Projector.", "On that device, ask the operator to open Scoreboard or Projector Display and select Initialize Audio or Test Audio. Confirm audible output.", "Confirm the former speaker stopped before transferring. Use Disable all audio when sound should stop."],
-    warnings: ["Audio is muted by default and assignment is session-specific. Initialization is local. Stale heartbeat is an advisory, not an automatic assignment block; recheck after handover or new match."],
+    id: "admin-audio", category: OPERATE, title: "Device audio and legacy cleanup", screen: "admin", keywords: ["speaker", "muted", "audio toggle", "legacy audio"],
+    description: "Audio is local to each device; no Admin assignment is required.", path: "Home > Admin Panel > Audio", prerequisites: "Authorized Admin for legacy assignment cleanup only.",
+    steps: ["On the intended speaker device, open Scoreboard or Projector Display. Audio defaults ON; toggle OFF on other devices.", "If prompted, Tap to activate audio, choose a voice and Test Audio.", "Clear a recorded legacy assignment in Admin Audio before deleting or retiring that device. Local preferences are unaffected."],
+    warnings: ["Multiple devices can speak independently. Remote mute and local playback readiness are not available; verify the physical speaker."],
     troubleshooting: ["Follow the disabled reason: preparation, eligible mode, authority or server confirmation. Test Bluetooth and playback on the chosen device."]
   },
   {
@@ -120,13 +120,13 @@ export const GUIDE_CONTENT = [
   {
     id: "active-mode", category: OPERATE, title: "Active device — read-only monitoring", screen: "scoreboard", modes: ["active"], keywords: ["active", "monitor", "realtime", "promotion"],
     description: "Active is not Primary authority. Scoreboard shows live match state read-only (public display for non-Referee accounts).", path: "Home → Scoreboard",
-    steps: ["Check tournament and connection before relying on the score.", "Monitor the game and scores without changing points.", "Notify Admin if the scoring device fails; a mode change does not grant account privileges."],
+    steps: ["Check tournament and connection before relying on the score.", "Monitor the game and scores without changing points. Audio defaults ON; mute this device when it is not the intended speaker.", "Notify Admin if the scoring device fails; a mode change does not grant account privileges."],
     warnings: ["Active mode is read-only; contact Admin about a device assignment change."]
   },
   {
     id: "standby-referee", category: OPERATE, title: "Standby Mode — passive reserve", screen: "scoreboard", permission: "referee", modes: ["standby"], keywords: ["standby", "passive", "waiting", "continuous score synchronization is inactive"],
     description: "Ordinary Referee Standby Scoreboard does not receive every rally or maintain a continuously refreshed complete match copy.", path: "Home → Scoreboard",
-    steps: ["Confirm Standby Mode and correct tournament. Keep signed in and ready.", "Continuous score synchronization is inactive. Outstanding local recovery may trigger limited verification, but scoring is locked.", "After promotion open Scoreboard from Home and select Pull Latest Match State; verify scores, players, positions and rally history, then Confirm Restored State.", "Resolve recovery conflicts before operating. Explicit Projector Display is a separate live public viewing screen."],
+    steps: ["Confirm Standby Mode and correct tournament. Keep signed in and ready.", "Continuous score synchronization is inactive. Outstanding local recovery may trigger limited verification, but scoring is locked.", "After promotion open Scoreboard from Home and select Pull Latest Match State; verify scores, players, positions and rally history, then Confirm Restored State.", "Resolve recovery conflicts before operating. Explicit Projector Display is a separate live public viewing screen with local audio. Passive Standby has no rally announcements."],
     warnings: ["Do not rely on cached scores or repeatedly refresh to obtain points in passive Standby."]
   },
   {
@@ -142,20 +142,20 @@ export const GUIDE_CONTENT = [
   },
   {
     id: "projector-mode", category: OPERATE, title: "Projector device mode", screen: "projector", modes: ["projector"], keywords: ["assigned projector", "display"],
-    description: "An assigned Projector is a read-only display eligible for authorized audio.", path: "Home → Projector Display",
-    steps: ["Check the device mode is Projector; keep the public display open.", "Wait for authorized audio assignment before local playback initialization.", "Leave match operation to its assigned Primary."], warnings: ["Projector assignment does not grant scoring or Admin permission."]
+    description: "Projector Display is a read-only view with independent local audio.", path: "Home → Projector Display",
+    steps: ["Check the device mode is Projector; keep the public display open.", "Audio defaults ON; activate if prompted or toggle OFF locally.", "Leave match operation to its assigned Primary."], warnings: ["Projector assignment does not grant scoring or Admin permission."]
   },
   {
-    id: "projector-audio", category: TROUBLE, title: "Projector audio initialization and troubleshooting", screen: "projector", modes: ["projector"], keywords: ["audio not playing", "bluetooth", "initialize audio", "test audio", "muted", "speaker"],
-    description: "Prepare speech playback on the assigned output.", path: "Home → Projector Display → audio status",
-    steps: ["Pair the Bluetooth speaker in system settings; check output and volume.", "If Match audio muted appears, wait for authorized assignment or contact Admin.", "When Audio selected appears, select Initialize Audio, then Test Audio if initialized; listen for sound.", "If playback fails, check speaker, browser speech support and connection; ask Admin to verify assignment if needed."],
-    warnings: ["Only one eligible device should output announcements. Wait for playback to finish before updating."]
+    id: "projector-audio", category: TROUBLE, title: "Projector audio initialization and troubleshooting", screen: "projector", keywords: ["audio not playing", "bluetooth", "initialize audio", "test audio", "muted", "speaker"],
+    description: "Prepare speech playback on this device.", path: "Home → Projector Display → audio status",
+    steps: ["Pair the Bluetooth speaker in system settings; check output and volume.", "Audio defaults ON. Toggle OFF to mute this device; settings persist.", "If prompted, Tap to activate audio; use Test Audio and choose a voice.", "If playback fails, check speaker, browser speech support and connection. Use the owning browser tab."],
+    warnings: ["Multiple devices can speak independently; mute all but the intended speaker during play. Wait for playback to finish before updating."]
   },
   {
     id: "primary-audio", category: TROUBLE, title: "Primary audio playback", screen: "scoreboard", permission: "referee", modes: ["primary"], keywords: ["audio not playing", "bluetooth", "initialize audio", "test audio", "score", "announce"],
-    description: "Play audio only when this Primary is the authorized output.", path: "Home → Scoreboard → audio status",
-    steps: ["Connect the speaker in system settings and complete Pull/confirmation.", "Wait for Audio selected; choose Initialize Audio or Test Audio and listen.", "Use Score for current score or Announce for available final result when initialized and authorized.", "If muted after new match or handover, contact Admin and wait for verified assignment."],
-    warnings: ["Do not replay old announcements, use duplicate outputs or interrupt active speech with an update."]
+    description: "Control local playback independently after authority and Pull confirmation.", path: "Home → Scoreboard → audio status",
+    steps: ["Connect the speaker in system settings and complete Pull/confirmation.", "Audio defaults ON; tap to activate if requested, then Test Audio.", "Use Score for current score or Announce for available final result when initialized and authorized.", "Your preference persists across matches and handover; mute other devices. No reassignment is needed."],
+    warnings: ["Historical events are not replayed. Mute unintended speakers and wait for speech to finish before updating."]
   },
   {
     id: "results", category: OPERATE, title: "Match Results", screen: "results", keywords: ["winner", "sets", "previous tournament"],
@@ -177,7 +177,7 @@ export const GUIDE_CONTENT = [
   {
     id: "admin-handover", category: EMERGENCY, title: "Primary device failure — emergency handover", screen: "admin", keywords: ["emergency", "handover", "offline primary", "reassign", "authority"],
     description: "Safely transfer authority to an eligible replacement Referee.", path: "Home → Admin Panel → Devices",
-    steps: ["Pause real-world play when possible. Ask former Primary to stop input and check acknowledgement of points/results; heartbeat is not proof of sync.", "Identify replacement approved Referee and correct tournament. Review current Primary and choose Set Primary on replacement.", "Read warning and confirm only if risk is understood. Former Primary becomes Standby; replacement receives new authority epoch.", "Ask the replacement operator to open Scoreboard on the newly assigned Primary device, Pull Latest Match State and confirm the restored complete state; compare against known score before allowing play. Refresh match status and recheck audio."],
+    steps: ["Pause real-world play when possible. Ask former Primary to stop input and check acknowledgement of points/results; heartbeat is not proof of sync.", "Identify replacement approved Referee and correct tournament. Review current Primary and choose Set Primary on replacement.", "Read warning and confirm only if risk is understood. Former Primary becomes Standby; replacement receives new authority epoch.", "Ask the replacement operator to open Scoreboard on the newly assigned Primary device, Pull Latest Match State and confirm the restored complete state; compare against known score before allowing play. Audio needs no reassignment; check the intended speaker locally."],
     warnings: ["Unsynchronized points and pending result operations may be lost from the cloud view. Preserve former device recovery; do not force handover to fix a display delay."]
   },
   {
@@ -240,7 +240,7 @@ export const GUIDE_CONTENT = [
   {
     id: "admin-update", category: TROUBLE, title: "Safe updates during administration", screen: "admin", keywords: ["update blocked", "admin", "mutation", "operation"],
     description: "Do not interrupt management operations or drafts.",
-    steps: ["Complete pending account, device, audio and tournament operations; wait for acknowledgement.", "Finish/leave management screen and return to the appropriate safe Home or verified display/scoreboard according to current mode.", "Use Later until any remaining safety reason is resolved."], warnings: ["Do not refresh during authority transfer, audio assignment or tournament switching."]
+    steps: ["Complete pending account, device, audio and tournament operations; wait for acknowledgement.", "Finish/leave management screen and return to the appropriate safe Home or verified display/scoreboard according to current mode.", "Use Later until any remaining safety reason is resolved."], warnings: ["Do not refresh during authority transfer, legacy audio cleanup or tournament switching."]
   },
   {
     id: "admin-readiness", category: OPERATE, title: "Tournament Readiness and quota planning", screen: "admin", keywords: ["readiness", "quota", "checklist", "Spark", "rehearsal"],
@@ -263,6 +263,6 @@ export const GUIDE_CONTENT = [
   {
     id: "display-cloud-unavailable", category: EMERGENCY, title: "Display or speaker unavailable during cloud outage", screen: "projector", keywords: ["quota", "stale display", "speaker", "power", "network"],
     description: "Do not present a stale display as the verified live score.",
-    steps: ["Check power, connection and current display status; advise the operator if updates stop. Follow the on-court official score or manual backup until the display can be verified.", "Reconnect when available without repeated refreshes. For the assigned audio device, check system speaker connection and test permitted playback only after the display is verified.", "Contact Admin if assignment or connectivity remains unavailable."], warnings: ["Viewer/display access does not authorize scoring or changing assignments. Do not clear browser storage."]
+    steps: ["Check power, connection and current display status; advise the operator if updates stop. Follow the on-court official score or manual backup until the display can be verified.", "Reconnect when available without repeated refreshes. On the intended audio device, check system speaker connection and test permitted playback only after the display is verified.", "Contact Admin if display authorization or connectivity remains unavailable."], warnings: ["Viewer/display access does not authorize scoring or changing assignments. Do not clear browser storage."]
   }
 ];

@@ -131,7 +131,7 @@ test("10D missing, empty or throwing browser voice API and denied localStorage f
   assert.equal(denied.resolve(), undefined);
 });
 
-test("10D live voice change never interrupts or replays existing rally; next fresh event uses new voice and revocation cancels", () => {
+test("10D live voice change never interrupts or replays existing rally; next fresh event uses new voice and local mute cancels", () => {
   const f = fixture([india, britain]);
   withOutput(f, output => {
     const clock = 123456;
@@ -139,7 +139,7 @@ test("10D live voice change never interrupts or replays existing rally; next fre
     const device = { id: "speaker", mode: "projector" };
     const assignment = { tournamentId: "t", scope: audioScope(game), deviceId: device.id, mode: device.mode, revision: 1 };
     const c = createAudioController({ ...output, now: () => clock });
-    const observe = (revision, assignmentOverride = assignment, controller = c) => controller.observe({ tournamentId: "t", device, online: true, verified: true, initialized: true,
+    const observe = (revision, assignmentOverride = assignment, controller = c, enabled = true) => controller.observe({ enabled, tournamentId: "t", device, online: true, verified: true, initialized: true,
       data: { revision, gameState: { ...game, latestAnnouncement: { revision, key: `point-${revision}`, timestamp: clock, text: `Rally ${revision}` } }, audioAssignment: assignmentOverride } });
     observe(1); // baseline: no previous announcement
     assert.equal(f.utterances.length, 0);
@@ -155,7 +155,7 @@ test("10D live voice change never interrupts or replays existing rally; next fre
     observe(3);
     assert.equal(f.utterances[1].voice, britain);
     assert.deepEqual(f.utterances.map(u => u.text), ["Rally 2", "Rally 3"]);
-    observe(3, { ...assignment, deviceId: "someone-else", revision: 2 });
+    observe(3, { ...assignment, deviceId: "someone-else", revision: 2 }, c, false);
     assert.equal(output.isBusy(), false);
     assert.equal(c.manual("Test"), false);
     const refreshed = createAudioController(output);
@@ -203,7 +203,7 @@ test("10D browser autoplay refusal triggers local reinitialization only for the 
     f.utterances[0].onerror({ error: "not-allowed" });
     assert.equal(refusals, 1);
     assert.equal(output.isBusy(), false);
-    assert.match(errors[0], /Please initialize audio again/);
+    assert.match(errors[0], /Tap to activate audio again/);
     output.play("Audio initialized.");
     f.utterances[0].onerror({ error: "not-allowed" }); // delayed old refusal
     assert.equal(refusals, 1);
@@ -222,7 +222,7 @@ test("10D synchronous browser NotAllowedError is also handled as local playback 
   withOutput(f, output => {
     output.play("Audio initialized.");
     assert.equal(refusals, 1);
-    assert.match(errors[0], /Please initialize audio again/);
+    assert.match(errors[0], /Tap to activate audio again/);
     assert.equal(output.isBusy(), false);
   }, { onPlaybackBlocked: () => refusals++, onError: error => errors.push(error) });
 });

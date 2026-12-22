@@ -82,9 +82,17 @@ export function newestAnnouncement(game, previousRevision) {
   return rally ? { key: rally.eventId, timestamp: rally.timestamp, text: scoreText(game, rally) } : null;
 }
 
+// Playback uses the already permitted view, not the legacy assignment. Passive
+// Standby Scoreboard has no rally feed; explicit public display is permitted.
+export function localAudioEligible({ device, authority, tournamentId, publicView = false }) {
+  if (!device?.id || device.deleted || device.retired) return false;
+  if (device.mode === "primary") return isCurrentPrimary({ device, deviceId: device.id, authority, tournamentId }) && isPrimaryPullConfirmed(device, tournamentId);
+  return ["active", "projector"].includes(device.mode) || (publicView && device.mode === "standby");
+}
+
 export function createAudioController({ play, cancel, now = Date.now }) {
-  let previous = null, maxAssignment = -1, maxGame = -1, scope = null, assignmentKey = null, ready = false, tournament = null;
-  const seen = new Set();
+  let previous = null, maxGame = -1, maxEpoch = -1, matchNumber = -1, scope = null, key = null, ready = false, tournament = null;
+  const seen = new Set(), retiredScopes = new Set();
   function suspend() {
     if (ready) cancel();
     ready = false;
@@ -94,39 +102,38 @@ export function createAudioController({ play, cancel, now = Date.now }) {
     if (ready) cancel();
     ready = false;
   }
-  function observe({ data, verified, online, initialized, device, tournamentId, blocked = false, baselineOnly = false, pendingOnly = false }) {
+  function observe({ data, verified, online, initialized, device, tournamentId, enabled = true, publicView = false, blocked = false, baselineOnly = false, pendingOnly = false }) {
     if (tournament !== tournamentId) {
-      suspend(); maxAssignment = -1; maxGame = -1; assignmentKey = null; scope = null; seen.clear(); tournament = tournamentId;
+      suspend(); maxGame = -1; maxEpoch = -1; matchNumber = -1; key = null; scope = null; seen.clear(); retiredScopes.clear(); tournament = tournamentId;
     }
     const game = data?.gameState;
-    const assignment = data?.audioAssignment;
     const revision = Number(data?.revision ?? game?.revision ?? -1);
-    const assignmentRevision = Number(assignment?.revision ?? 0);
+    const number = Number(game?.tournamentMatchNumber ?? 1);
+    const epoch = Number(data?.authority?.epoch ?? 0);
     const nextScope = audioScope(game);
+    if (!enabled || blocked || !initialized) suspend();
     if (pendingOnly && online) { pausePending(); return false; }
-    if (!verified || !online) { suspend(); return false; }
-    const key = JSON.stringify([assignmentRevision, assignment?.deviceId, assignment?.mode, assignment?.authorityEpoch, nextScope]);
-    if (assignmentRevision < maxAssignment || (nextScope === scope && revision < maxGame) ||
-        (assignmentRevision === maxAssignment && assignment?.deviceId && assignmentKey !== null && key !== assignmentKey)) { suspend(); return false; }
-    maxAssignment = Math.max(maxAssignment, assignmentRevision);
+    if (!verified || !online || !tournamentId || (data?.tournamentId && data.tournamentId !== tournamentId)) { suspend(); return false; }
+    if (epoch < maxEpoch || number < matchNumber || (nextScope && retiredScopes.has(nextScope)) ||
+        (nextScope === scope && revision < maxGame)) { suspend(); return false; }
+    const nextKey = JSON.stringify([device?.id, device?.mode, publicView, data?.authority?.deviceId, epoch, nextScope]);
+    const changed = nextKey !== key;
+    if (scope && nextScope !== scope) retiredScopes.add(scope);
+    maxEpoch = Math.max(maxEpoch, epoch);
+    matchNumber = Math.max(matchNumber, number);
     maxGame = nextScope === scope ? Math.max(maxGame, revision) : revision;
-    const changed = key !== assignmentKey || nextScope !== scope;
-    const allowed = !blocked && initialized && assignmentMatches({ assignment, game, device, authority: data?.authority, tournamentId });
+    const allowed = Boolean(enabled && !blocked && initialized && nextScope && localAudioEligible({ device, authority: data?.authority, tournamentId, publicView }));
     if (!allowed || changed) suspend();
     if (nextScope !== scope) seen.clear();
-    assignmentKey = key; scope = nextScope;
+    key = nextKey; scope = nextScope;
     if (!allowed) return false;
     const baseline = previous;
     ready = true;
     previous = revision;
     if (baselineOnly || baseline == null || changed || revision <= baseline) return true;
     const event = newestAnnouncement(game, baseline);
-    // If the browser never noticed a network partition, an old local rally
-    // may arrive on reconnection as a new server commit. Drop old timestamps.
     if (event && Number.isFinite(event.timestamp) && Math.abs(now() - event.timestamp) <= 10000 && !seen.has(event.key)) {
       seen.add(event.key);
-      // The revision watermark also prevents old events restored by Undo from
-      // playing; bound the set even for exceptionally long sessions.
       if (seen.size > 512) seen.delete(seen.values().next().value);
       play(event.text);
     }

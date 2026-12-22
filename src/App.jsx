@@ -256,7 +256,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          {scoreboardViewFor(permissions, "scoreboard") === "scoring" ? <ScoreboardScreen device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} /> : <ProjectorView device={device} tabGranted={tabGranted} projectorView={false} />}
+          {scoreboardViewFor(permissions, "scoreboard") === "scoring" ? <ScoreboardScreen device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} /> : <ProjectorView device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} projectorView={false} />}
         </>
       );
 
@@ -272,7 +272,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       return (
         <>
           <TopBar showBack onBack={() => setScreen("menu")} />
-          <ProjectorView device={device} tabGranted={tabGranted} />
+          <ProjectorView device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} />
         </>
       );
 

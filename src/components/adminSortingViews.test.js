@@ -65,9 +65,9 @@ test("10E actual Audio section puts the assigned stale output before recent elig
   const state = audioPanel.audioPanelState({ activeTournament: { id: "t" }, devices, localDevice, uid: "admin", tabGranted: true, syncStatus: "connected", live });
   const html = render(audioSection, { state, isOnline, onChange() {} });
   assert.deepEqual([...html.matchAll(/id="audio-reason-([^"]+)"/g)].map(m => m[1]), ["projector-old", "projector-new", "primary", "disabled", "active", "offline"]);
-  assert.match(html, /Output assigned to Stale projector/);
-  assert.match(html, /This does not block assignment/);
-  assert.equal((html.match(/<button[^>]*disabled[^>]*>Assign audio<\/button>/g) || []).length, 3);
+  assert.match(html, /Legacy audio assignment: Stale projector/);
+  assert.match(html, /Heartbeat stale or unavailable/);
+  assert.doesNotMatch(html, /Assign audio/); assert.match(html,/Clear legacy audio assignment/);
   assert.deepEqual(state.rows.map(row => row.device.id), devices.map(d => d.id));
 });
 

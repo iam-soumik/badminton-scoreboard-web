@@ -127,8 +127,8 @@ test("audio assignment and result safety are advisory and depend on scoped serve
   const game={matchStatus:"live",prematch:{tournamentMatchId:"sf1"},tournamentMatchNumber:1};
   const assignment={deviceId:"j",tournamentId:"t",mode:"projector",scope:JSON.stringify([1,"sf1",null])};
   const result=roster({snapshot:snap({live:{...live,data:{authority,gameState:game,audioAssignment:assignment}}})});
-  assert.equal(check(result,"audio").status,R.ready);assert.equal(check(result,"safety").status,R.warning);
-  assert.equal(check(roster({snapshot:snap({live:{...live,data:{authority,gameState:game,audioAssignment:{...assignment,scope:"wrong"}}}})}),"audio").status,R.blocking);
+  assert.equal(check(result,"audio").status,R.manual);assert.equal(check(result,"safety").status,R.warning);
+  assert.equal(check(roster({snapshot:snap({live:{...live,data:{authority,gameState:game,audioAssignment:{...assignment,scope:"wrong"}}}})}),"audio").status,R.manual);
 });
 const metadata={fromCache:false,hasPendingWrites:false};
 const doc=(id,data)=>({id,metadata,data:()=>data});

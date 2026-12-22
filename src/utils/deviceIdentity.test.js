@@ -133,6 +133,6 @@ test("10J application wiring waits for identity and ownership, preserves read-on
   assert.match(score,/if \(tabGranted !== true\) return;\s*let closed = false;\s*const sync/);
   assert.match(score,/tabGranted === true &&\s*game\.matchStatus === "live"/);
   assert.match(score,/if \(tabGranted !== true \|\| device\?\.mode === "standby" \|\| !hydrated/);
-  assert.match(score,/blocked: tabGranted !== true/);assert.match(projector,/blocked: tabGranted !== true/);
+  assert.match(score,/blocked: tabGranted !== true/);assert.match(projector,/useMatchAudio\(\{[^}]*tabGranted/);
   assert.match(score,/!sessionActive\.current \|\| !journalRef\.current\) return;\s*dispatch\(undo\(\)\)/);
 });

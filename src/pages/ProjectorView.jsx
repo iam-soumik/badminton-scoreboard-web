@@ -11,18 +11,18 @@ import { useUpdateGuard, useNavigationRisk } from "../utils/useUpdateGate";
 import { matchNavigationReasons } from "../utils/navigationSafety.js";
 import { displayUpdateReason } from "../utils/updateSafety";
 
-export default function ProjectorView({ device, tabGranted, projectorView = true }) {
+export default function ProjectorView({ device, recoveryScope, tabGranted, projectorView = true }) {
   const activeTournament = useActiveTournament();
   const tournamentError = useActiveTournamentError();
-  return <TournamentProjector key={activeTournament?.id || "none"} activeTournament={activeTournament} tournamentError={tournamentError} device={device} tabGranted={tabGranted} projectorView={projectorView} />;
+  return <TournamentProjector key={activeTournament?.id || "none"} activeTournament={activeTournament} tournamentError={tournamentError} device={device} recoveryScope={recoveryScope} tabGranted={tabGranted} projectorView={projectorView} />;
 }
 
-function TournamentProjector({ activeTournament, tournamentError, device, tabGranted, projectorView }) {
+function TournamentProjector({ activeTournament, tournamentError, device, recoveryScope, tabGranted, projectorView }) {
   const [game, setGame] = useState(null);
   const [syncStatus, setSyncStatus] = useState("connecting");
   const [authority, setAuthority] = useState(null);
   const latest = useRef(null);
-  const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, blocked: tabGranted !== true || (device?.mode !== "projector" && !device?.permissions?.includes("referee")), publicView: true });
+  const audio = useMatchAudio({ tournamentId: activeTournament?.id, device, identity: recoveryScope, tabGranted, publicView: true });
   const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
   useUpdateGuard("match", () => displayUpdateReason({ activeTournament, tournamentError, syncStatus: latest.current?.status || syncStatus, game: latest.current?.game ?? game,
     audioBusy: Boolean(globalThis.speechSynthesis?.speaking || globalThis.speechSynthesis?.pending) }));
