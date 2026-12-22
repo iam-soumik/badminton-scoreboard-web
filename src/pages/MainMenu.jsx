@@ -1,4 +1,5 @@
 import Message from "../components/Message.js";
+import { PrimaryHandoverNotice } from "../components/PrimaryHandoverGuidance.js";
 import { deviceDisplayName, deviceLabels } from "../utils/deviceModel.js";
 import { useRef, useState } from "react";
 import { signOut } from "firebase/auth";
@@ -16,7 +17,7 @@ const entries = [
   ["local-recovery", "Local Recovery", "recovery", "archive"],
   ["guide", "How to Use", "guide", "book"],
 ];
-export default function MainMenu({ navigate, device, permissions, user, roles, accountDisplayName, footer, onRetire, retireMessage, retirementReady }) {
+export default function MainMenu({ navigate, device, permissions, user, roles, accountDisplayName, footer, onRetire, retireMessage, retirementReady, tabGranted }) {
   const [signOutError,setSignOutError]=useState("");
   const [signOutBusy,setSignOutBusy]=useState(false);
   const signOutLock=useRef(false);
@@ -37,6 +38,7 @@ export default function MainMenu({ navigate, device, permissions, user, roles, a
         <div><span className="profile-label">Device mode</span><span className={"mode-badge " + (profile.mode || "")}>{profile.mode || "Unknown"}</span></div>{device?.deviceModel && <div className="profile-device-model"><span className="profile-label">Device</span><span>{deviceDisplayName(device)}</span>{labels.system && <small>{labels.system}</small>}{labels.raw && <small>Model: {labels.raw}</small>}</div>}</div>
       <button type="button" className="profile-signout" disabled={signOutBusy} onClick={leave}><UiIcon name="logout" />Sign out</button>
     {signOutError && <p role="alert">{signOutError}</p>}</section>
+    {permissions.referee && <PrimaryHandoverNotice device={device} tabGranted={tabGranted} navigate={navigate} />}
     <h1 className="menu-title">Tournament menu</h1>
     <div className="menu-buttons">{entries.filter(([screen]) => canOpenScreen(screen, permissions)).map(([screen, label, style, icon]) =>
       <button type="button" key={screen} className={"menu-btn " + style} onClick={() => navigate(screen)}><UiIcon name={icon} />{label}</button>)}</div>

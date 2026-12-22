@@ -115,7 +115,7 @@ export default function CenterPanel({
             {game.matchFinished && resultSyncStatus !== "saved" && (
               <div className="sync-status" role={["failed", "pending"].includes(resultSyncStatus) ? "alert" : "status"}>
                 {resultSyncStatus === "syncing" && "Saving match result…"}
-                {resultSyncStatus === "pending" && "Match result save is waiting for Pull confirmation."}
+                {resultSyncStatus === "pending" && "Match result save is waiting for Pull confirmation on Scoreboard."}
                 {resultSyncStatus === "failed" && (
                   <>
                     Match result not saved.
@@ -186,7 +186,7 @@ export default function CenterPanel({
             )}
 
             {game.matchFinished && operatorMessage?.target === "new" && <Message severity={operatorMessage.severity} className="ui-action-feedback">{operatorMessage.text}</Message>}
-            {game.matchFinished && !canStartNewMatch && resultSyncStatus === "saved" && !operatorMessage && <Message className="ui-action-feedback">Verify Primary authority, Pull confirmation and local recovery before preparing another match.</Message>}
+            {game.matchFinished && !canStartNewMatch && resultSyncStatus === "saved" && !operatorMessage && <Message className="ui-action-feedback">Verify Primary authority, Pull confirmation on Scoreboard and local recovery before preparing another match.</Message>}
             {(game.gameInitialStates?.length > 0 || game.rallyHistory?.length > 0 || game.history?.length > 0 || game.started) && (
               <button
                 className="utility-btn history-btn"

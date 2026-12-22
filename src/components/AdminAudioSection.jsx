@@ -15,7 +15,7 @@ export default function AdminAudioSection({ state, isOnline, onChange, message, 
   return <section className="admin-device-card admin-audio-section"><h2>Match audio</h2><GuideHelp sectionId="admin-audio" label="Audio assignment help" />
     <p className="audio-owner" role="status">{!verified ? "Audio assignment is not server verified." : assigned ? `Output assigned to ${audioDeviceName(owner)} (last server verification)` : assignment?.deviceId ? `Recorded assignment: ${owner ? audioDeviceName(owner) : assignment.deviceId}. Verify eligibility before relying on playback.` : "No device assigned at last verification - audio muted by default."}</p>
     <p>Choose one eligible device, open its Scoreboard or Projector display, and select Initialize Audio (or Test Audio if already initialized). Confirm the previous speaker has stopped before transferring. Playback initialization is local; this panel cannot verify audible output. The server checks account authorization and authority again when assigning.</p>
-    {assignmentReasons.length > 0 && <Message severity={hasSafetyRestriction ? "error" : "info"} className="audio-reasons"><strong>Assignment unavailable</strong><ul>{assignmentReasons.map(reason => <li key={reason}>{reason}</li>)}</ul></Message>}
+    {assignmentReasons.length > 0 && <Message severity={hasSafetyRestriction ? "error" : "info"} className="audio-reasons"><strong>Assignment unavailable</strong><ul>{assignmentReasons.map(reason => <li key={reason}>{reason}{reason.startsWith("Select a match in Primary Prematch") && " Open Scoreboard on the assigned Primary device."}</li>)}</ul></Message>}
     <button type="button" disabled={!canDisable} onClick={() => onChange(null)}>Disable all audio</button>
     {message && !message.target && <Message severity={message.severity}>{message.text}</Message>}
     {rows.length === 0 && <p>No registered devices available.</p>}
@@ -30,7 +30,7 @@ export default function AdminAudioSection({ state, isOnline, onChange, message, 
         <div className="audio-device-status">{eligible ? verified ? "Eligible device mode and authority" : "Potentially eligible — awaiting server confirmation" : "Not eligible for audio"}{verified && assigned && owner?.id === device.id ? " · Assigned output" : ""}</div>
         {targetReasons.map(reason => <Message key={reason}>{reason}</Message>)}
         {eligible && assignmentReasons.length > 0 && <Message severity={hasSafetyRestriction ? "error" : "info"}>{controlsReasons.length ? "Resolve the assignment restrictions above." : "Prepare and synchronize a match first."}</Message>}
-        {pullRequired && <Message>Complete mandatory Pull and operator confirmation on this Primary before playback.</Message>}
+        {pullRequired && <Message>Complete mandatory Pull and operator confirmation on this Primary before playback. Open Scoreboard, select Pull Latest Match State, review and select Confirm Restored State.</Message>}
         {!isOnline(device.lastHeartbeat) && <p className="audio-warning">Heartbeat stale or unavailable; playback cannot be verified. Check the device connection. Idle, paused and Projector devices may have older heartbeats.{eligible && " This does not block assignment."}</p>}
       </div><button type="button" disabled={!canAssign} aria-describedby={id} onClick={() => onChange(device.id)}>Assign audio</button>{message?.target === device.id && <Message severity={message.severity} className="ui-action-feedback">{message.text}</Message>}</div>;
     })}

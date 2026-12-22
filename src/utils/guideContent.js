@@ -19,13 +19,13 @@ export const GUIDE_CONTENT = [
   {
     id: "quick-referee-primary", category: QUICK, title: "Primary Referee quick start", screen: "scoreboard", permission: "referee", modes: ["primary"], keywords: ["setup", "first match", "start"],
     description: "Prepare the assigned scoring device.", path: "Home → Scoreboard", prerequisites: "Approved Referee, verified Primary authority, recovery lock and tournament.",
-    steps: ["Complete Pull Latest Match State and Confirm Restored State when required.", "Wait for Primary ready for scoring and verified tournament data. Resolve local recovery first if blocked.", "In Prematch Setup select an eligible match, verify format, first serve, players and court sides, then Start Match.", "Record rallies with the correct +1, confirm game results and explicitly Start Game 2 or Start Game 3.", "When a team wins two games, wait for the result and live state acknowledgement before New Match."],
+    steps: ["Open Scoreboard from Home to select Pull Latest Match State, review and select Confirm Restored State when required.", "Wait for Primary ready for scoring and verified tournament data. Resolve local recovery first if blocked.", "In Prematch Setup select an eligible match, verify format, first serve, players and court sides, then Start Match.", "Record rallies with the correct +1, confirm game results and explicitly Start Game 2 or Start Game 3.", "When a team wins two games, wait for the result and live state acknowledgement before New Match."],
     warnings: ["Do not start another match or transfer control while scores or results remain unresolved."]
   },
   {
     id: "quick-referee-wait", category: QUICK, title: "Referee readiness and promotion", screen: "scoreboard", permission: "referee", modes: ["active", "standby"], keywords: ["setup", "waiting", "handover"],
     description: "Be ready to take over only after an authorized Primary assignment.", path: "Home → Scoreboard",
-    steps: ["Check the Home account role and device mode. Keep the device signed in and connected.", "Active monitors read-only; ordinary Referee Standby waits without continuous score synchronization.", "Contact Admin if Primary assignment is required. Wait for the verified mode change.", "After promotion use Pull Latest Match State, verify the restored state and Confirm Restored State. The updated Primary guide explains match preparation and scoring."],
+    steps: ["Check the Home account role and device mode. Keep the device signed in and connected.", "Active monitors read-only; ordinary Referee Standby waits without continuous score synchronization.", "Contact Admin if Primary assignment is required. Wait for the verified mode change.", "After promotion, open Scoreboard from Home and use Pull Latest Match State, verify the restored state and Confirm Restored State. The updated Primary guide explains match preparation and scoring."],
     warnings: ["Never score on a read-only device or rely on a cached Standby score."]
   },
   {
@@ -87,7 +87,7 @@ export const GUIDE_CONTENT = [
   {
     id: "primary-pull", category: OPERATE, title: "Mandatory Pull and restored-state confirmation", screen: "scoreboard", permission: "referee", modes: refereeModes, keywords: ["pull latest match state", "confirm restored state", "authority", "rally history"],
     description: "Newly assigned Primary must restore and verify server state. On Active or Standby these actions become available only after promotion.", path: "Home → Scoreboard (after verified Primary assignment)", prerequisites: "Connection, correct tournament, current Primary authority, granted recovery lock and no unresolved local copy blocking Pull.",
-    steps: ["Wait for assignment; select Pull Latest Match State when prompted.", "Verify match identity, game number, scores, serving player, player positions, court sides and available rally history against the known match. If server confirms no live match, verify this is expected.", "Only when correct select Confirm Restored State; wait for Primary ready for scoring.", "If state differs or is unverified, stop, inspect pending recovery and contact Admin."],
+    steps: ["Wait for assignment; from Home select Go to Scoreboard. In the owning scoring tab, select Pull Latest Match State when prompted.", "Verify match identity, game number, scores, serving player, player positions, court sides and available rally history against the known match. If server confirms no live match, verify this is expected.", "Only when correct select Confirm Restored State; wait for Primary ready for scoring.", "If state differs or is unverified, stop, inspect pending recovery and contact Admin."],
     warnings: ["Pull is mandatory. Confirmation is an operator decision. Never replace unresolved local points with a server copy."],
     troubleshooting: ["Resolve authority errors or recovery conflicts before repeating Pull; a new epoch may require it again."]
   },
@@ -126,7 +126,7 @@ export const GUIDE_CONTENT = [
   {
     id: "standby-referee", category: OPERATE, title: "Standby Mode — passive reserve", screen: "scoreboard", permission: "referee", modes: ["standby"], keywords: ["standby", "passive", "waiting", "continuous score synchronization is inactive"],
     description: "Ordinary Referee Standby Scoreboard does not receive every rally or maintain a continuously refreshed complete match copy.", path: "Home → Scoreboard",
-    steps: ["Confirm Standby Mode and correct tournament. Keep signed in and ready.", "Continuous score synchronization is inactive. Outstanding local recovery may trigger limited verification, but scoring is locked.", "After promotion Pull Latest Match State; verify scores, players, positions and rally history, then Confirm Restored State.", "Resolve recovery conflicts before operating. Explicit Projector Display is a separate live public viewing screen."],
+    steps: ["Confirm Standby Mode and correct tournament. Keep signed in and ready.", "Continuous score synchronization is inactive. Outstanding local recovery may trigger limited verification, but scoring is locked.", "After promotion open Scoreboard from Home and select Pull Latest Match State; verify scores, players, positions and rally history, then Confirm Restored State.", "Resolve recovery conflicts before operating. Explicit Projector Display is a separate live public viewing screen."],
     warnings: ["Do not rely on cached scores or repeatedly refresh to obtain points in passive Standby."]
   },
   {
@@ -177,13 +177,13 @@ export const GUIDE_CONTENT = [
   {
     id: "admin-handover", category: EMERGENCY, title: "Primary device failure — emergency handover", screen: "admin", keywords: ["emergency", "handover", "offline primary", "reassign", "authority"],
     description: "Safely transfer authority to an eligible replacement Referee.", path: "Home → Admin Panel → Devices",
-    steps: ["Pause real-world play when possible. Ask former Primary to stop input and check acknowledgement of points/results; heartbeat is not proof of sync.", "Identify replacement approved Referee and correct tournament. Review current Primary and choose Set Primary on replacement.", "Read warning and confirm only if risk is understood. Former Primary becomes Standby; replacement receives new authority epoch.", "Ask replacement operator to Pull and confirm the restored complete state; compare against known score before allowing play. Refresh match status and recheck audio."],
+    steps: ["Pause real-world play when possible. Ask former Primary to stop input and check acknowledgement of points/results; heartbeat is not proof of sync.", "Identify replacement approved Referee and correct tournament. Review current Primary and choose Set Primary on replacement.", "Read warning and confirm only if risk is understood. Former Primary becomes Standby; replacement receives new authority epoch.", "Ask the replacement operator to open Scoreboard on the newly assigned Primary device, Pull Latest Match State and confirm the restored complete state; compare against known score before allowing play. Refresh match status and recheck audio."],
     warnings: ["Unsynchronized points and pending result operations may be lost from the cloud view. Preserve former device recovery; do not force handover to fix a display delay."]
   },
   {
     id: "referee-primary-failure", category: EMERGENCY, title: "Scoring device failure or loss of authority", screen: "scoreboard", permission: "referee", keywords: ["primary failure", "handover", "authority conflict", "emergency"],
     description: "Stop input when the device can no longer safely operate.",
-    steps: ["Stop new points if authority is lost or a conflict appears. Ask players to wait.", "Preserve the device and local records; note the known actual score.", "Contact Admin to arrange replacement. After promotion mandatory Pull and confirmation are required."],
+    steps: ["Stop new points if authority is lost or a conflict appears. Ask players to wait.", "Preserve the device and local records; note the known actual score.", "Contact Admin to arrange replacement. After promotion, open Scoreboard on the assigned Primary device for mandatory Pull and confirmation."],
     warnings: ["Do not independently claim authority or bypass confirmation. Unacknowledged local points may not exist on another device."]
   },
   {
@@ -207,7 +207,7 @@ export const GUIDE_CONTENT = [
   {
     id: "admin-switch", category: EMERGENCY, title: "Incorrect active tournament / safe switching", screen: "tournaments", keywords: ["incorrect tournament", "make active", "switch", "result acknowledgement"],
     description: "Change the global active tournament only when safe.", path: "Home → Tournament Management → Created Tournaments",
-    steps: ["Verify target and current (ACTIVE) tournament; stop new preparations.", "Finish live/paused match and wait for result and sync acknowledgement. Verify Mandatory Pull is confirmed and check recovery/sync on each scoring device; resolve local recovery and use the authorized tab.", "Select Make Active; wait for Active tournament updated and confirm the banner on other devices."],
+    steps: ["Verify target and current (ACTIVE) tournament; stop new preparations.", "Finish live/paused match and wait for result and sync acknowledgement. Verify Mandatory Pull is confirmed on the assigned Primary device's Scoreboard and check recovery/sync on each scoring device; resolve local recovery and use the authorized tab.", "Select Make Active; wait for Active tournament updated and confirm the banner on other devices."],
     warnings: ["Live/paused match, unresolved synchronization or recovery and incomplete handover block switching. Firestore cannot inspect an inaccessible device�s local journal. Never delete data or bypass the error."]
   },
   {

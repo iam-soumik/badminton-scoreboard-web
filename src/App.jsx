@@ -14,6 +14,7 @@ import { useDeviceStatus } from "./redux/hooks/useDeviceStatus";
 import ScoreboardScreen from "./pages/ScoreboardScreen";
 import ProjectorView from "./pages/ProjectorView";
 import MainMenu from "./pages/MainMenu";
+import { needsHomeHandoverGuidance } from "./components/PrimaryHandoverGuidance.js";
 import AdminPanel from "./pages/AdminPanel";
 import TopBar from "./components/TopBar";
 import { onAuthStateChanged, signOut } from "firebase/auth";
@@ -186,7 +187,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
   }, [registeredDevice, roles, user.uid, permissions.admin, permissions.referee, refereeRevokedAt]);
   useNavigationRisk("device", () => [
     ...(durableRisk ? [durableRisk] : []),
-    ...(device?.mode === "primary" && device.requiresManualPull ? ["Primary handover is incomplete. Complete mandatory Pull and confirmation."] : []),
+    ...(device?.mode === "primary" && device.requiresManualPull ? ["Primary handover is incomplete. Complete mandatory Pull and confirmation on Scoreboard."] : []),
     ...(device?.mode === "primary" && ["live","paused"].includes(matchStatus) ? [`A match is ${matchStatus}. Leaving does not pause or complete it.`] : []),
   ]);
   const guideAccess = useMemo(() => createGuideAccess(roles, deviceReady ? device?.mode : null), [roles, deviceReady, device?.mode]);
@@ -205,7 +206,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
     return <><VersionNoticeOutlet /><LoginScreen /></>;
   }
 
-  const authorizedView = children => <GuideAccessContext.Provider value={guideAccess}><VersionNoticeOutlet />{initialization.metadataError && <p role="alert">{initialization.metadataError} <button onClick={initialization.retryMetadata}>Retry device role refresh</button></p>}{tabGranted === false && !["admin", "teams", "create-match", "tournament-setup", "tournaments"].includes(screen) && (screen !== "scoreboard" || scoreboardViewFor(permissions, "scoreboard") !== "scoring") && <Message>This is a read-only scoring session. Another tab owns this device, or browser locking is unavailable. Close the owning tab and reload this tab to request ownership.</Message>}{children}{navigation.confirmation && <BackConfirmation reasons={navigation.confirmation.reasons} onCancel={navigation.cancel} onConfirm={navigation.confirm} />}</GuideAccessContext.Provider>;
+  const authorizedView = children => <GuideAccessContext.Provider value={guideAccess}><VersionNoticeOutlet />{initialization.metadataError && <p role="alert">{initialization.metadataError} <button onClick={initialization.retryMetadata}>Retry device role refresh</button></p>}{tabGranted === false && !(screen === "menu" && permissions.referee && needsHomeHandoverGuidance(device)) && !["admin", "teams", "create-match", "tournament-setup", "tournaments"].includes(screen) && (screen !== "scoreboard" || scoreboardViewFor(permissions, "scoreboard") !== "scoring") && <Message>This is a read-only scoring session. Another tab owns this device, or browser locking is unavailable. Close the owning tab and reload this tab to request ownership.</Message>}{children}{navigation.confirmation && <BackConfirmation reasons={navigation.confirmation.reasons} onCancel={navigation.cancel} onConfirm={navigation.confirm} />}</GuideAccessContext.Provider>;
   if (!deviceReady) {
     const status = initialization.status;
     const busy = status === "initializing" || status === "registering";
@@ -234,7 +235,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       }));
       setRetireMessage(feedback("Registration retired. Sign out or close this browser.", "success"));
     } catch (error) {
-      setRetireMessage(feedback(error.code === "permission-denied" ? "Retirement rejected by the server. Verify assignment removal and ask the Admin to complete any Primary handover and mandatory Pull before retrying." : error.message || "Device retirement failed."));
+      setRetireMessage(feedback(error.code === "permission-denied" ? "Retirement rejected by the server. Verify assignment removal and ask the Admin to finish the handover and the assigned Primary referee to complete mandatory Pull and confirmation on Scoreboard before retrying." : error.message || "Device retirement failed."));
     } finally { retirementLock.current = false; setRetiring(false); }
   }
   if (retiring) return authorizedView(<div className="menu-container"><div className="menu-card" role="status"><h2>Verifying retirement...</h2><p>Checking local recovery and server authority. Do not close this page.</p></div></div>);
@@ -327,7 +328,7 @@ function AuthorizedApp({ user, roles, permissions, refereeRevokedAt, accountDisp
       return (
         <>
           <TopBar />
-          <MainMenu navigate={setScreen} device={device} permissions={permissions} user={user} roles={roles} accountDisplayName={accountDisplayName} onRetire={retireCurrentRegistration} retireMessage={retireMessage} retirementReady={device?._serverVerified && device.mode === "standby" && tabGranted === true && online} footer={<ApplicationVersion />} />
+          <MainMenu navigate={setScreen} tabGranted={tabGranted} device={device} permissions={permissions} user={user} roles={roles} accountDisplayName={accountDisplayName} onRetire={retireCurrentRegistration} retireMessage={retireMessage} retirementReady={device?._serverVerified && device.mode === "standby" && tabGranted === true && online} footer={<ApplicationVersion />} />
         </>
       );
   } };

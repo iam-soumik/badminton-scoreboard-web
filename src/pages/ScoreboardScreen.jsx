@@ -1,4 +1,5 @@
 import Message, { feedback } from "../components/Message.js";
+import { hasPendingPrimaryPull, PrimaryPullSteps } from "../components/PrimaryHandoverGuidance.js";
 import { useDispatch, useSelector } from 'react-redux';
 import { addPoint, confirmThirdSetSwap, loadFullState, pauseMatch, reset, resumeMatch, startMatch, startNewMatch, swapPlayers, undo } from '../redux/gameSlice';
 import { useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
@@ -1029,9 +1030,13 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   }
 
   const tournamentMessage = tournamentWaitingMessage(activeTournament, tournamentError, device?.permissions?.includes("admin"));
-  if (!activeTournament) return <div className="round-info" role={tournamentError ? "alert" : "status"}>{tournamentMessage}<GuideHelp sectionId="display-connection" label="Troubleshoot tournament connection" /></div>;
+  if (!activeTournament) return <div><div className="round-info" role={tournamentError ? "alert" : "status"}>{tournamentMessage}<GuideHelp sectionId="display-connection" label="Troubleshoot tournament connection" /></div>
+    <PrimaryPullSteps device={device} primaryAssignmentPending={false} tabGranted={tabGranted} />
+  </div>;
   if (!hydrated && device?.mode !== "standby") {
-    return <div role={["error", "permission-denied"].includes(liveReadStatus) ? "alert" : "status"}>{liveConnectionMessage(liveReadStatus) || "Verifying local recovery and restoring match state…"}</div>
+    return <div><div role={["error", "permission-denied"].includes(liveReadStatus) ? "alert" : "status"}>{liveConnectionMessage(liveReadStatus) || "Verifying local recovery and restoring match state…"}</div>
+      <PrimaryPullSteps device={device} primaryAssignmentPending={false} tabGranted={tabGranted} />
+    </div>
   }
   const readOnlyDevice = device?.mode !== "primary";
   const restriction = readOnlyDescription(device);
@@ -1046,14 +1051,14 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
         <h2>Standby Mode</h2>
         <p>{device?._serverVerified && activeTournament?._serverVerified ? "Device and tournament server confirmed." : "Waiting for device and tournament server verification."}</p>
         <p>Waiting for Primary assignment. {passiveStandby ? "Continuous score synchronization is inactive." : "Only outstanding local recovery is being validated; scoring is locked."}</p>
-        <p>After promotion, Pull and confirm the complete match state before scoring.</p>
+        <p>After promotion, open Scoreboard (or stay here), Pull Latest Match State, review it and select Confirm Restored State before scoring.</p>
         {!recoveryLoaded && tabGranted === true && <p>Checking local recovery storage.</p>}
       </section>}
       <AudioPlaybackStatus audio={audio} />
       <GuideHelp sectionId="primary-audio" label="Audio playback help" />
       {tournamentError && <div className="primary-pull-panel error" role="alert">{tournamentMessage}</div>}
       {waiting && <div className="primary-pull-panel info" role={["error", "permission-denied"].includes(liveReadStatus) ? "alert" : "status"}>{waiting}</div>}
-      {tabGranted !== true && <div role="alert">Scoring is read-only in this tab. Close the other scoring tab and reload. A supported browser lock is required.</div>}
+      {tabGranted !== true && !hasPendingPrimaryPull(device) && !primaryAssignmentPending && <div role="alert">Scoring is read-only in this tab. Close the other scoring tab and reload. A supported browser lock is required.</div>}
       {tabGranted && device?.mode === "primary" && recoveryView.stage === "clean" && !primaryAssignmentPending && <div role="status">Waiting for server-verified device, active tournament and live state.</div>}
       {tabGranted && recoveryLoaded && <div role="status">Local recovery: {localSaveStatus} · Cloud: {localRecord?.pendingLive ? "pending local state" : passiveStandby ? "score synchronization inactive" : syncStatus}{localRecord?.resultOperation ? " · Pending result " + localRecord.resultOperation.type : ""}</div>}
       {localSaveStatus === "failed" && <div role="alert">Local recovery could not be saved. Do not close or refresh. <button onClick={() => journalRef.current?.flush().catch(console.error)}>Retry local storage</button></div>}
@@ -1072,29 +1077,9 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
         {recoveryView.stage !== "storage-error" && <button onClick={() => resolveRecovery(true).catch(error => setOperatorMessage(feedback(operationErrorMessage(error, "resolve recovery"), "error", "recovery")))}>Discard local copy</button>}
         {operatorMessage?.target === "recovery" && <Message severity={operatorMessage.severity}>{operatorMessage.text}</Message>}
       </div>}
-      {primaryPullStage === "pull" && (
-        <div className="primary-pull-panel" role="alert">
-          <strong>Primary device assigned. Pull the latest match state before continuing.</strong>
-          <GuideHelp sectionId="primary-pull" label="Mandatory Pull help" />
-          <button className="utility-btn" onClick={handlePullLatestMatch} disabled={tabGranted !== true || unresolved(localRecord) || pullStatus === "pulling" || pullStatus === "confirming"}>
-            {pullStatus === "pulling" ? "Pulling…" : pullStatus === "confirming" ? "Confirming…" : "Pull Latest Match State"}
-          </button>
-          {pullError && <Message>{pullError}</Message>}
-        </div>
-      )}
-      {primaryPullStage === "confirm" && (
-        <div className="primary-pull-panel" role="alert">
-          <span>{pullDetails?.hasLiveMatch ? "Latest match state restored from the server." : "Server confirmed that no live match exists."} Operator confirmation required.</span>
-          <GuideHelp sectionId="primary-pull" label="Restored-state confirmation help" />
-          <button className="utility-btn" onClick={confirmPulledState} disabled={tabGranted !== true || pullStatus === "confirming"}>
-            {pullStatus === "confirming" ? "Confirming…" : "Confirm Restored State"}
-          </button>
-          {pullError && <Message>{pullError}</Message>}
-        </div>
-      )}
-      {primaryPullStage === "ready" && primaryReady && (
-        <div className="primary-pull-panel success" role="status">Primary ready for scoring.</div>
-      )}
+      <PrimaryPullSteps device={device} primaryAssignmentPending={primaryAssignmentPending} primaryReady={primaryReady}
+        pullDetails={pullDetails} pullStatus={pullStatus} pullError={pullError} tabGranted={tabGranted}
+        recoveryBlocked={blockedRecovery || unresolved(localRecord)} onPull={handlePullLatestMatch} onConfirm={confirmPulledState} />
       {authorityConflict && authorityInitializationError && (
         <div className="primary-pull-panel error" role="alert">Primary authority initialization failed: {authorityInitializationError}. Check the connection or ask Admin to verify the assignment.</div>
       )}

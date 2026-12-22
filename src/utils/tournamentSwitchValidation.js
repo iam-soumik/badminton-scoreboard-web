@@ -16,7 +16,7 @@ export function getTournamentSwitchBlockReason({ liveData, activeData = {}, prim
   if ([game, live].some(d => d.recoveryPending === true || d.pendingRecovery === true || d.pendingLive === true || d.resultOperation || d.handoverPending === true)) return "Tournament switching is blocked because recorded recovery or authority handover is unresolved.";
   if (verifyPrimary && live.authority?.deviceId) {
     const a = live.authority;
-    if (!primary || primary.deleted || primary.retired || primary.mode !== "primary" || primary.deviceId !== a.deviceId || a.tournamentId !== tournamentId || primary.authorityTournamentId !== tournamentId || primary.authorityEpoch !== a.epoch || primary.primaryAssignmentEpoch !== a.epoch || primary.requiresManualPull !== false || primary.lastPulledAuthorityEpoch !== a.epoch || primary.manualPullConfirmedEpoch !== a.epoch) return "Tournament switching is blocked because Primary authority handover or Mandatory Pull confirmation is incomplete. Complete the Pull on the assigned Primary first.";
+    if (!primary || primary.deleted || primary.retired || primary.mode !== "primary" || primary.deviceId !== a.deviceId || a.tournamentId !== tournamentId || primary.authorityTournamentId !== tournamentId || primary.authorityEpoch !== a.epoch || primary.primaryAssignmentEpoch !== a.epoch || primary.requiresManualPull !== false || primary.lastPulledAuthorityEpoch !== a.epoch || primary.manualPullConfirmedEpoch !== a.epoch) return "Tournament switching is blocked because Primary authority handover or Mandatory Pull confirmation is incomplete. On the assigned Primary device, open Scoreboard, Pull Latest Match State, review and select Confirm Restored State first.";
   }
   return null;
 }

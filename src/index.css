@@ -1780,3 +1780,14 @@ input[aria-invalid="true"]:focus-visible, select[aria-invalid="true"]:focus-visi
 .ui-field { display: grid; gap: .15rem; min-width: 0; }
 .ui-field > input, .ui-field > select { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .ui-action-feedback { grid-column: 1 / -1; flex-basis: 100%; }
+/* Phase 10K: compact, wrapping handover guidance. No new data subscriptions. */
+.handover-guidance { flex-direction: column; align-items: stretch; gap: 8px; text-align: left; }
+.menu-card .handover-guidance { margin: 0 0 12px; }
+.handover-guidance .ui-message { margin: 0; }
+.handover-guidance p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.handover-steps { display: grid; gap: 5px; margin: 0; padding: 0 0 0 24px; }
+.handover-steps li { color: #e2e8f0; overflow-wrap: anywhere; }
+.handover-steps li[aria-current="step"] { color: #fff; font-weight: 700; }
+.handover-next { display: grid; gap: 8px; min-width: 0; }
+.utility-btn.handover-action { align-self: stretch; min-height: 44px; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; background: #1d4ed8; border: 1px solid #93c5fd; color: #fff; font-weight: 700; }
+.utility-btn.handover-action:disabled { opacity: .55; cursor: not-allowed; }

@@ -4,7 +4,7 @@ export function matchNavigationReasons({ game, primary, recovery, pull, localSav
   if (game?.matchStatus === "live") reasons.push("A match is live. Leaving does not pause or complete it.");
   if (game?.matchStatus === "paused") reasons.push("A match is paused. Resume or finish it from the scoring device.");
   if (recovery) reasons.push("Local recovery is unresolved. Resolve it before leaving; leaving does not discard recovery records.");
-  if (primary && pull) reasons.push("Primary handover is incomplete. Complete mandatory Pull and confirmation.");
+  if (primary && pull) reasons.push("Primary handover is incomplete. Complete mandatory Pull and confirmation on Scoreboard.");
   if (primary && localSaveStatus === "failed") reasons.push("Local recovery could not be durably saved. Leaving may lose unacknowledged changes.");
   if (primary && (["pending", "failed", "offline", "syncing", "conflict", "cached", "error"].includes(syncStatus) || ["pending", "failed", "offline", "syncing", "conflict"].includes(queueStatus))) reasons.push("Live-state synchronization is pending or failed. Leaving may interrupt acknowledgement.");
   if (primary && (resultDeletePending || resultInFlight || (resultStatus && !["none", "saved"].includes(resultStatus)))) reasons.push("Result saving or deletion is unacknowledged. Finish synchronization before leaving.");

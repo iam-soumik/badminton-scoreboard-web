@@ -13,7 +13,7 @@ export function deviceUpdatePolicy({ device, deviceReady, tabGranted, screen, on
   if (!online) return { reason: "Reconnect before updating." };
   if (!deviceReady || !device?._serverVerified || tabGranted !== true) return { reason: "Device assignment or recovery lock is not verified." };
   if (!["primary", "active", "standby", "projector"].includes(device.mode)) return { reason: "Device mode is not verified." };
-  if (device.mode === "primary" && !isPrimaryPullConfirmed(device, device.authorityTournamentId)) return { reason: "Complete mandatory Pull and operator confirmation." };
+  if (device.mode === "primary" && !isPrimaryPullConfirmed(device, device.authorityTournamentId)) return { reason: "Complete mandatory Pull and operator confirmation on the assigned Primary device’s Scoreboard." };
   if (device.mode === "primary" && screen !== "scoreboard") return { reason: "Open the Primary scoreboard to verify authority, synchronization and results." };
   if (["scoreboard", "projector"].includes(screen)) return { requireMatch: true };
   // Management forms may contain drafts, fresh authority checks and mutations.
@@ -31,8 +31,8 @@ export function scoreboardUpdateReason({ device, passiveStandby, recoveryLoaded,
   if (passiveStandby && device?.mode === "standby") return activeTournament && (!recoveryLoaded || localSaveStatus === "failed") ? "Local recovery has not been verified." : "";
   const matchReason = matchUpdateReason(game); if (matchReason) return matchReason;
   if (device?.mode === "primary") {
-    if (primaryPullStage === "confirm" || pullStatus === "pulled" || pullStatus === "confirming") return "Confirm the restored match state before updating.";
-    if (primaryPullStage === "pull" || (pullStatus && pullStatus !== "confirmed")) return "Complete mandatory Pull before updating.";
+    if (primaryPullStage === "confirm" || pullStatus === "pulled" || pullStatus === "confirming") return "On Scoreboard, review and Confirm Restored State before updating.";
+    if (primaryPullStage === "pull" || (pullStatus && pullStatus !== "confirmed")) return "Complete mandatory Pull on Scoreboard before updating.";
     if (authorityConflict || !primaryReady) return "Primary authority or local recovery is not ready.";
     if (localSaveStatus !== "saved") return "Local recovery is not durably saved.";
     if (queueStatus !== "synced" || !["synced", "connected"].includes(syncStatus)) return "Live-state synchronization is pending, failed or unverified.";

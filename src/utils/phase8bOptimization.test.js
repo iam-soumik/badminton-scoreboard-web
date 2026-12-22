@@ -1,3 +1,4 @@
+import * as handoverGuidance from "../components/PrimaryHandoverGuidance.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { subscribeToLiveMatch, scoreboardPrimaryReady, shouldWatchScoreboardLive } from "./liveMatchListener.js";
@@ -114,6 +115,7 @@ test("actual ScoreboardScreen renders passive Standby instead of stale court and
     "../utils/deviceAuthority":deviceAuthority,"../utils/pullStage":pullStage,"../utils/scoreboardView":scoreboardView,
     "../utils/useUpdateGate":updateHooks,"../utils/updateSafety":updateSafety,
     "../utils/useTournamentData":{useTournamentData:(id,kinds,enabled)=>{leases.push({id,kinds,enabled});return {data:{},cache:{}};}},
+    "../components/PrimaryHandoverGuidance.js":handoverGuidance,
     "../components/ActiveTournamentBanner":{default:()=>react.createElement("p",null,"Outdoor")},
     "../components/ScoreboardLayout":{default:()=>{throw Error("Stale court must not be rendered on Standby");}},
   };

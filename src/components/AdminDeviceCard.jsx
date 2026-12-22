@@ -1,4 +1,5 @@
 import Message from "./Message.js";
+import { assignedPrimaryGuidance, hasPendingPrimaryPull } from "./PrimaryHandoverGuidance.js";
 import { deviceLabels } from "../utils/deviceModel.js";
 import UiIcon from "./UiIcon";
 import DeviceAccountIdentity from "./DeviceAccountIdentity";
@@ -10,7 +11,7 @@ const modeNames = { primary: "Primary", active: "Active", standby: "Standby", pr
 // Display only: the calling AdminPanel retains all transaction and authorization checks.
 export default function AdminDeviceCard({
   device, accountIdentity = resolveDeviceAccount(device), ready, recentHeartbeat, authority, tournamentId, editing, nickname,
-  onNicknameChange, onEdit, onSave, onCancel, onPrimary, onActive, onStandby, onProjector, now, onDelete, deleteBlock, message,
+  onNicknameChange, onEdit, onSave, onCancel, onPrimary, onActive, onStandby, onProjector, now, onDelete, deleteBlock, message, onGoToScoreboard,
 }) {
   const d = device;
   const deleted = d.deleted === true || accountIdentity?.deleted === true;
@@ -18,6 +19,7 @@ export default function AdminDeviceCard({
   const { title, model, system, raw } = deviceLabels(d);
   const mode = modeNames[d.mode] || "Unverified mode";
   const isPrimary = d.mode === "primary";
+  const pullPending = hasPendingPrimaryPull(d, tournamentId);
   const isProjector = d.mode === "projector";
   const referee = accountIdentity?.confirmed && !accountIdentity.disabled && !accountIdentity.deleted && accountIdentity.roles?.includes("referee");
   const canAssignPrimary = ready && Boolean(tournamentId) && referee;
@@ -43,7 +45,9 @@ export default function AdminDeviceCard({
     </dl>
     {deleted ? <div role="status"><p>Registration revoked. Previous mode: {mode}.</p>{d.deletedAt && <p>Deleted: {formatActivityDate(d.deletedAt)}</p>}<small>Device ID: {d.id}<br />Account ID: {d.userId || "Not recorded"}</small></div> : <>
     {retired ? <div className="device-action-group"><p>Registration retired on {formatActivityDate(d.retiredAt)}. Recovery records retained; assignment unavailable.</p><small>Device ID: {d.id}</small></div> : <>
-    {isPrimary && <p role={d.requiresManualPull ? "alert" : "status"} className={`device-pull-status${d.requiresManualPull ? " pull-required" : ""}`}>{d.requiresManualPull ? "Mandatory Pull required" : "Pull confirmation recorded"}{!currentPrimary && " · Verify assignment"}</p>}
+    {isPrimary && (pullPending ? <Message><strong>Mandatory Pull required.</strong> {assignedPrimaryGuidance}{!currentPrimary && " Verify assignment."}
+      {onGoToScoreboard && <button type="button" className="utility-btn handover-action" onClick={onGoToScoreboard}>Go to Scoreboard</button>}</Message>
+      : <p role="status" className="device-pull-status">Pull confirmation recorded{!currentPrimary && " · Verify assignment"}</p>)}
     <div className="device-action-group">
       <h4>Scoring device controls</h4>{!ready && <Message>Wait for verified device information and any current Admin operation to finish.</Message>}{isPrimary && <Message>Transfer Primary authority to another approved Referee before changing this device mode.</Message>}
       <div className="device-scoring-actions">

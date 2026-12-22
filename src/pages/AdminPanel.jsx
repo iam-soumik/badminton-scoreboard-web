@@ -1,4 +1,5 @@
 import Message, { feedback } from "../components/Message.js";
+import { assignedPrimaryGuidance } from "../components/PrimaryHandoverGuidance.js";
 import { deviceDisplayName } from "../utils/deviceModel.js";
 import DeleteConfirmation from "../components/DeleteConfirmation";
 import { deleteDevice, deleteUser } from "../firebase/adminDeletion.js";
@@ -142,13 +143,13 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     const currentPrimaries = devices.filter(device => device.mode === "primary" && device.id !== deviceId);
     const reviewedPrimaries = currentPrimaries.map(d => `${d.id}:${d.authorityEpoch}`).sort().join("|");
     const targetLabel = deviceDisplayName(devices.find(device => device.id === deviceId), deviceId);
-    if (!currentPrimaries.length && !window.confirm(`Assign Primary to ${targetLabel}? The new Primary must Pull Latest Match State and confirm before scoring.`)) return false;
+    if (!currentPrimaries.length && !window.confirm(`Assign Primary to ${targetLabel}? ${assignedPrimaryGuidance}`)) return false;
     if (currentPrimaries.length) {
       const message = getPrimaryHandoverWarning({
         hasCurrentPrimary: true,
         currentPrimaryOnline: currentPrimaries.every(device => isOnline(device.lastHeartbeat)),
       });
-      if (!window.confirm(`New Primary: ${targetLabel}\n\n${message}`)) return false;
+      if (!window.confirm(`New Primary: ${targetLabel}\n\n${message}\n\n${assignedPrimaryGuidance}`)) return false;
     }
     await runTransaction(db, async transaction => {
       const actorSnap = await transaction.get(doc(db, "devices", getDeviceId()));
@@ -256,12 +257,12 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     setTempNick("");
   };
 
-  async function run(action, verify = true, target) {
+  async function run(action, verify = true, target, successMessage = "Device operation acknowledged by the server.") {
     return protectUpdateOperation("administrative mutation", async () => {
     if (operationLock.current || audioLock.current || deletionLock.current) return;
     if (!adminAllowed) { setOperationMessage(feedback("Verify Admin authorization and the active device session.", "error", target)); return; }
     operationLock.current = true; setBusy(true); setOperationMessage("");
-    try { const outcome = await action(); setOperationMessage(feedback(outcome === false ? "Operation cancelled. No change made." : "Device operation acknowledged by the server.", outcome === false ? "info" : "success", target)); }
+    try { const outcome = await action(); setOperationMessage(feedback(outcome === false ? "Operation cancelled. No change made." : successMessage, outcome === false ? "info" : "success", target)); }
     catch (error) { setOperationMessage(feedback(operationErrorMessage(error, "manage the device"), "error", target)); }
     finally { try { if (verify && verificationScope.current === tournamentId) await refreshLive(); } finally { operationLock.current = false; setBusy(false); } }
 
@@ -301,11 +302,11 @@ function AdminPanel({ device: localDevice, navigate, tabGranted, permissions }) 
     finally { deletionLock.current = false; setBusy(false); setDeletion(null); }
   }
   const renderDevice = d => <AdminDeviceCard key={d.id}
-    device={d} accountIdentity={identities.get(d.id)} ready={ready} recentHeartbeat={isOnline(d.lastHeartbeat)} authority={liveData?.authority} tournamentId={activeTournament?.id}
+    device={d} onGoToScoreboard={d.id === (localDevice?.id || localDevice?.deviceId) && tabGranted === true && permissions?.referee ? () => navigate("scoreboard") : undefined} accountIdentity={identities.get(d.id)} ready={ready} recentHeartbeat={isOnline(d.lastHeartbeat)} authority={liveData?.authority} tournamentId={activeTournament?.id}
     now={now} onDelete={() => selectDevice(d)} deleteBlock={deviceBlock(d)} editing={editingId === d.id} nickname={tempNick} onNicknameChange={value => { setTempNick(value); setOperationMessage(current => current?.target === d.id && current.field !== "user" ? "" : current); }} onEdit={() => startEditNick(d)}
     message={operationMessage?.target === d.id && operationMessage.field !== "user" ? operationMessage : null}
     onSave={() => run(() => saveNickName(d.id), false, d.id)} onCancel={cancelEditNick}
-    onPrimary={() => run(() => setPrimary(d.id), true, d.id)} onActive={() => run(() => setActive(d.id), true, d.id)}
+    onPrimary={() => run(() => setPrimary(d.id), true, d.id, "Primary assignment acknowledged. If Pull is pending, ask the referee on the assigned Primary device to open Scoreboard and follow the instructions on the device card.")} onActive={() => run(() => setActive(d.id), true, d.id)}
     onStandby={() => run(() => setStandby(d.id), true, d.id)} onProjector={() => run(() => setProjector(d.id), true, d.id)}
   />;
   return <main className="admin-dashboard">

@@ -60,7 +60,7 @@ export function deviceRetirementBlock({ device, live, verified }) {
   if (!device || device.deleted || device.retired) return "Registration already retired or deleted.";
   if (device.mode !== "standby" || device.id === live?.authority?.deviceId) return "Transfer Primary authority and set this device to Standby before retirement.";
   if (device.id === live?.audioAssignment?.deviceId) return "Remove this device's audio assignment before retirement.";
-  if (!neverPrimary(device) && !live?.authority?.deviceId && live?.gameState && (live.gameState.matchStatus !== "idle" || live.gameState.prematch?.tournamentMatchId || live.gameState.prematch?.matchId)) return "Current match has no verified successor Primary. Complete the authority handover and mandatory Pull before retirement.";
+  if (!neverPrimary(device) && !live?.authority?.deviceId && live?.gameState && (live.gameState.matchStatus !== "idle" || live.gameState.prematch?.tournamentMatchId || live.gameState.prematch?.matchId)) return "Current match has no verified successor Primary. Complete the authority handover and mandatory Pull and confirmation on the assigned Primary device’s Scoreboard before retirement.";
   return "";
 }
 export function userDeletionBlock({ item, actorUid, devices = [], live, primary, verified }) {
