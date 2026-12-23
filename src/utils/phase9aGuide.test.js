@@ -26,7 +26,7 @@ function loadGuide(query = "", hooks) {
 const view = (value, query = "") => render(value, createElement(loadGuide(query)));
 const printed = markup => [...markup.matchAll(/data-topic-id="([^"]+)"/g)].map(m => m[1]);
 const screenTopics = markup => [...markup.matchAll(/class="guide-topic" id="guide-([^"]+)"/g)].map(m => m[1]);
-const adminOnly = ["quick-admin", "tournaments", "team-management", "match-delete", "accounts", "devices", "admin-audio", "admin-handover", "admin-switch", "admin-update"];
+const adminOnly = ["quick-admin", "tournaments", "team-management", "match-delete", "accounts", "devices", "admin-handover", "admin-switch", "admin-update"];
 const primaryOnly = ["quick-referee-primary", "prematch", "scoring", "finish-match", "primary-audio", "primary-offline", "pending-result", "primary-update"];
 
 test("every approved role can open How to Use; pending, disabled and malformed accounts cannot", () => {
@@ -145,4 +145,10 @@ test("guide 15 and 21 point scoring cap descriptions match the real engine", () 
     assert.equal(e.getState().score.teamA, cap-1); assert.equal(e.getState().score.teamB, cap-1); point("teamA"); assert.deepEqual(e.getState().setResults[0], {teamA: cap, teamB: cap-1});
     assert.ok(rules.includes(`cap ${cap}`)); assert.ok(rules.includes(`court change at ${midpoint} points`));
   }
+});
+
+test("10N Devices help distinguishes legacy cleanup from local audio", () => {
+  const guide = JSON.stringify(GUIDE_CONTENT);
+  assert.doesNotMatch(guide, /Admin Panel > Audio|Admin Audio|admin-audio/);
+  assert.match(GUIDE_CONTENT.find(item => item.id === "devices").steps.join(" "), /Clear legacy audio assignment.*Scoreboard or Projector Display/);
 });

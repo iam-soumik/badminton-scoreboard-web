@@ -47,7 +47,7 @@ export function deviceDeletionBlock({ device, account, actorUid, actorDeviceId, 
   if (!device || device.deleted || account?.deleted) return "Device already deleted.";
   if (device.id === actorDeviceId) return "Your current Admin session device is protected. Use another device after retiring this one.";
   if (device.mode === "primary" || device.id === live?.authority?.deviceId) return "Transfer Primary authority safely before deletion.";
-  if (device.id === live?.audioAssignment?.deviceId) return "Clear the legacy audio assignment in Admin Panel > Audio before deletion.";
+  if (device.id === live?.audioAssignment?.deviceId) return "Clear the legacy audio assignment in Admin Panel > Devices before deletion.";
   if (!account || !Array.isArray(account.roles) || !account.roles.length || account.roles.some(role => !["admin","viewer","referee"].includes(role))) return "Device owner cannot be verified.";
   if (device.mode === "active") return "Set this device to Standby before deletion or retirement.";
   if (device.userId === actorUid && !retiredDevice(device)) return "Same-account session protection: open this registration on its original device, set Standby, and retire it from the menu. Then delete it here.";
@@ -59,7 +59,7 @@ export function deviceRetirementBlock({ device, live, verified }) {
   if (block) return block;
   if (!device || device.deleted || device.retired) return "Registration already retired or deleted.";
   if (device.mode !== "standby" || device.id === live?.authority?.deviceId) return "Transfer Primary authority and set this device to Standby before retirement.";
-  if (device.id === live?.audioAssignment?.deviceId) return "Clear this device's legacy audio assignment in Admin Panel > Audio before retirement.";
+  if (device.id === live?.audioAssignment?.deviceId) return "Clear this device's legacy audio assignment in Admin Panel > Devices before retirement.";
   if (!neverPrimary(device) && !live?.authority?.deviceId && live?.gameState && (live.gameState.matchStatus !== "idle" || live.gameState.prematch?.tournamentMatchId || live.gameState.prematch?.matchId)) return "Current match has no verified successor Primary. Complete the authority handover and mandatory Pull and confirmation on the assigned Primary device’s Scoreboard before retirement.";
   return "";
 }
@@ -67,7 +67,7 @@ export function userDeletionBlock({ item, actorUid, devices = [], live, primary,
   if (!item || item.uid === actorUid || item.account?.roles?.includes("admin")) return "Admin accounts are protected.";
   if (item.account?.deleted || item.request?.status === "deleted") return "Account already deleted.";
   if (devices.some(d => d.mode === "primary" || d.id === live?.authority?.deviceId)) return "Transfer Primary authority safely before deletion.";
-  if (devices.some(d => d.id === live?.audioAssignment?.deviceId)) return "Clear the legacy audio assignment in Admin Panel > Audio before deletion.";
+  if (devices.some(d => d.id === live?.audioAssignment?.deviceId)) return "Clear the legacy audio assignment in Admin Panel > Devices before deletion.";
   const block = deletionWindowBlock(live, primary, verified);
   if (block) return block;
   if (!item.account) return ["pending","rejected"].includes(item.request?.status) && !devices.length ? "" : "Registration safety cannot be verified.";

@@ -51,7 +51,7 @@ test("10B refuse structural change with bracket history, guard or Final reservat
   for(const options of [{history:true},{guard:{revision:1}},{finalSlot:{matchId:"final"}}]){const f=editFixture(legacy,options);await assert.rejects(f.run({},true),/bracket activity/);assert.equal(f.writes.length,0);assert.equal(f.docs.get("A/config").firstRound,"PREQF");}
 });
 test("10B live, paused, prepared, pending sync/result, audio and local recovery block configuration change", async () => {
-  for(const live of [{gameState:{matchStatus:"live"}},{gameState:{matchStatus:"paused"}},{gameState:{matchStatus:"idle",prematch:{matchId:"QF1"}}},{syncPending:true},{resultSyncStatus:"pending"},{audioAssignment:{deviceId:"x"}}]){const f=editFixture(legacy,{live});await assert.rejects(f.run({},true),live.audioAssignment ? /legacy audio assignment.*Admin Panel > Audio/ : /blocked/);assert.equal(f.writes.length,0);}
+  for(const live of [{gameState:{matchStatus:"live"}},{gameState:{matchStatus:"paused"}},{gameState:{matchStatus:"idle",prematch:{matchId:"QF1"}}},{syncPending:true},{resultSyncStatus:"pending"},{audioAssignment:{deviceId:"x"}}]){const f=editFixture(legacy,{live});await assert.rejects(f.run({},true),live.audioAssignment ? /legacy audio assignment.*Admin Panel > Devices/ : /blocked/);assert.equal(f.writes.length,0);}
   const f=editFixture(legacy,{localError:"recovery conflict"});await assert.rejects(f.run({},true),/recovery conflict/);assert.equal(f.writes.length,0);
 });
 test("10B reject shrinking beneath registered team count, preserve teams; metadata and format remain scoped", async () => {

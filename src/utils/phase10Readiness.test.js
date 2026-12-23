@@ -187,3 +187,12 @@ test("readiness adds no automatic subscriptions, rally writes, cache leases, pol
   const panel=source("../pages/AdminPanel.jsx");assert.match(panel,/if \(canVerify && tab !== "Readiness"\) void refreshLive\(\)/);assert.equal((panel.match(/\bonSnapshot\s*\(/g)||[]).length,1);
   assert.doesNotMatch(source("../pages/ScoreboardScreen.jsx"),/tournamentReadiness|ReadinessContent|readinessVerification/);
 });
+
+test("10N local audio has no Admin route unless legacy cleanup is needed", () => {
+  const audio = check(roster(), "audio");
+  assert.equal(audio.status, R.manual);
+  assert.equal(audio.target, undefined);
+  assert.match(audio.action, /Scoreboard or Projector Display.*Test Audio/);
+  const legacy = roster({snapshot:snap({live:{...live,data:{authority,audioAssignment:{deviceId:"old"}}}})});
+  assert.equal(check(legacy,"audio").target, "Devices");
+});

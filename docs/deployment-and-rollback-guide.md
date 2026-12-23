@@ -10,7 +10,7 @@
 
 ## 2. Preconditions (Windows Command Prompt)
 
-Prefer a maintenance window between completed matches, with the result acknowledged and all pending local recovery resolved. Do not clear browser storage or unregister service workers as a routine deployment procedure. Confirm all devices are ready and nobody is scoring, paused, transferring authority or assigning audio. Ensure the release's Git state is intentional. Keep the previous Hosting release available in release history; if needed, archive the exact local `dist` outside the next build directory.
+Prefer a maintenance window between completed matches, with the result acknowledged and all pending local recovery resolved. Do not clear browser storage or unregister service workers as a routine deployment procedure. Confirm all devices are ready and nobody is scoring, paused, transferring authority or clearing a legacy audio assignment. Ensure the release's Git state is intentional. Keep the previous Hosting release available in release history; if needed, archive the exact local `dist` outside the next build directory.
 
 From **CMD** (not PowerShell):
 
@@ -91,5 +91,5 @@ Recheck the public release manifest (if provided), cache headers and safe app be
 - Deploy first and second candidate to an isolated approved test Hosting environment, not production; verify headers, stale assets, different UUID detection, offline/failure/reconnect, throttling and ordinary service-worker activation with multiple tabs. Confirm no background automatic reload.
 - Primary: start a 15-point and 21-point match; score, pause, resume, Undo, fail/retry live sync and result save/delete; ensure update remains unavailable until fully resolved. Confirm no interruption when candidate changes while the confirmation request is pending.
 - Authority handover, mandatory Pull and confirmation, idle/finished match, new match and tournament switch; verify full history and local journal remain intact. Verify other active scoring sessions are not reloaded.
-- Standby passive and recovery exception, Admin operation and audio ownership transitions, Projector current announcements and no replay after an approved update; observe listener/HTTP patterns without extra database activity.
+- Standby passive and recovery exception, Admin operations and local playback across tabs, Projector current announcements and no replay after an approved update; observe listener/HTTP patterns without extra database activity.
 - Intentional offline journal conflict, denied storage, duplicate-device tab lock and signed-out recovery state; confirm the interlock fails closed. Do not reset IndexedDB to test recovery.

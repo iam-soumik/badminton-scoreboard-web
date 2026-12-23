@@ -4,14 +4,11 @@ import { isPrimaryPullConfirmed } from "./deviceAuthority.js";
 
 export function audioDeviceName(device) { return deviceDisplayName(device, device?.id || "Unknown device"); }
 
-// Reflect the existing assignment transaction's client-side gates. Heartbeat
-// freshness and local speech initialization are advisories, not assignment gates.
-export function audioPanelState({ activeTournament, tournamentError, live, liveError, devices, localDevice, uid, tabGranted, syncStatus, audioBusy, identities }) {
+export function legacyAudioState({ activeTournament, tournamentError, live, liveError, devices, localDevice, uid, tabGranted, syncStatus, audioBusy }) {
   const tournamentId = activeTournament?.id;
   const liveData = verifiedTournamentLiveData(live, tournamentId);
   const scope = audioScope(liveData?.gameState);
   const assignment = liveData?.audioAssignment;
-  const authority = liveData?.authority;
   const controlsReasons = [];
   if (tabGranted !== true) controlsReasons.push("This tab does not hold the recovery lock. Close the other scoring tab and refresh.");
   if (!authorizedAdmin(localDevice, uid)) controlsReasons.push("An authorized Admin account and device are required.");
@@ -20,6 +17,18 @@ export function audioPanelState({ activeTournament, tournamentError, live, liveE
   if (!tournamentId) controlsReasons.push(tournamentError ? "Active tournament could not be verified. Check your connection and permissions." : activeTournament === undefined ? "Waiting for active tournament confirmation." : "No active tournament selected. Activate a tournament first.");
   else if (!liveData) controlsReasons.push(liveError === "permission-denied" ? "Permission denied reading match state." : liveError ? "Match synchronization failed. Reconnect and retry." : "Waiting for server confirmation of match state.");
   if (audioBusy) controlsReasons.push("Legacy audio assignment removal is in progress.");
+  const owner = devices.find(device => device.id === assignment?.deviceId);
+  const verified = Boolean(liveData && syncStatus === "connected");
+  return { liveData, scope, assignment, owner, verified, controlsReasons, canDisable: controlsReasons.length === 0 };
+}
+
+// Legacy client compatibility checks only. Admin no longer builds a device list for audio.
+export function audioPanelState(input) {
+  const { devices, identities, activeTournament } = input;
+  const tournamentId = activeTournament?.id;
+  const state = legacyAudioState(input);
+  const { liveData, scope, assignment, owner, verified, controlsReasons } = state;
+  const authority = liveData?.authority;
   const assignmentReasons = [...controlsReasons];
   if (liveData && !scope) assignmentReasons.push("Select a match in Primary Prematch after completing mandatory Pull and confirmation, then wait for the preparation to synchronize.");
   const rows = devices.map(device => {
@@ -32,9 +41,7 @@ export function audioPanelState({ activeTournament, tournamentError, live, liveE
     const pullRequired = eligible && device.mode === "primary" && !isPrimaryPullConfirmed(device, tournamentId);
     return { device, eligible, reasons, canAssign: reasons.length === 0, pullRequired };
   });
-  const owner = devices.find(device => device.id === assignment?.deviceId);
   const assigned = Boolean(scope && owner && assignment?.deviceId && assignment.tournamentId === tournamentId && assignment.scope === scope && assignment.mode === owner.mode && rows.some(row => row.device.id === owner.id && row.eligible) && (owner.mode !== "primary" || Number(assignment.authorityEpoch) === Number(authority?.epoch)));
-  const verified = Boolean(liveData && syncStatus === "connected");
   const summary = !verified ? "Unverified" : assigned ? audioDeviceName(owner) : assignment?.deviceId ? "Assignment needs verification" : "Muted";
-  return { liveData, scope, assignment, owner, assigned, verified, summary, controlsReasons, assignmentReasons, rows, canDisable: controlsReasons.length === 0 };
+  return { ...state, assigned, summary, assignmentReasons, rows };
 }

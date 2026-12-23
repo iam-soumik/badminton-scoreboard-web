@@ -32,7 +32,7 @@ const isOnline = heartbeat => sorting.timestampMillis(heartbeat) !== null && NOW
 const identity = from("./DeviceAccountIdentity.jsx");
 const icon = from("./UiIcon.jsx");
 const card = from("./AdminDeviceCard.jsx", { "./UiIcon": icon, "./DeviceAccountIdentity": identity, "../utils/deviceAccountIdentity": accounts, "../utils/adminSorting.js": sorting });
-const audioSection = from("./AdminAudioSection.jsx", { "../utils/audioPanelState": audioPanel, "../utils/deviceAccountIdentity": accounts, "./DeviceAccountIdentity": identity, "../utils/adminSorting.js": sorting, "./GuideHelp.js": empty });
+const cleanup = from("./LegacyAudioCleanup.jsx");
 const authority = { deviceId: "primary", epoch: 1, tournamentId: "t" };
 const devices = Object.freeze([
   Object.freeze({ id: "offline", mode: "standby", systemName: "Offline phone", userId: "ref", lastHeartbeat: recent(500000) }),
@@ -61,32 +61,40 @@ function seededReact(seeds) {
   } };
 }
 
-test("10E actual Audio section puts the assigned stale output before recent eligible devices and keeps stale eligibility/button reasons", () => {
-  const state = audioPanel.audioPanelState({ activeTournament: { id: "t" }, devices, localDevice, uid: "admin", tabGranted: true, syncStatus: "connected", live });
-  const html = render(audioSection, { state, isOnline, onChange() {} });
-  assert.deepEqual([...html.matchAll(/id="audio-reason-([^"]+)"/g)].map(m => m[1]), ["projector-old", "projector-new", "primary", "disabled", "active", "offline"]);
+test("10N cleanup identifies the stale owner without a second roster or remote controls", () => {
+  const state = audioPanel.legacyAudioState({ activeTournament: { id: "t" }, devices, localDevice, uid: "admin", tabGranted: true, syncStatus: "connected", live });
+  const html = render(cleanup, { state });
   assert.match(html, /Legacy audio assignment: Stale projector/);
-  assert.match(html, /Heartbeat stale or unavailable/);
-  assert.doesNotMatch(html, /Assign audio/); assert.match(html,/Clear legacy audio assignment/);
-  assert.deepEqual(state.rows.map(row => row.device.id), devices.map(d => d.id));
+  assert.doesNotMatch(html, /Recent projector|Assign audio|audio-reason|Test Audio/);
+  assert.match(html, /Clear legacy audio assignment/);
+  assert.equal(render(cleanup, { state: { ...state, verified: false } }), "");
 });
 
 test("10E actual Admin Devices route separates Projectors, preserves current Primary card controls, filters and reorders from changed existing device data without render-time Firebase operations", () => {
   const io = noIO();
-  function panel(devicesInput, overrides = {}, tab = "Devices") {
+  function panel(devicesInput, overrides = {}, tab = "Devices", device = localDevice) {
     const Component = from("../pages/AdminPanel.jsx", {
       react: seededReact({ 0: tab, 6: devicesInput, 7: NOW, 10: "connected", 11: live, ...overrides }),
-      "./AdminPanel.css": {}, "./UserManagement": empty, "../components/DeleteConfirmation": empty, "../firebase/adminDeletion.js": { deleteDevice: io.forbid("deleteDevice"), deleteUser: io.forbid("deleteUser") }, "../components/AdminDeviceCard": card, "../components/AdminAudioSection": audioSection, "../components/GuideHelp.js": empty,
+      "./AdminPanel.css": {}, "./UserManagement": empty, "../components/DeleteConfirmation": empty, "../firebase/adminDeletion.js": { deleteDevice: io.forbid("deleteDevice"), deleteUser: io.forbid("deleteUser") }, "../components/AdminDeviceCard": card, "../components/LegacyAudioCleanup": cleanup, "../components/GuideHelp.js": empty,
       "../firebase/firebase": { db: {} }, "firebase/firestore": io.firestore, "../firebase/auth": { auth: { currentUser: { uid: "admin" } } },
       "../firebase/audioAssignment": { assignMatchAudio: io.forbid("assignMatchAudio") }, "../utils/device": { getDeviceId: () => "local" },
       "../utils/useAdminAccounts": { useAdminAccounts: () => ({ accounts: directory, verified: true }) },
       "../utils/tournament": { useActiveTournament: () => ({ id: "t", _serverVerified: true }), useActiveTournamentError: () => null, tournamentLiveDoc: io.forbid("tournamentLiveDoc") },
       "../utils/useUpdateGate": { useNavigationRisk() {}, protectUpdateOperation: io.forbid("protectUpdateOperation") }, "../components/ApplicationVersion": empty, "../components/TournamentReadiness": empty,
     });
-    return render(Component, { device: localDevice, tabGranted: true, permissions: {}, navigate: io.forbid("navigate") });
+    return render(Component, { device, tabGranted: true, permissions: { admin: true, approved: true }, navigate: io.forbid("navigate") });
   }
   const titles = html => [...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(match => match[1]);
   const html = panel(devices);
+  assert.match(html, /Devices<.*Tournament<.*Readiness<.*Users<.*Security</);
+  assert.doesNotMatch(html, />Audio<|Device-local|audio-reason/);
+  assert.match(panel(devices, { 1: "no such device" }), /Clear legacy audio assignment/);
+  for (const snapshot of [null, { ...live, verified: false }, { ...live, data: {} }]) {
+    assert.doesNotMatch(panel(devices, { 11: snapshot }), /Clear legacy audio assignment/);
+  }
+  assert.doesNotMatch(panel(devices, {}, "Devices", { ...localDevice, permissions: ["viewer"] }), /Clear legacy audio assignment/);
+  assert.match(panel(devices, {}, "Tournament"), /Manage tournaments/);
+  assert.match(panel(devices, {}, "Security"), /Trusted account authorization/);
   assert.deepEqual(titles(html), ["Primary phone", "Active phone", "Offline phone", "Disabled phone", "Recent projector", "Stale projector"]);
   assert.match(html, /aria-label="Projector devices"/);
   assert.match(html, /Current Primary/);

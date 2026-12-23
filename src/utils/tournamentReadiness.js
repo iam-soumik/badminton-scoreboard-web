@@ -146,7 +146,12 @@ export function validateDeviceReadiness({ tournament, snapshot, devices = [], de
   checks.push(check("pull", "Mandatory Pull and confirmation", !verified || !live || !consistent || !primaryAuthorized ? unknown : pulled ? ready : blocking, pulled ? "Server records show current assignment epoch Pull confirmed. Operator still verifies restored state on Primary." : "A current confirmed Pull cannot be established for this assignment.", "Ask the referee on the assigned Primary device to open Scoreboard, select Pull Latest Match State, review and select Confirm Restored State."));
   checks.push(check("standby", "Eligible passive Standby", !verified ? unknown : standby.length ? ready : warning, !verified ? "Awaiting server-confirmed device/account information." : `${standby.length} approved Referee Standby device(s) recorded; availability must be checked physically.`, "Keep an eligible charged Standby accessible.", "Devices"));
   checks.push(check("projector", "Projector assignment", !verified ? unknown : projectors.length ? ready : warning, !verified ? "Awaiting server-confirmed device/account information." : `${projectors.length} approved Projector device(s) recorded; display connection must be checked physically.`, "Verify the assigned projector display.", "Devices"));
-  checks.push(check("audio", "Local device audio", manual, "Audio defaults OFF. Each device independently controls its sound; enable only the intended output. Browser activation and physical playback cannot be remotely verified." + (live?.audioAssignment?.deviceId ? " A legacy assignment remains; clear it in Admin Audio before retirement or deletion." : ""), "Pair the intended speaker, open Scoreboard or Projector Display, enable audio, activate if requested, and Test Audio. Handover requires no audio reassignment.", "Audio"));
+  const hasLegacyAudio = Boolean(live?.audioAssignment?.deviceId);
+  checks.push(check("audio", "Local device audio", manual,
+    "Audio defaults OFF. Admin cannot verify local mute, browser activation or Bluetooth pairing remotely." +
+      (hasLegacyAudio ? " Clear the legacy assignment in Devices before retiring or deleting the assigned device." : ""),
+    "Pair the speaker, enable audio on Scoreboard or Projector Display, activate if prompted and listen to Test Audio. Mute other devices. Handover needs no reassignment.",
+    hasLegacyAudio ? "Devices" : undefined));
   const safety = live && getTournamentSwitchBlockReason({ liveData: live });
   const finishedId = live?.gameState?.prematch?.tournamentMatchId || live?.gameState?.prematch?.matchId;
   const finishedUnacknowledged = live?.gameState?.matchStatus === "finished" && !snapshot?.canonical?.some(r => r.id === finishedId && resultIdentity(r) === finishedId);

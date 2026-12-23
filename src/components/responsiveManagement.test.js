@@ -137,21 +137,18 @@ test("profile Sign out keeps confirmation and delegates only to existing Firebas
   } finally { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; }
 });
 
-test("audio section renders actual disabled reasons, owner, heartbeat advisory and eligible choices", () => {
-  const component = load("./AdminAudioSection.jsx", { "../utils/audioPanelState": audioPanel, "../utils/deviceAccountIdentity": deviceAccounts, "./DeviceAccountIdentity": identityCard });
+test("10N legacy cleanup requires an assignment and explains local playback", () => {
+  const component = load("./LegacyAudioCleanup.jsx");
   const devices = [{ id: "p", systemName: "Court phone", mode: "primary", authorityEpoch: 2 }, { id: "j", systemName: "Hall display", mode: "projector" }, { id: "s", systemName: "Standby phone", mode: "standby" }];
   const input = { activeTournament: { id: "t1" }, devices, localDevice: { permissions: ["admin"], userId: "a", _serverVerified: true }, uid: "a", tabGranted: true, syncStatus: "connected", live: { tournamentId: "t1", verified: true, data: { authority: { deviceId: "p", epoch: 2, tournamentId: "t1" } } } };
-  const markup = state => render(component, { state, isOnline: () => false, onChange() {} });
-  const unprepared = markup(audioPanel.audioPanelState(input));
-  assert.match(unprepared, /Audio defaults to OFF/);
-  assert.match(unprepared, /Passive Standby/);
-  assert.doesNotMatch(unprepared, /Assign audio|Clear legacy audio assignment/);
-  assert.match(unprepared, /Heartbeat stale or unavailable/);
+  const markup = state => render(component, { state, onClear() {} });
+  const unprepared = markup(audioPanel.legacyAudioState(input));
+  assert.equal(unprepared, "");
   const gameState = { prematch: { tournamentMatchId: "QF1" } };
-  const prepared = audioPanel.audioPanelState({ ...input, live: { ...input.live, data: { ...input.live.data, gameState, audioAssignment: { tournamentId: "t1", scope: '[1,"QF1",null]', deviceId: "j", mode: "projector" } } } });
+  const prepared = audioPanel.legacyAudioState({ ...input, live: { ...input.live, data: { ...input.live.data, gameState, audioAssignment: { tournamentId: "t1", scope: '[1,"QF1",null]', deviceId: "j", mode: "projector" } } } });
   const html = markup(prepared);
   assert.match(html, /Legacy audio assignment: Hall display/);
-  assert.match(html, /Test Audio/);
+  assert.match(html, /does not mute/);
   assert.doesNotMatch(html, /Assign audio/);
   assert.match(html, /Clear legacy audio assignment/);
 });
@@ -253,14 +250,13 @@ test("device cards use email once when no display name and expose only shortened
   assert.doesNotMatch(waiting, /Legacy account/);
 });
 
-test("audio target rows identify the owning account without changing button eligibility", () => {
-  const component = load("./AdminAudioSection.jsx", { "../utils/audioPanelState": audioPanel, "../utils/deviceAccountIdentity": deviceAccounts, "./DeviceAccountIdentity": identityCard });
-  const devices = [{ ...baseDevice, id: "j", mode: "projector" }, { ...baseDevice, id: "s", userId: "another", mode: "standby" }];
-  const accountsByUid = new Map([[baseDevice.userId, { displayName: "Speaker", email: "speaker@example.test" }], ["another", { displayName: "Standby", email: "standby@example.test" }]]);
-  const state = audioPanel.audioPanelState({ activeTournament: { id: "t1" }, devices, localDevice: { permissions: ["admin"], userId: "a", _serverVerified: true }, uid: "a", tabGranted: true, syncStatus: "connected", live: { tournamentId: "t1", verified: true, data: { gameState: { prematch: { tournamentMatchId: "QF1" } } } } });
-  const markup = render(component, { state, accountsByUid, isOnline: () => true, onChange() {} });
-  assert.match(markup, /Speaker.*speaker@example.test.*Standby.*standby@example.test/);
-  assert.doesNotMatch(markup, /Assign audio/);
+test("10N missing owner falls back to device ID without disclosing other accounts", () => {
+  const component = load("./LegacyAudioCleanup.jsx");
+  const state = { verified: true, assignment: { deviceId: "old-id" }, controlsReasons: [], canDisable: true };
+  const markup = render(component, { state });
+  assert.match(markup, /Legacy audio assignment: old-id/);
+  assert.equal(isDisabled(markup, "Clear legacy audio assignment"), false);
+  assert.equal(isDisabled(render(component, { state, busy: true }), "Clear legacy audio assignment"), true);
 });
 
 function matchCreator(status = "ready") {

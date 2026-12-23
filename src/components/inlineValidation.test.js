@@ -218,17 +218,16 @@ test("match setup is pristine initially, shows only touched errors and keeps sav
   fixtures.match = markup;
 });
 
-test("device and audio feedback remains in the selected card and nonblocking heartbeat warnings stay distinct", () => {
+test("device and legacy cleanup feedback stays next to the relevant controls", () => {
   const device = { id: "d1", mode: "standby", systemName: "Android · Chrome · Mobile" };
   const card = load("./AdminDeviceCard.jsx", { "./UiIcon": empty, "./DeviceAccountIdentity": empty });
   const mark = html(createElement(card, { device, ready: true, recentHeartbeat: false, tournamentId: "t", onDelete: noop, deleteBlock: "Recovery safety is unverified.", message: feedback("Server rejected this device operation.") }));
   assert.match(mark, /<article.*Delete Device<\/button>.*ui-message--error.*Recovery safety is unverified.*Server rejected this device operation.*<\/article>/);
   assert.match(mark, /class="action-delete" disabled/);
   fixtures.device = '<main class="admin-dashboard"><div class="admin-device-grid">' + mark + '</div></main>';
-  const audio = load("./AdminAudioSection.jsx", { "./GuideHelp.js": empty, "./DeviceAccountIdentity": empty });
-  const state = { verified: true, assigned: false, assignment:{deviceId:device.id}, rows: [{ device, eligible: false, reasons: ["Only an eligible device can receive audio."], canAssign: false }], canDisable: false, controlsReasons: [], assignmentReasons: [] };
-  const audioMark = html(createElement(audio, { state, isOnline: () => false, onChange: noop, message: feedback("Audio assignment failed.", "error", device.id) }));
-  assert.match(audioMark, /audio-warning.*Heartbeat stale or unavailable/);
+  const audio = load("./LegacyAudioCleanup.jsx", {});
+  const state = { verified: true, assignment:{deviceId:device.id}, canDisable: false, controlsReasons: [] };
+  const audioMark = html(createElement(audio, { state, onClear: noop, message: feedback("Audio assignment failed.", "error", device.id) }));
   assert.match(audioMark, /disabled[^>]*>Clear legacy audio assignment<\/button>.*ui-message--error.*Audio assignment failed/);
   fixtures.audio = '<main class="admin-dashboard">' + audioMark + '</main>';
 });
@@ -608,15 +607,15 @@ test("prematch empty choices are informational, stale selection is an inline err
   node(root,n=>n.props.children==="Refresh Tournament Data").props.onClick(); root=render(); assert.doesNotMatch(html(root),/prematch-selection-error/); assert.equal(refreshed,1); assert.doesNotMatch(html(root),/>Start Match<\/button>/);
 });
 
-test("audio unprepared match is information but authorization and mandatory Pull restrictions remain red and action disabled",()=>{
-  const component=load("./AdminAudioSection.jsx",{"./GuideHelp.js":empty,"./DeviceAccountIdentity":empty});
-  const device={id:"d",mode:"primary",systemName:"Court"}, reason="Select a match in Primary Prematch after completing mandatory Pull and confirmation, then wait for the preparation to synchronize.";
-  const base={verified:true,assigned:false,rows:[{device,eligible:true,reasons:[reason],canAssign:false}],canDisable:true,controlsReasons:[],assignmentReasons:[reason]};
-  let mark=html(createElement(component,{state:base,isOnline:()=>true,onChange:fail}));
-  assert.match(mark,/Audio defaults to OFF/); assert.doesNotMatch(mark,/role="alert"|Assign audio/);
-  const safety="An authorized Admin account and device are required.";
-  mark=html(createElement(component,{state:{...base,assignment:{deviceId:"d"},controlsReasons:[safety],assignmentReasons:[safety],canDisable:false,rows:[{...base.rows[0],reasons:[safety],pullRequired:true}]},isOnline:()=>true,onChange:fail}));
-  assert.match(mark,/ui-message--error.*An authorized Admin account/); assert.match(mark,/ui-message--error.*Complete mandatory Pull/); assert.match(mark,/disabled[^>]*>Clear legacy audio assignment/);
+test("10N legacy cleanup keeps authorization errors inline and success visible after removal", () => {
+  const component = load("./LegacyAudioCleanup.jsx", {});
+  const state = { verified: true, assignment: { deviceId: "d" }, canDisable: false, controlsReasons: ["An authorized Admin account and device are required."] };
+  const mark = html(createElement(component, { state, onClear: fail }));
+  assert.match(mark, /ui-message--error.*An authorized Admin account/);
+  assert.match(mark, /disabled[^>]*>Clear legacy audio assignment/);
+  const cleared = html(createElement(component, { state: {}, message: feedback("Legacy assignment cleared.", "success") }));
+  assert.match(cleared, /Legacy assignment cleared/);
+  assert.doesNotMatch(cleared, /button/);
 });
 
 test("user role selector starts without field errors; changing a role clears operation feedback but preserves immediate authority restriction",()=>{
@@ -649,7 +648,7 @@ test("optional device nickname has no pristine field error; failed rename retain
   const other={...device,id:"other",nickName:"Second phone"};
   const h=harness(); h.slots[6]=[device,other]; h.slots[10]="connected"; h.slots[11]={verified:true,tournamentId:"t",data:{}};
   const card=()=>null; let writes=0, reject=true;
-  const panel=load("../pages/AdminPanel.jsx",{react:h.react,"./UserManagement":empty,"../components/DeleteConfirmation":empty,"../firebase/adminDeletion.js":{deleteDevice:fail,deleteUser:fail},"../components/AdminDeviceCard":card,"../components/AdminAudioSection":empty,"../components/GuideHelp.js":empty,"../firebase/firebase":{db:{}},"firebase/firestore":{collection:fail,doc:()=>({}),onSnapshot:fail,updateDoc:async()=>{writes++;if(reject)throw new Error("Rename rejected.");},runTransaction:fail,serverTimestamp:fail,getDocFromServer:fail},"../firebase/auth":{auth:{currentUser:{uid:"admin"}}},"../firebase/audioAssignment":{assignMatchAudio:fail},"../utils/device":{getDeviceId:()=>"local"},"../utils/useAdminAccounts":{useAdminAccounts:()=>({accounts:[{uid:"ref",roles:["referee"]}],verified:true})},"../utils/tournament":{useActiveTournament:()=>tournament,useActiveTournamentError:()=>null,tournamentLiveDoc:fail},"../utils/useUpdateGate":bypass,"../components/ApplicationVersion":empty,"../components/TournamentReadiness":empty});
+  const panel=load("../pages/AdminPanel.jsx",{react:h.react,"./UserManagement":empty,"../components/DeleteConfirmation":empty,"../firebase/adminDeletion.js":{deleteDevice:fail,deleteUser:fail},"../components/AdminDeviceCard":card,"../components/LegacyAudioCleanup":empty,"../components/GuideHelp.js":empty,"../firebase/firebase":{db:{}},"firebase/firestore":{collection:fail,doc:()=>({}),onSnapshot:fail,updateDoc:async()=>{writes++;if(reject)throw new Error("Rename rejected.");},runTransaction:fail,serverTimestamp:fail,getDocFromServer:fail},"../firebase/auth":{auth:{currentUser:{uid:"admin"}}},"../firebase/audioAssignment":{assignMatchAudio:fail},"../utils/device":{getDeviceId:()=>"local"},"../utils/useAdminAccounts":{useAdminAccounts:()=>({accounts:[{uid:"ref",roles:["referee"]}],verified:true})},"../utils/tournament":{useActiveTournament:()=>tournament,useActiveTournamentError:()=>null,tournamentLiveDoc:fail},"../utils/useUpdateGate":bypass,"../components/ApplicationVersion":empty,"../components/TournamentReadiness":empty});
   const props={device:local,tabGranted:true,permissions:{admin:true}}; const current=(id="d")=>node(h.render(panel,props),n=>n.type===card&&n.props.device.id===id).props;
   let c=current(); assert.equal(c.message,null); c.onEdit(); c=current(); assert.equal(c.editing,true); assert.equal(c.nickname,"Original"); assert.equal(c.message,null);
   c.onNicknameChange("Changed"); c=current(); await c.onSave(); c=current(); assert.equal(c.message.severity,"error"); assert.equal(c.nickname,"Changed");
