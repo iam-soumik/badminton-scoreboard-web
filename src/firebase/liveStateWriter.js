@@ -19,6 +19,11 @@ export async function writeMatchState({ db, auth }, game, deviceId, tournamentId
     if (!deviceSnapshot.exists()) return { written: false, reason: "device-not-registered" };
     const snapshot = await transaction.get(ref);
     const remoteState = snapshot.data()?.gameState;
+    if (remoteState?.lastCancellationRevision !== game.lastCancellationRevision ||
+        (remoteState?.lastCancellationRevision != null &&
+          (["live", "paused"].includes(remoteState.matchStatus) || remoteState.revision === remoteState.lastCancellationRevision) &&
+          game.preparationSessionId !== remoteState.preparationSessionId))
+      return { written: false, reason: "obsolete-scoring-attempt" };
     if (recoveryGuard) {
       if (recoveryGuard.recovered) {
         if (remoteState && Number(snapshot.data()?.revision ?? remoteState.revision) !== Number(remoteState.revision)) return { written: false, reason: "invalid-server-recovery-revision" };

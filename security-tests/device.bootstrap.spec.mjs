@@ -2,7 +2,8 @@ import { saveRegisteredTeam } from "../src/firebase/teamRegistration.js";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
-import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { requestPasswordReset } from "../src/utils/passwordReset.js";
+import { sendPasswordResetEmail, confirmPasswordReset, getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator, doc, getDocFromServer, getDocsFromServer, collection, onSnapshot, setDoc, updateDoc, writeBatch, serverTimestamp, terminate, disableNetwork, enableNetwork } from "firebase/firestore";
 import { bindDeviceToUser } from "../src/utils/device.js";
 import { registerApprovedDevice, startDeviceBootstrap } from "../src/utils/deviceRegistration.js";
@@ -241,4 +242,27 @@ test("10J two independent authenticated SDK clients converge on one tracked brow
   await assert.rejects(registerApprovedDevice(params(b)),error=>["device-retired","permission-denied"].includes(error.code));
   assert.equal(await tab2.bindDeviceToUser(a.uid,storage,()=>assert.fail("revoked replacement"),projectId),id);
   assert.equal((await getDocFromServer(accountRef)).data().deviceRegistry.open,0);
+});
+
+test("10N-B1 emulator password change preserves UID, application approval and device registration", async () => {
+  const a = await account("viewer", "reset-owner");
+  await boot(a);
+  const email = a.auth.currentUser.email;
+  const records = () => Promise.all([["appUsers", a.uid], ["devices", a.deviceId]].map(async ([kind, id]) =>
+    (await getDocFromServer(doc(a.db, kind, id))).data()));
+  const before = await records();
+  const result = await requestPasswordReset(a.auth, email, sendPasswordResetEmail);
+  assert.equal(result.severity, "success");
+  // Inspect only the isolated emulator inbox in memory. Never log links or codes.
+  const inbox = await fetch("http://127.0.0.1:19099/emulator/v1/projects/" + projectId + "/oobCodes");
+  assert.ok(inbox.ok);
+  const entry = (await inbox.json()).oobCodes.find(item => item.email === email && item.requestType === "PASSWORD_RESET");
+  assert.ok(entry?.oobCode);
+  await signOut(a.auth);
+  const next = password + "-updated";
+  await confirmPasswordReset(a.auth, entry.oobCode, next);
+  await assert.rejects(signInWithEmailAndPassword(a.auth, email, password));
+  await signInWithEmailAndPassword(a.auth, email, next);
+  assert.equal(a.auth.currentUser.uid, a.uid);
+  assert.deepEqual(await records(), before);
 });

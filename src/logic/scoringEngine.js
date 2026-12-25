@@ -516,6 +516,7 @@ export function createScoringEngine() {
 
     fresh.tournamentMatchNumber = nextMatchNumber;
     fresh.revision = state.revision + 1;
+    if (state.lastCancellationRevision != null) fresh.lastCancellationRevision = state.lastCancellationRevision;
 
     state = fresh;
   }

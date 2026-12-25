@@ -1,3 +1,8 @@
+import MatchReview from "../components/MatchReview";
+import { reviewStillCurrent, startReview } from "../utils/startReview";
+import { auth } from "../firebase/auth";
+import { cancelMatch } from "../firebase/matchCancellation";
+import { cancellationReason, cancellationOutcome, restartSetup } from "../utils/matchCancellation";
 import Message, { feedback } from "../components/Message.js";
 import { hasPendingPrimaryPull, PrimaryPullSteps } from "../components/PrimaryHandoverGuidance.js";
 import { useDispatch, useSelector } from 'react-redux';
@@ -16,7 +21,7 @@ import LeftTeamPanel from '../components/LeftTeamPanel';
 import RightTeamPanel from '../components/RightTeamPanel';
 import SetPopup from '../components/SetPopup';
 import { pullLatestMatchState, confirmLatestMatchState } from '../utils/syncMatchManually'
-import { doc, updateDoc, serverTimestamp, getDoc, onSnapshot } from "firebase/firestore";
+import { doc, updateDoc, serverTimestamp, getDoc, getDocFromServer, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase/firebase";
 
 import confirmAction, { buildMatchResultPayload } from '../utils/utility';
@@ -63,6 +68,10 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   const [pullStatus, setPullStatus] = useState("confirmed");
   const [pullError, setPullError] = useState("");
   const [operatorMessage, setOperatorMessage] = useState("");
+  const [review, setReview] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const cancellationLock = useRef(false);
   const preparationLock = useRef(false);
   const [pullDetails, setPullDetails] = useState(null);
   const [staleLocalWarning, setStaleLocalWarning] = useState("");
@@ -104,7 +113,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   const [inspectLocal, setInspectLocal] = useState(false);
   const [localRecord, setLocalRecord] = useState(null);
   const [recoveryServerInfo, setRecoveryServerInfo] = useState(null);
-  const blockedRecovery = recoveryView.key === recoveryKeyValue && ["waiting", "resume", "equal", "conflict", "authority-conflict", "storage-error"].includes(recoveryView.stage);
+  const blockedRecovery = recoveryView.key === recoveryKeyValue && ["cancellation", "waiting", "resume", "equal", "conflict", "authority-conflict", "storage-error"].includes(recoveryView.stage);
   const recoveryLoaded = recoveryView.key === recoveryKeyValue && recoveryView.stage !== "loading";
   const recoveryReady = recoveryView.key === recoveryKeyValue && recoveryView.stage === "ready" && tabGranted === true;
   const recoveryPending = device?.mode === "standby" && recoveryLoaded && unresolved(localRecord);
@@ -150,7 +159,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     expectedScope: device?.mode === "primary" ? audioScope(game) : undefined });
   const { receive: receiveAudio, invalidate: invalidateAudio } = audio;
   // Keep one lightweight bracket lease across the entire Primary scoring session.
-  const tournamentData = useTournamentData(activeTournament?.id, ALL_TOURNAMENT_DATA, primaryReady);
+  const tournamentData = useTournamentData(activeTournament?.id, ALL_TOURNAMENT_DATA, primaryReady || (cancelling && authorityMatchesDevice));
   const primaryPullStage = getPrimaryPullStage({ primaryAssignmentPending, pullDetails });
   const authorityConflict = device?.mode === "primary" && Boolean(activeTournament?.id) && !authorityMatchesDevice;
   useUpdateGuard("match", () => (tournamentError ? "Active tournament is not server verified." : "") || (!passiveStandby && matchUpdateReason(remoteRecoveryRef.current?.remoteGame)) || scoreboardUpdateReason({ device, passiveStandby, recoveryLoaded, blockedRecovery,
@@ -197,7 +206,10 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     return () => { closed = true; sync.cancelPending(); matchSyncRef.current = null; };
   }, [activeTournament?.id, deviceId, recoveryStage, tabGranted]);
 
-  const canScore = device?.mode === "primary" && primaryReady && !resultDeletePending;
+  const restartLocked = restartSetup(remoteRecoveryRef.current?.remoteGame);
+  const restarting = game.matchStatus !== "idle" && (restartLocked ||
+    (game.lastCancellationRevision != null && localRecord?.baselineRevision === game.lastCancellationRevision));
+  const canScore = device?.mode === "primary" && primaryReady && !resultDeletePending && !restarting && !cancelling;
 
   // A tournament switch is a hard synchronization boundary. Do not let the
   // previous tournament's Redux match, result acknowledgement, or queued
@@ -226,6 +238,8 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     setPullDetails(null);
     setPullError("");
     setOperatorMessage("");
+    setReview(null);
+    setNotice("");
     setPullStatus("confirmed");
     setHydrated(false);
     dispatch(reset());
@@ -442,6 +456,11 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
         remoteRecoveryRef.current = { remoteGame, nextAuthority, verified };
         if (snap.metadata.fromCache && recoveryStageRef.current === "ready") recoveredWriteRef.current = true;
         if (tabGranted === true && !recoveryLoaded) return;
+        if (tabGranted && journal?.get()?.pendingCancellation) {
+          recoveryStage("cancellation");
+          setHydrated(true);
+          return;
+        }
         if (tabGranted === true && journal && recoveryStageRef.current !== "ready" &&
             recoveryStageRef.current !== "storage-error") {
           const record = journal.get();
@@ -528,7 +547,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           tournamentId: activeTournament?.id,
         });
         const localAheadWhileDisconnected = !localIsPrimary && syncStatusRef.current === "failed" && local.matchStatus !== "idle" && Number(local.revision) > Number(remoteGame.revision);
-        if (localAheadWhileDisconnected) {
+        if (localAheadWhileDisconnected && remoteGame.lastCancellationRevision === local.lastCancellationRevision) {
           setStaleLocalWarning("This device has unsynchronized local points. They were not discarded. Verify the former Primary before continuing.");
           setHydrated(true);
           return;
@@ -807,6 +826,8 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
 
   function isServingPlayer(team, player) {
     if (game.matchFinished) return false;
+    if (game.matchStatus === "idle" && game.matchConfig?.firstServerTeam)
+      return game.matchConfig.firstServerTeam === team && player.court === "RIGHT";
     if (game.server.team !== team) return false;
 
     return (
@@ -908,10 +929,129 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     dispatch(swapPlayers(team));
   }
 
-  function handleStartGame() {
-    if (!canScore) return;
-    dispatch(startMatch());
+  function reviewFor(kind) {
+    const journal = journalRef.current;
+    const record = journal?.get();
+    const current = store.getState().game;
+    const remote = remoteRecoveryRef.current;
+    if (!canScore || !sessionActive.current || !primaryReady || recoveryStageRef.current !== "ready" ||
+        !record || record.pendingCancellation || record.epoch !== authorityRef.current?.epoch ||
+        authorityRef.current.deviceId !== deviceId || !isPrimaryPullConfirmed(deviceRef.current, tournamentId) ||
+        !deviceRef.current?._serverVerified || !remote?.verified || tournamentError ||
+        verifiedLiveTournament !== tournamentId || navigator.onLine === false ||
+        journal.key !== recoveryKeyValue || record.scope.userId !== auth.currentUser?.uid ||
+        record.inFlight || record.resultOperation || pendingResultDeleteRef.current || resultWritePromiseRef.current ||
+        !["none","deleted"].includes(resultSyncStatus) || localSaveStatus !== "saved" ||
+        matchSyncRef.current?.sync.getStatus().state !== "synced" ||
+        current !== game || stateToken(current) !== stateToken(record.game) ||
+        record.baseline !== stateToken(remote.remoteGame)) return null;
+    const details = kind === "start" ? startReview(current, activeTournament, tournamentData.cache.read(tournamentId)) : null;
+    if (kind === "start" ? !details || remote.remoteGame?.preparationSessionId !== game.preparationSessionId :
+        cancellationReason(current) || journal.updateBlocked() || record.baseline !== stateToken(current)) return null;
+    return { kind, details, key: journal.key, epoch: record.epoch, generation: journal.generation(),
+      token: stateToken(current), baseline: record.baseline };
   }
+
+  function openReview(kind) {
+    const next = reviewFor(kind);
+    setNotice(next ? "" : "Verify match setup, Primary Pull, connectivity and synchronization, then try again.");
+    setReview(next);
+  }
+
+  function handleStartGame() { openReview("start"); }
+
+  function confirmReview() {
+    setReview(null);
+    if (!review || JSON.stringify(reviewFor(review.kind)) !== JSON.stringify(review)) {
+      setNotice("Setup, authority or synchronization changed. Review again.");
+      return;
+    }
+    if (review.kind === "start") { setNotice(""); dispatch(startMatch()); }
+    else void processCancellation(false);
+  }
+
+  async function processCancellation(reconcile) {
+    if (cancellationLock.current || !sessionActive.current) return;
+    if (navigator.onLine === false) { setNotice("Reconnect before checking cancellation."); return; }
+    const journal = journalRef.current;
+    const active = () => sessionActive.current && journalRef.current === journal && journal.key === recoveryKeyValue;
+    cancellationLock.current = true;
+    setCancelling(true);
+    setNotice("Verifying cancellation with the server...");
+    try {
+      await protectUpdateOperation("match cancellation", async () => {
+        const record = reconcile ? journal.get() : journal.beginCancellation(crypto.randomUUID());
+        if (!record?.pendingCancellation || record.key !== journal.key || recoveryKey(record.scope) !== journal.key || record.scope.userId !== auth.currentUser?.uid) throw Error("Missing cancellation intent.");
+        recoveryStage("cancellation");
+        matchSyncRef.current?.sync.cancelPending();
+        await journal.flush();
+        if (!active()) return;
+        let next, outcome, authority;
+        if (reconcile) {
+          const snapshot = await getDocFromServer(tournamentLiveDoc(tournamentId));
+          if (!active() || snapshot.data()?.tournamentId !== tournamentId || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache ||
+              snapshot.data()?.revision !== snapshot.data()?.gameState?.revision) throw Error("Unverified snapshot.");
+          next = snapshot.data().gameState;
+          authority = snapshot.data().authority;
+          outcome = cancellationOutcome(record, next, authority);
+          if (outcome === "blocked") throw Error("Unable to verify predecessor.");
+          if (outcome === "retry") {
+            if (!isPrimaryPullConfirmed(deviceRef.current,tournamentId) ||
+                !window.confirm("The original score is still on the server. Retry the same cancellation?")) {
+              setNotice("Cancellation is unresolved. Recheck online before continuing.");
+              return;
+            }
+          }
+        }
+        if (!reconcile || outcome === "retry") {
+          let submissions = 0;
+          try {
+            next = await cancelMatch({ db, auth, record, onSubmit: () => { submissions++; }, active: () => active() && navigator.onLine !== false &&
+              deviceRef.current?._serverVerified && deviceRef.current.mode === "primary" &&
+              authorityRef.current?.epoch === record.epoch && isPrimaryPullConfirmed(deviceRef.current,tournamentId) });
+            outcome = "committed";
+            authority = authorityRef.current;
+          } catch (error) {
+            // An earlier transmission may have committed even if a retry fails.
+            if (!active() || reconcile || submissions > 1 ||
+                (submissions === 1 && error.code !== "permission-denied")) throw error;
+            next = record.game;
+            outcome = "rejected";
+            authority = authorityRef.current;
+          }
+        }
+        if (!active()) return;
+        const observed = remoteRecoveryRef.current;
+        if (observed?.verified && observed.remoteGame?.revision > next.revision) {
+          next = observed.remoteGame;
+          authority = observed.nextAuthority;
+          outcome = "superseded";
+        }
+        await journal.resolveCancellation(record, next, authority?.epoch ?? record.epoch);
+        if (!active()) return;
+        // The blocked audio controller and new preparation retire queued speech.
+        // Keep the received idle snapshot as the baseline for the restart.
+        remotePreparationRef.current = audioScope(next);
+        suppressAutoSyncRevisionRef.current = next.revision;
+        dispatch(loadFullState(next));
+        setShowHistory(false);
+        setInspectLocal(false);
+        const owner = authorityRef.current?.epoch === record.epoch && authority?.epoch === record.epoch &&
+          authority?.deviceId === deviceId && deviceRef.current?.mode === "primary" &&
+          isPrimaryPullConfirmed(deviceRef.current,tournamentId);
+        recoveryStage(owner ? "ready" : "clean");
+        setNotice(outcome === "rejected" ? "Cancellation denied. Verify authority and results before retrying." :
+          outcome === "committed" && restartSetup(next) ? "Match cancelled. Correct the setup and review before starting again." :
+          "Server state has advanced. Verify the latest match and Primary assignment.");
+      });
+    } catch {
+      if (active()) setNotice("Cancellation could not be confirmed. Reconnect and check the cancellation before continuing.");
+    } finally {
+      cancellationLock.current = false;
+      setCancelling(false);
+    }
+  }
+
 
   function handlePause() {
     if (!canScore) return;
@@ -1022,12 +1162,22 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       retryRecoveredDeleteRef.current = true;
       setResultSyncStatus("delete-failed");
     }
-    if (journal.get()?.pendingLive) {
+    if (journal.get()?.pendingLive && !(record.game.matchStatus === "idle" &&
+        audioScope(record.game) === audioScope(remote.remoteGame))) {
       void matchSyncRef.current.sync.enqueue({ ...record.game, syncAuthorityEpoch: record.epoch }).catch(console.error);
     }
 
     });
   }
+
+  const reviewInvalid = review && !reviewStillCurrent(review, {
+    key: recoveryKeyValue, token: stateToken(game), epoch: liveAuthority?.epoch,
+    ready: canScore && liveReadStatus === "connected" && device?._serverVerified && !tournamentError,
+    details: review.details && startReview(game,activeTournament,tournamentData.data),
+  });
+  useEffect(() => {
+    if (reviewInvalid) { setReview(null); setNotice("Setup or authority changed. Review again."); }
+  }, [reviewInvalid]);
 
   const tournamentMessage = tournamentWaitingMessage(activeTournament, tournamentError, device?.permissions?.includes("admin"));
   if (!activeTournament) return <div><div className="round-info" role={tournamentError ? "alert" : "status"}>{tournamentMessage}<GuideHelp sectionId="display-connection" label="Troubleshoot tournament connection" /></div>
@@ -1043,11 +1193,25 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   const readOnlyDevice = device?.mode !== "primary";
   const restriction = readOnlyDescription(device);
   const waiting = device?.mode === "standby" ? (passiveStandby ? "" : liveConnectionMessage(liveReadStatus)) : readOnlyDevice ? readOnlyWaitingMessage(liveReadStatus, liveAuthority, game) : liveConnectionMessage(liveReadStatus, hasDisplayedMatch(game));
+  const cancelUnavailable = cancellationReason(game) ||
+    (!canScore || !isPrimaryPullConfirmed(device, tournamentId) ? "Confirm Primary Pull and resolve recovery." :
+      liveReadStatus !== "connected" || !device?._serverVerified || !activeTournament._serverVerified || tournamentError
+        ? "Reconnect and verify the active tournament." :
+      localSaveStatus !== "saved" || unresolved(localRecord) || localRecord?.inFlight ||
+      !["none","deleted"].includes(resultSyncStatus) || syncStatus === "failed" || syncStatus === "syncing"
+        ? "Wait for scoring, local recovery and result synchronization." : "");
   const showCourt = device?.mode !== "standby" && (readOnlyDevice ? hasDisplayedMatch(game) : primaryReady || Boolean(primaryAssignmentPending && pullDetails?.hasLiveMatch) || (tabGranted !== true && hasDisplayedMatch(game)));
 
   return (
     <div className="app-root">
       <ActiveTournamentBanner compact />
+      {review && !reviewInvalid && <MatchReview details={review.details} onBack={() => setReview(null)} onConfirm={confirmReview} />}
+      {notice && <div role="status">{notice}</div>}
+      {localRecord?.pendingCancellation && tabGranted && !cancelling && <section className="primary-pull-panel error" role="alert">
+        <p>Cancellation pending for {localRecord.game.prematch.matchLabel}. Scoring is locked. Reconnect to check the server. Keep this browser's data.</p>
+        <button onClick={() => processCancellation(true)}>Check cancellation</button>
+      </section>}
+      {restarting && <p role="status">Waiting for the server to confirm the new 0-0 start.</p>}
       <GuideHelp sectionId={device?.mode === "primary" ? "scoring" : device?.mode === "standby" ? "standby-referee" : device?.mode === "active" ? "active-mode" : "projector"} label="Scoreboard help" />
       {device?.mode === "standby" && <section className="primary-pull-panel info" role="status">
         <h2>Standby Mode</h2>
@@ -1064,7 +1228,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
       {tabGranted && device?.mode === "primary" && recoveryView.stage === "clean" && !primaryAssignmentPending && <div role="status">Waiting for server-verified device, active tournament and live state.</div>}
       {tabGranted && recoveryLoaded && <div role="status">Local recovery: {localSaveStatus} · Cloud: {localRecord?.pendingLive ? "pending local state" : passiveStandby ? "score synchronization inactive" : syncStatus}{localRecord?.resultOperation ? " · Pending result " + localRecord.resultOperation.type : ""}</div>}
       {localSaveStatus === "failed" && <div role="alert">Local recovery could not be saved. Do not close or refresh. <button onClick={() => journalRef.current?.flush().catch(console.error)}>Retry local storage</button></div>}
-      {blockedRecovery && <div className="primary-pull-panel error" role="alert">
+      {blockedRecovery && !localRecord?.pendingCancellation && <div className="primary-pull-panel error" role="alert">
         <strong>Local recovery: {recoveryView.stage}. Scoring and publishing are locked.</strong>
         <GuideHelp sectionId="recovery-conflict" label="Recovery conflict help" />
         <p>{recoveryView.stage === "authority-conflict" ? "Primary ownership, epoch or mandatory Pull no longer matches the local copy." :
@@ -1104,7 +1268,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           scoreboardRoute
           canScore={canScore}
           canPrepareMatch={canScore && device?._serverVerified && verifiedLiveTournament === activeTournament.id}
-          tournamentData={tournamentData}
+          tournamentData={{ ...tournamentData, restartLocked }}
           score={score}
           undo={undoLast}
           announceScore={announceCurrentScore}
@@ -1131,6 +1295,12 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           showHistory={showHistory}
           setShowHistory={setShowHistory}
         />}
+
+        {authorityMatchesDevice && tabGranted && !blockedRecovery && ["live","paused"].includes(game.matchStatus) &&
+          <section className="cancel-controls">
+            <span>{cancelUnavailable || "Discard Game 1 and correct the setup."}</span>
+            <button className="cancel-match" disabled={Boolean(cancelUnavailable)} onClick={() => openReview("cancel")}>Cancel Match</button>
+          </section>}
 
         {!blockedRecovery && showCourt && showHistory && (
           <MatchHistoryView

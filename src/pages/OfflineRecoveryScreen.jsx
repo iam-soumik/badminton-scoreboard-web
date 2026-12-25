@@ -38,7 +38,8 @@ export default function OfflineRecoveryScreen({ scope, canDiscard = false, onlin
       {selected.resultOperation && <p>Pending result: {selected.resultOperation.type} ({selected.resultOperation.id})</p>}
       {selected.scope.deviceId !== deviceId && <p role="alert">Previous browser identity: read-only recovery record. It cannot be automatically restored or discarded from this identity.</p>}
       {(!online || !canDiscard) && <p role="alert">Discard is unavailable until this browser is connected and holds the authorized recovery lock.</p>}
-      {online && canDiscard && selected.scope.deviceId === deviceId && <button disabled={busy} onClick={() => protectUpdateOperation("local recovery resolution", async () => {
+      {selected.pendingCancellation && <p role="alert">Reconnect and check the cancellation on Scoreboard before continuing.</p>}
+      {online && canDiscard && !selected.pendingCancellation && selected.scope.deviceId === deviceId && <button disabled={busy} onClick={() => protectUpdateOperation("local recovery resolution", async () => {
         if (lock.current || !window.confirm("Permanently discard this local copy, including any pending points or result operations?")) return;
         lock.current=true; setBusy(true); setError(""); setNotice("");
         try {

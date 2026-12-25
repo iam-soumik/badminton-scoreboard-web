@@ -81,28 +81,73 @@ service cloud.firestore {
       return a is string && b is string && a.size() > 0 && b.size() > 0 && a != b &&
         [g.prematch.teamAId,g.prematch.teamBId].toSet() == [a,b].toSet();
     }
+    function noCancellationResult(t,id,num) {
+      let legacy = 'match_' + string(num);
+      return !exists(resultPath(t,id)) && !exists(summaryPath(t,id)) &&
+        !exists(resultPath(t,legacy)) && !exists(summaryPath(t,legacy));
+    }
+    function cleanFirstGame(g) {
+      return g.gameNumber == 1 && !g.matchFinished && g.gamesWon == {'teamA':0,'teamB':0} &&
+        g.setResults == [] && g.lastSetResult == null && !g.thirdGameSwapPending && !g.thirdGameSwapDone;
+    }
+    function cancellation(t,p,g,id) {
+      let a = p.score.teamA;
+      let b = p.score.teamB;
+      return p.started && cleanFirstGame(p) && p.gameInitialStates.size() == 1 && p.gameInitialStates[0].gameNumber == 1 && a + b <= 5 &&
+        a is int && b is int && a >= 0 && b >= 0 &&
+        p.tournamentMatchNumber is int && p.tournamentMatchNumber > 0 && p.prematch.tournamentMatchId == id &&
+        p.preparationSessionId is string && g.preparationSessionId is string && g.preparationSessionId.size() > 0 && g.preparationSessionId.size() <= 250 &&
+        g.preparationSessionId != p.preparationSessionId && g.revision == p.revision + 1 &&
+        g.lastCancellationRevision == g.revision && !g.started && g.score == {'teamA':0,'teamB':0} &&
+        g.matchTiming == {'startTime':null,'endTime':null} && g.history == [] && g.rallyHistory == [] && g.gameInitialStates == [] &&
+        changed(p,g,['started','score','revision','lastCancellationRevision','matchStatus','matchTiming','preparationSessionId',
+          'history','rallyHistory','gameInitialStates','syncAuthorityEpoch']) && noCancellationResult(t,id,p.tournamentMatchNumber);
+    }
+    function sameSlots(a,b) {
+      return a == b || a == [{'name':b[0].name,'court':b[1].court},{'name':b[1].name,'court':b[0].court}];
+    }
+    function restart(p,g,id) {
+      let same = p.prematch == g.prematch;
+      let entry = g.gameInitialStates[0];
+      return g.matchStatus == 'live' && g.started == true &&
+        changed(p,g,['started','revision','matchStatus','matchTiming','gameInitialStates','syncAuthorityEpoch',
+          'matchConfig','server','gameFormat','players','prematch','teamInfo']) &&
+        g.players.keys().hasOnly(['teamA','teamB']) && g.gameInitialStates is list && g.gameInitialStates.size() == 1 &&
+        entry.matchId == id && entry.gameNumber == 1 && entry.score == p.score && entry.revision == g.revision &&
+        entry.timestamp is number && entry.court is int && g.matchTiming.startTime is number && g.matchTiming == {'startTime':g.matchTiming.startTime,'endTime':null} &&
+        g.gameFormat in [15,21] && g.teamInfo == (same ? p.teamInfo : {'teamA':p.teamInfo.teamB,'teamB':p.teamInfo.teamA}) &&
+        (same || swappedPreparation(g.prematch,p.prematch)) &&
+        sameSlots(g.players.teamA,same ? p.players.teamA : p.players.teamB) &&
+        sameSlots(g.players.teamB,same ? p.players.teamB : p.players.teamA);
+    }
     function validMatchState(t,old,next) {
-      let g = game(next);
-      let prior = game(old);
+      let g = next.gameState;
+      let prior = old.get('gameState',null) == null ? {} : old.gameState;
       let id = identity(g);
       let priorId = identity(prior);
       let status = prior.get('matchStatus','idle');
       let sameScope = priorId == id && prior.get('tournamentMatchNumber',null) == g.get('tournamentMatchNumber',null) &&
         prior.get('preparationSessionId',null) == g.get('preparationSessionId',null);
-      let oldAudio = audio(old);
-      let nextAudio = audio(next);
-      return g is map && next.tournamentId == t && g.get('tournamentId',t) == t &&
+      let oldAudio = old.get('audioAssignment',null);
+      let nextAudio = next.get('audioAssignment',null);
+      return next.tournamentId == t && g.get('tournamentId',t) == t &&
         next.revision is int && g.revision == next.revision && next.revision > old.get('revision',-1) &&
         g.matchStatus in ['live','paused','idle','finished'] &&
         (id == null ? g.matchStatus == 'idle' : scheduleTeams(g,getAfter(schedulePath(t,id)).data) && (priorId == id || !exists(resultPath(t,id)))) &&
         // Freeze logical identities and scope once started, including finished
         // match Undo. Court-side/player-position changes are independent.
-        (!(status in ['live','paused'] || (status == 'finished' && priorId == id)) ||
-          (g.matchStatus != 'idle' && g.tournamentMatchNumber is int && sameScope && prior.prematch == g.prematch)) &&
+        (status in ['live','paused'] && g.matchStatus == 'idle'
+          ? prior.revision == old.revision && cancellation(t,prior,g,id)
+          : !g.diff(prior).affectedKeys().hasAny(['lastCancellationRevision']) &&
+            (status == 'idle' && prior.get('lastCancellationRevision',-1) == prior.get('revision',-2)
+              ? sameScope && restart(prior,g,id)
+              : safeGameMetadata(g) && (!(status in ['live','paused'] || (status == 'finished' && priorId == id)) ||
+                (g.matchStatus != 'idle' && g.tournamentMatchNumber is int && sameScope && prior.prematch == g.prematch)))) &&
         (status != 'finished' || priorId == id ||
           (priorId != null && exists(resultPath(t,priorId)))) &&
-        (oldAudio == nextAudio ? (oldAudio.get('deviceId',null) == null || sameScope) :
-          (nextAudio.deviceId == null && validAudio(t,old,next)));
+        (oldAudio == nextAudio ? (sameScope || oldAudio == null || oldAudio.deviceId == null) :
+          (nextAudio == {'tournamentId':t,'scope':nextAudio.scope,'deviceId':null,'mode':null,
+            'authorityEpoch':null,'revision':oldAudio.revision + 1,'updatedBy':next.updatedBy,'updatedAt':request.time}));
     }
     function safePair(p) { let a = p.teamA; let b = p.teamB; return p.keys().hasOnly(['teamA','teamB']) && a is int && b is int && a >= 0 && b >= 0 && a <= 30 && b <= 30; }
     function safeName(s) { return s is string && s.size() <= 250; }
@@ -115,15 +160,16 @@ service cloud.firestore {
       let names = g.teamInfo;
       let server = g.server;
       let sides = g.courtSides;
-      return (g.score == prior.get('score',null) || safePair(g.score)) && (g.gamesWon == prior.get('gamesWon',null) || safePair(g.gamesWon)) && (g.setResults == prior.get('setResults',null) || safeSets(g.setResults)) &&
+      return ((g.score == {'teamA':0,'teamB':0} && g.gamesWon == g.score && g.setResults == []) ||
+          ((g.score == prior.get('score',null) || safePair(g.score)) && (g.gamesWon == prior.get('gamesWon',null) || safePair(g.gamesWon)) && (g.setResults == prior.get('setResults',null) || safeSets(g.setResults)))) &&
         (names == prior.get('teamInfo',null) || (names.keys().hasOnly(['teamA','teamB']) && safeName(names.teamA) && safeName(names.teamB))) &&
         (server == prior.get('server',null) || (server.keys().hasOnly(['team','playerIndex']) && server.team in ['teamA','teamB'] && server.playerIndex in [0,1])) &&
-        (sides == prior.get('courtSides',null) || (sides.keys().hasOnly(['left','right']) && sides.left in ['teamA','teamB'] && sides.right in ['teamA','teamB'] && sides.left != sides.right));
+        (sides == {'left':'teamA','right':'teamB'} || sides == {'left':'teamB','right':'teamA'});
     }
     // A previously validated whole team remains valid on either logical side.
     // Changed arrays still require full player validation.
     function safeProjectedTeam(p,prior) {
-      return p is list && p.size() == 2 && ((prior is map &&
+      return ((prior is map &&
         (p == prior.get('teamA',null) || p == prior.get('teamB',null))) || safeTeam(p));
     }
     function swappedPreparation(m,prior) {
@@ -137,7 +183,7 @@ service cloud.firestore {
       let oldPlayers = prior.get('players',null);
       let oldPrematch = prior.get('prematch',null);
       return (p == oldPlayers || (p.keys().hasOnly(['teamA','teamB']) &&
-        safeProjectedTeam(p.teamA,oldPlayers) && safeProjectedTeam(p.teamB,oldPlayers))) &&
+        (oldPlayers == null ? safeTeam(p.teamA) && safeTeam(p.teamB) : safeProjectedTeam(p.teamA,oldPlayers) && safeProjectedTeam(p.teamB,oldPlayers)))) &&
         (m == oldPrematch || swappedPreparation(m,oldPrematch) ||
           (m.keys().hasOnly(['matchId','tournamentMatchId','matchLabel','round','teamAId','teamBId']) &&
         (m.get('matchId',null) == null || safeName(m.matchId)) &&
@@ -176,35 +222,44 @@ service cloud.firestore {
     }
     function exactPublicFields(pg,g) {
       let difference = pg.diff(g);
-      return difference.changedKeys().size() == 0 && difference.addedKeys().hasOnly(['latestAnnouncement']);
+      return !difference.removedKeys().hasAny(['lastCancellationRevision','preparationSessionId','tournamentMatchNumber']) &&
+        difference.changedKeys().size() == 0 && difference.addedKeys().hasOnly(['latestAnnouncement']);
     }
     function projectionMatches(full,pub,prior) {
       let g = full.get('gameState',null);
       let pg = pub.gameState;
+      let a = pg == null ? null : pg.latestAnnouncement;
       // The mandatory companion private mutation checks all four stamps in
       // projectionStampMatches; repeating that test here spends expressions.
       return pub.keys().hasOnly(['gameState','revision','tournamentId','authority','audioAssignment']) &&
         (g == null ? pg == null : pg is map &&
-          pg.keys().hasOnly(['gameFormat','score','players','courtSides','server','gameNumber','gamesWon','setResults','started','matchFinished','teamInfo','prematch','matchTiming','matchStatus','tournamentMatchNumber','preparationSessionId','revision','latestAnnouncement']) &&
+          pg.keys().hasOnly(['gameFormat','score','players','courtSides','server','gameNumber','gamesWon','setResults','started','matchFinished','teamInfo','prematch','matchTiming','matchStatus','tournamentMatchNumber','preparationSessionId','lastCancellationRevision','revision','latestAnnouncement']) &&
           pg.keys().hasAll(['gameFormat','score','players','courtSides','server','gameNumber','gamesWon','setResults','started','matchFinished','teamInfo','prematch','matchTiming','matchStatus','revision','latestAnnouncement']) &&
-          safeCourt(pg,prior) && safeParticipants(pg,prior) && eventMatches(g,pg.latestAnnouncement) && exactPublicFields(pg,g) &&
-          (pg.latestAnnouncement == null || (pg.latestAnnouncement is map &&
-            pg.latestAnnouncement.keys().hasOnly(['key','timestamp','text','revision']) &&
-            pg.latestAnnouncement.key is string && pg.latestAnnouncement.key.size() < 200 &&
-            pg.latestAnnouncement.text is string && pg.latestAnnouncement.text.size() < 1000 &&
-            pg.latestAnnouncement.timestamp is number && pg.latestAnnouncement.revision is int && pg.latestAnnouncement.revision <= pg.revision)));
+          exactPublicFields(pg,g) &&
+          (g.matchStatus == 'idle' && g.get('lastCancellationRevision',-1) == g.revision
+            ? a == null && changed(prior,pg,['score','started','matchTiming','matchStatus','revision','lastCancellationRevision','preparationSessionId','latestAnnouncement'])
+            : safeCourt(pg,prior) &&
+            ((prior.get('lastCancellationRevision',-1) == prior.get('revision',-2) && prior.matchStatus == 'idle') || safeParticipants(pg,prior)) && eventMatches(g,a) &&
+          (a == null || (a is map &&
+            a.keys().hasOnly(['key','timestamp','text','revision']) &&
+            a.key is string && a.key.size() < 200 &&
+            a.text is string && a.text.size() < 1000 &&
+            a.timestamp is number && a.revision is int && a.revision <= pg.revision))));
     }
-    function liveWrite(t,old,next) {
-      let a = authOf(old);
-      let n = authOf(next);
+    function handoverAudio(t,old,next) {
       let oa = audio(old);
       let na = audio(next);
+      return (oa.get('mode',null) != 'primary' || oa.get('deviceId',null) == null || na.get('deviceId',null) == null) &&
+        (oa == na || (admin() && validAudio(t,old,next) && na.deviceId == null));
+    }
+    function liveWrite(t,old,next) {
+      let a = old.get('authority',null);
+      let n = next.get('authority',null);
       return next.keys().hasOnly(['gameState','revision','updatedAt','updatedBy','tournamentId','authority','audioAssignment']) &&
         (a != n ?
           changed(old,next,['tournamentId','authority','audioAssignment']) && handover(t,old,next) &&
-          (oa.get('mode',null) != 'primary' || oa.get('deviceId',null) == null || na.get('deviceId',null) == null) &&
-          (oa == na || (admin() && validAudio(t,old,next) && na.deviceId == null)) :
-          game(old) != game(next) ?
+          handoverAudio(t,old,next) :
+          old.get('gameState',null) != next.get('gameState',null) ?
             scoring(t,a) && changed(old,next,['gameState','revision','updatedAt','updatedBy','tournamentId','audioAssignment']) &&
             next.updatedBy == a.deviceId && next.gameState.syncAuthorityEpoch == a.epoch && next.updatedAt == request.time && validMatchState(t,old,next) :
             admin() && active(t) && changed(old,next,['audioAssignment']) && validAudio(t,old,next));
@@ -739,12 +794,13 @@ service cloud.firestore {
       match /live/current {
         allow read: if staff();
         allow create, update: if liveWrite(t,resource == null ? {} : resource.data,request.resource.data) &&
-          projectionStampMatches(request.resource.data,getAfter(publicPath(t)).data) &&
-          (request.resource.data.get('gameState',null) == null || (resource != null && game(resource.data) == game(request.resource.data)) || safeGameMetadata(game(request.resource.data)));
+          projectionStampMatches(request.resource.data,getAfter(publicPath(t)).data);
       }
       match /livePublic/current {
         allow read: if approved();
-        allow create, update: if staff() && (!exists(livePath(t)) || getAfter(livePath(t)).data != get(livePath(t)).data) &&
+        // A changed private companion is mandatory. Every liveWrite branch
+        // requires referee or admin, including initialization and handover.
+        allow create, update: if (!exists(livePath(t)) || getAfter(livePath(t)).data != get(livePath(t)).data) &&
           projectionMatches(getAfter(livePath(t)).data,request.resource.data,resource == null ? {} : game(resource.data));
       }
       match /matchResults/{id} {

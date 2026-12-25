@@ -1,3 +1,4 @@
+import { restartSetup } from "./matchCancellation.js";
 // Presentation policy only. Account roles and device authority remain enforced
 // independently by ScoreboardScreen and the Firestore rules.
 export function scoreboardViewFor(permissions, screen) {
@@ -19,7 +20,7 @@ export function liveErrorStatus(error) {
 }
 
 export function hasDisplayedMatch(game) {
-  return Boolean(game && (game.matchStatus !== "idle" || game.prematch?.tournamentMatchId || game.prematch?.matchId));
+  return Boolean(game && !restartSetup(game) && (game.matchStatus !== "idle" || game.prematch?.tournamentMatchId || game.prematch?.matchId));
 }
 
 export function readOnlyDescription(device, projectorView = false) {

@@ -11,6 +11,8 @@ export function createLatestStateSync({ write, onStatus = () => {} }) {
   let generation = 0;
 
   function getIdentity(snapshot) {
+    if (snapshot.lastCancellationRevision != null) return JSON.stringify([snapshot.tournamentId, snapshot.tournamentMatchNumber,
+      snapshot.prematch?.tournamentMatchId, snapshot.preparationSessionId, snapshot.lastCancellationRevision, snapshot.syncAuthorityEpoch]);
     return snapshot.identity || `${snapshot.tournamentMatchNumber}:${snapshot.prematch?.tournamentMatchId || snapshot.prematch?.matchId || snapshot.prematch?.matchLabel || "unselected"}`;
   }
 

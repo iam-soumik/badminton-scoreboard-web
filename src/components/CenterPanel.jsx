@@ -57,7 +57,7 @@ export default function CenterPanel({
 
       {/* 🔧 PREMATCH SECTION */}
       { !readOnly && deviceMode === "primary" && tournamentData && game.matchStatus === "idle" && (
-        <PrematchPanel game={game} canManageMatch={canPrepareMatch} tournamentData={tournamentData} />
+        <PrematchPanel onStartGame={onStartGame} game={game} canManageMatch={canPrepareMatch} tournamentData={tournamentData} />
       )}
 
       {/* 🏆 SET GRID */}

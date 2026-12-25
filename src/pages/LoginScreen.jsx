@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../firebase/auth";
 import { registrationFieldErrors } from "../utils/accountPolicy.js";
+import { requestPasswordReset } from "../utils/passwordReset.js";
 import { registerAccount } from "../firebase/accountRegistration";
 import "./AccountScreens.css";
 
@@ -63,10 +64,10 @@ export default function LoginScreen({ footer } = {}) {
         await registerAccount(auth, { name, email, password, confirmation });
         resetValidation();
       } else if (mode === "reset") {
-        try { await sendPasswordResetEmail(auth, email.trim()); }
-        catch (error) { if (!["auth/user-not-found", "auth/invalid-credential"].includes(error.code)) throw error; }
+        const result = await requestPasswordReset(auth, email, sendPasswordResetEmail);
         resetValidation();
-        setMessage(feedback("If this email can receive a reset link, Firebase will send password reset instructions.", "success"));
+        setMessage(result);
+        if (result.field) focusField(submittedForm, result.field);
       } else { await signInWithEmailAndPassword(auth, email.trim(), password); resetValidation(); }
     } catch (error) {
       const messages = { "auth/email-already-in-use": "Unable to register. Try signing in or resetting your password.", "auth/invalid-credential": "Sign-in failed. Check your email and password.", "auth/network-request-failed": "Connection failed. Check your network and try again.", "auth/too-many-requests": "Too many requests. Please try later.", "auth/user-disabled": "This sign-in is disabled. Contact an Admin.", "auth/invalid-email": "Enter a valid email address." };

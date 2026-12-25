@@ -1,6 +1,6 @@
 import { newestAnnouncement } from "./audioManagement.js";
 
-export const PUBLIC_GAME_FIELDS = ["gameFormat", "score", "players", "courtSides", "server", "gameNumber", "gamesWon", "setResults", "started", "matchFinished", "teamInfo", "prematch", "matchTiming", "matchStatus", "tournamentMatchNumber", "preparationSessionId", "revision"];
+export const PUBLIC_GAME_FIELDS = ["gameFormat", "score", "players", "courtSides", "server", "gameNumber", "gamesWon", "setResults", "started", "matchFinished", "teamInfo", "prematch", "matchTiming", "matchStatus", "tournamentMatchNumber", "preparationSessionId", "lastCancellationRevision", "revision"];
 export const PUBLIC_RESULT_FIELDS = ["matchNumber", "matchId", "tournamentMatchId", "matchLabel", "round", "teamAId", "teamAName", "teamBId", "teamBName", "winnerTeamId", "winnerTeamName", "winner", "gamesWon", "setResults", "durationSeconds", "gameFormat", "completedAt", "createdAt", "timestamp", "tournamentId", "resultDocumentId"];
 const pick = (value, fields) => Object.fromEntries(fields.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 export function projectLive(data) {

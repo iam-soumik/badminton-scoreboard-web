@@ -657,3 +657,142 @@ test("optional device nickname has no pristine field error; failed rename retain
   c=current(); c.onEdit(); c=current(); c.onNicknameChange(""); c=current(); assert.equal(c.message,null); c.onCancel(); c=current(); assert.equal(c.editing,false); assert.equal(c.message,null); assert.equal(writes,2);
   c.onEdit(); c=current(); c.onNicknameChange(""); reject=false; c=current(); await c.onSave(); c=current(); assert.equal(c.editing,false); assert.equal(c.message.severity,"success"); assert.equal(writes,3);
 });
+
+test("10N-B1 public reset validates, locks submissions and conceals account status and raw errors", async () => {
+  const h = harness(["reset", "invalid"]);
+  let calls = 0, reject;
+  const login = load("../pages/LoginScreen.jsx", {
+    react: h.react, "../utils/useUpdateGate": bypass, "../firebase/auth": { auth: {} },
+    "firebase/auth": { signInWithEmailAndPassword: fail, sendPasswordResetEmail: () => {
+      calls++;
+      return new Promise((_, no) => { reject = no; });
+    } }, "../firebase/accountRegistration": { registerAccount: fail },
+  });
+  await submit(h.render(login));
+  assert.equal(calls, 0);
+  messageFor(html(h.render(login)), "login-error-email");
+  field(h.render(login), "email").props.onChange(event("email", "court@example.test"));
+  for (const [code, expected] of [
+    ["user-disabled", /Firebase will send/], ["user-not-found", /Firebase will send/],
+    ["invalid-credential", /Firebase will send/], ["too-many-requests", /Please try later/],
+    ["network-request-failed", /Connection failed/], ["unknown", /Unable to request/],
+  ]) {
+    const before = calls;
+    const pending = submit(h.render(login));
+    await submit(h.render(login));
+    assert.equal(calls, before + 1);
+    assert.match(html(h.render(login)), /Please wait/);
+    reject({ code: "auth/" + code, message: "secret details" });
+    await pending;
+    const markup = html(h.render(login));
+    assert.match(markup, expected);
+    assert.doesNotMatch(markup, /secret details|sign-in is disabled|Please wait/);
+  }
+});
+
+test("10N-B1 profile reset confirms only the verified session and prevents duplicate requests", async () => {
+  const h = harness(), calls = [];
+  const user = Object.freeze({ uid: "me", emailVerified: true, email: "court@example.test" });
+  const auth = { currentUser: user };
+  let finish;
+  const menu = load("../pages/MainMenu.jsx", {
+    react: h.react, "../utils/useUpdateGate": bypass, "../firebase/auth": { auth },
+    "../utils/rolePolicy": rolePolicy, "../components/ActiveTournamentBanner": empty, "../components/UiIcon": empty,
+    "firebase/auth": { signOut: fail, sendPasswordResetEmail: (session, email) => {
+      assert.equal(session, auth);
+      calls.push(email);
+      return new Promise(resolve => { finish = resolve; });
+    } },
+  });
+  const render = (permissions = rolePolicy.permissionsFor(["viewer"])) => h.render(menu, { user, permissions });
+  const reset = () => node(render(), n => n.props.children === "Reset Password");
+  for (const record of [null, {roles:["admin"],disabled:true}, {roles:["viewer"],deleted:true}]) {
+    assert.doesNotMatch(html(render(rolePolicy.permissionsFor(rolePolicy.resolveRoles(record)))), /Reset Password/);
+  }
+  for (const current of [null, {...user, uid:"other"}, {...user, emailVerified:false}, {...user, email:"other@example.test"}]) {
+    auth.currentUser = current;
+    assert.ok(reset().props.disabled);
+    await reset().props.onClick();
+  }
+  auth.currentUser = user;
+  const previous = globalThis.window;
+  try {
+    globalThis.window = { confirm: message => { assert.ok(message.includes(user.email)); return false; } };
+    await reset().props.onClick();
+    globalThis.window.confirm = () => { auth.currentUser = null; return true; };
+    await reset().props.onClick();
+    assert.match(html(render()), /Account changed/);
+    assert.deepEqual(calls, []);
+    auth.currentUser = user;
+    globalThis.window.confirm = () => true;
+    const button = reset();
+    const pending = button.props.onClick();
+    await button.props.onClick();
+    assert.deepEqual(calls, [user.email]);
+    assert.match(html(render()), /Requesting email/);
+    finish();
+    await pending;
+    assert.match(html(render()), /Firebase will send/);
+    assert.equal(reset().props.disabled, false);
+  } finally {
+    if (previous === undefined) delete globalThis.window; else globalThis.window = previous;
+  }
+});
+
+test("start review requires verification, Back and dismissal leave setup untouched, submit once",()=>{
+  const h=harness(), component=load("./MatchReview.jsx",{react:h.react});
+  const engine=createScoringEngine();
+  const before=engine.getState();
+  let back=0, confirmed=0;
+  const props={details:{court:[],points:15,number:1},onBack:()=>back++,onConfirm:()=>{confirmed++;engine.startMatch();}};
+  const render=()=>h.render(component,props);
+  const submitButton=root=>node(root,n=>n.props.children==="Confirm & Start");
+  const root=render();
+  assert.ok(submitButton(root).props.disabled);
+  submitButton(root).props.onClick();
+  node(root,n=>n.props.children==="Back to Edit").props.onClick();
+  root.props.onCancel();
+  assert.equal(back,2);
+  assert.deepEqual(engine.getState(),before);
+  node(root,n=>n.type==="input").props.onChange({target:{checked:true}});
+  const button=submitButton(render());
+  assert.equal(button.props.disabled,false);
+  button.props.onClick(); button.props.onClick();
+  assert.equal(confirmed,1);
+  assert.equal(engine.getState().gameInitialStates.length,1);
+});
+
+test("cancellation modal offers Keep Match and only submits explicitly",()=>{
+  const h=harness(), component=load("./MatchReview.jsx",{react:h.react});
+  let back=0, cancelled=0;
+  const root=h.render(component,{onBack:()=>back++,onConfirm:()=>cancelled++});
+  assert.match(html(root),/Cancel current match/);
+  node(root,n=>n.props.children==="Keep Match").props.onClick();
+  assert.equal(back,1); assert.equal(cancelled,0);
+  const cancel=node(root,n=>n.props.children==="Cancel Match");
+  cancel.props.onClick(); cancel.props.onClick();
+  assert.equal(cancelled,1);
+});
+
+test("Start Match requests review from verified cache only, including a locked restart", t=>{
+  const h=harness(), e=createScoringEngine();
+  const teams=rosterFor(8).map(team=>({...team,players:[team.id+"A",team.id+"B"]}));
+  const snapshot={teams:{records:teams,status:"ready"},matches:{records:[matchFor("QF1","QF","t1","t2")],status:"ready"},results:{records:[],status:"ready"}};
+  e.loadPrematchData({matchId:"QF1",matchLabel:"QF1",round:"QF",teamAId:"t1",teamBId:"t2",
+    teamA:{name:teams[0].teamName,players:teams[0].players},teamB:{name:teams[1].teamName,players:teams[1].players}});
+  const component=load("./PrematchPanel.jsx",{react:h.react,"react-redux":{useDispatch:()=>fail,useStore:()=>({getState:()=>({game:e.getState()})})},
+    "./GuideHelp.js":empty,"../utils/tournament":{useActiveTournament:()=>tournament},"../redux/gameSlice":{}});
+  Object.defineProperty(globalThis.navigator,"onLine",{value:true,configurable:true});
+  t.after(()=>{delete globalThis.navigator.onLine;});
+  let opened=0;
+  for(const restartLocked of [false,true]) {
+    if (restartLocked) e.setFullState({...e.getState(),lastCancellationRevision:e.getState().revision});
+    const game=e.getState();
+    const root=h.render(component,{game,tournamentData:{data:snapshot,cache:{read:()=>snapshot,refresh:fail},restartLocked},
+      onStartGame:()=>opened++},true);
+    assert.equal(select(root,"Select Match").props.disabled,restartLocked);
+    node(root,n=>n.props.children==="Start Match").props.onClick();
+    assert.deepEqual(e.getState(),game);
+  }
+  assert.equal(opened,2);
+});

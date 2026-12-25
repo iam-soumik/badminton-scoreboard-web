@@ -4,6 +4,12 @@ const [QUICK, OPERATE, EMERGENCY, TROUBLE] = GUIDE_CATEGORIES;
 const refereeModes = ["primary", "active", "standby"];
 export const GUIDE_CONTENT = [
   {
+    id: "password-reset", category: TROUBLE, title: "Reset your password", screen: "menu", keywords: ["forgot password", "login", "email", "sign in"],
+    description: "Request a reset email for your own account.", path: "Home → Signed-in account → Reset Password",
+    steps: ["Finish scoring and confirm synchronization first. Choose Reset Password and confirm your verified address.", "If signed out or the profile action is unavailable, choose Forgot Password at login and enter your registered email.", "Follow the instructions in your inbox. Sign in again if prompted and check your device and recovery status."],
+    warnings: ["Keep reset links private. Changing a password does not approve registration, restore access or change roles."]
+  },
+  {
     id: "navigation-protection", category: OPERATE, title: "Back, refresh and closing the application", screen: "guide", keywords: ["back", "cancel", "reload", "close", "unsaved"],
     description: "Avoid accidental navigation while working.",
     steps: ["Use the screen Back button. Select Cancel to stay on the current screen without changing data, or Go Back to return to the menu.", "Review any displayed warnings before leaving; finish critical work and wait for acknowledgement first.", "Browser or Android Back may show the same confirmation when supported; critical reload/close uses the browser native warning where available."],
@@ -19,7 +25,7 @@ export const GUIDE_CONTENT = [
   {
     id: "quick-referee-primary", category: QUICK, title: "Primary Referee quick start", screen: "scoreboard", permission: "referee", modes: ["primary"], keywords: ["setup", "first match", "start"],
     description: "Prepare the assigned scoring device.", path: "Home → Scoreboard", prerequisites: "Approved Referee, verified Primary authority, recovery lock and tournament.",
-    steps: ["Open Scoreboard from Home to select Pull Latest Match State, review and select Confirm Restored State when required.", "Wait for Primary ready for scoring and verified tournament data. Resolve local recovery first if blocked.", "In Prematch Setup select an eligible match, verify format, first serve, players and court sides, then Start Match.", "Record rallies with the correct +1, confirm game results and explicitly Start Game 2 or Start Game 3.", "When a team wins two games, wait for the result and live state acknowledgement before New Match."],
+    steps: ["Open Scoreboard from Home to select Pull Latest Match State, review and select Confirm Restored State when required.", "Wait for Primary ready for scoring and verified tournament data. Resolve local recovery first if blocked.", "In Prematch Setup select an eligible match, verify format, first serve, players and court sides, then Start Match, verify the review and select Confirm & Start.", "Record rallies with the correct +1, confirm game results and review and confirm Start Game 2 or Start Game 3.", "When a team wins two games, wait for the result and live state acknowledgement before New Match."],
     warnings: ["Do not start another match or transfer control while scores or results remain unresolved."]
   },
   {
@@ -87,7 +93,7 @@ export const GUIDE_CONTENT = [
   {
     id: "prematch", category: OPERATE, title: "Prematch Setup", screen: "scoreboard", permission: "referee", modes: ["primary"], keywords: ["select match", "first serve", "swap teams", "start match", "format"],
     description: "Prepare an eligible match before the first rally.", path: "Home → Scoreboard → Prematch Setup", prerequisites: "Primary ready, verified tournament data, online and prior result resolved.",
-    steps: ["Choose Select Match and confirm loading; verify both teams and players.", "Review Match Game Format; confirm explicitly if it differs from tournament format.", "In First Serve choose Serving Team. Use Swap for player positioning and Swap Teams for team sides before starting.", "Verify court, players, right-court server and 0–0. Choose Start Match; Game 1 starts immediately."],
+    steps: ["Choose Select Match and confirm loading; verify both teams and players.", "Review Match Game Format; confirm explicitly if it differs from tournament format.", "In First Serve choose Serving Team. Use Swap for player positioning and Swap Teams for team sides before starting.", "Verify court, players, right-court server and 0–0. Choose Start Match. Review the court, server, receiver and format. Choose Back to Edit or check the verification box and select Confirm & Start."],
     warnings: ["Only eligible pending current-round matches can be selected. Do not start stale or wrongly prepared data."],
     troubleshooting: ["Complete Pull/recovery, check tournament and prior result; use Refresh Tournament Data and wait for verification if needed."]
   },
@@ -98,9 +104,9 @@ export const GUIDE_CONTENT = [
     warnings: ["Check which team occupies each visual side. The engine calculates rotation automatically."]
   },
   {
-    id: "scoring", category: OPERATE, title: "Scoreboard scoring, Undo and court changes", screen: "scoreboard", permission: "referee", modes: ["primary"], keywords: ["+1", "undo", "pause", "resume", "start game", "history"],
+    id: "scoring", category: OPERATE, title: "Scoreboard scoring, Undo and court changes", screen: "scoreboard", permission: "referee", modes: ["primary"], keywords: ["+1", "undo", "pause", "resume", "start game", "history", "cancel match", "check cancellation"],
     description: "Record rallies and correct mistakes.", path: "Home → Scoreboard", prerequisites: "Verified Primary, completed Pull and recovery, live started game.",
-    steps: ["Press +1 on the visual side of the rally winner. Check score and serving-player indicator.", "For a wrong rally use Undo; check restored score, server, positions and history before re-entering.", "Use Pause for interruption, Resume before scoring again, and History to inspect rallies.", "At deciding-game Court Change, change physical sides then select OK. If the triggering rally was wrong, choose Undo instead.", "Review SET RESULT and select OK. Before the next game use Swap if needed and verify the previous game winner's right-court server. Select Start Game 2 or Start Game 3."],
+    steps: ["Press +1 on the visual side of the rally winner. Check score and serving-player indicator.", "For a wrong rally use Undo; check restored score, server, positions and history before re-entering.", "Use Pause for interruption, Resume before scoring again, and History to inspect rallies.", "At deciding-game Court Change, change physical sides then select OK. If the triggering rally was wrong, choose Undo instead.", "Review SET RESULT and select OK. Before the next game use Swap if needed and verify the previous game winner's right-court server. Select Start Game 2 or Start Game 3 and verify the court before Confirm & Start.", "To correct early setup, wait for sync and select Cancel Match below the court. Confirm only in live or paused Game 1 at five combined points or fewer. A synchronized Undo can restore eligibility. After acknowledgement correct the same match and confirm a fresh start at zero. If interrupted, reconnect and choose Check cancellation. Keep browser storage intact."],
     warnings: ["Do not score during pause, before game start, after completion or while court-change confirmation is pending. Completion Undo may require result removal and recompletion."],
     troubleshooting: ["If controls are disabled check game state, Primary and recovery restrictions; never bypass them."]
   },

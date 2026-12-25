@@ -1,0 +1,15 @@
+.match-review { width: min(94vw, 36rem); max-height: 92dvh; padding: 0; border: none; border-radius: 1rem; color: #152337; background: white; overflow-wrap: anywhere; }
+.match-review::backdrop { background: #071626bb; }
+.match-review > div { padding: clamp(14px, 3vw, 26px); }
+.match-review h2 { margin: 0; }
+.review-court { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; text-align: center; }
+.review-court section { display: grid; grid-template-rows: auto 1fr 1fr; min-width: 0; gap: 2px; }
+.review-court strong { padding: 8px; background: #e7eff5; }
+.review-court section > div { display: grid; align-content: center; background: #086456; color: white; padding: 12px 4px; }
+.review-court b { color: #ffed95; }
+.match-review footer, .cancel-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 18px; justify-content: space-between; }
+.match-review button, .cancel-controls button { padding: 10px 14px; border: none; border-radius: 8px; background: #e7eff5; color: #152337; }
+.match-review .confirm-start { background: #086456; color: white; }
+.match-review .cancel-match, .cancel-controls .cancel-match { background: #a01d32; color: white; }
+.match-review button:disabled, .cancel-controls button:disabled { opacity: .55; }
+.cancel-controls { padding: 12px; border-top: 1px solid #8995a6; }

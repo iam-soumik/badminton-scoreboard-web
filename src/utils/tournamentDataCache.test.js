@@ -1,3 +1,4 @@
+import { startReview } from "./startReview.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTournamentDataCache, ALL_TOURNAMENT_DATA, TEAM_DATA, compactResult, tournamentDataReady } from "./tournamentDataCache.js";
@@ -220,7 +221,8 @@ test("7 actual Prematch handlers select from the cache, reject stale Start and n
     return require(name);
   };
   new Function("require","module","exports",code)(mockRequire,module,module.exports);
-  const render=(allowed=true)=>{const wrapper=module.exports.default({game:e.getState(),canManageMatch:allowed,tournamentData:{cache:f.cache,data:f.data()}}); return wrapper.type(wrapper.props);};
+  let reviewed = false;
+  const render=(allowed=true)=>{const wrapper=module.exports.default({game:e.getState(),canManageMatch:allowed,onStartGame:()=>{reviewed=true;},tournamentData:{cache:f.cache,data:f.data()}}); return wrapper.type(wrapper.props);};
   const find=(node,predicate)=>{
     if(Array.isArray(node)) return node.map(n=>find(n,predicate)).find(Boolean);
     if(!node || typeof node!=="object") return null;
@@ -233,8 +235,24 @@ test("7 actual Prematch handlers select from the cache, reject stale Start and n
     select.props.onChange({target:{value:"sf1"}}); assert.deepEqual(actions,["load"]);
     let start=find(render(),n=>n.props?.className==="start-match-btn"); assert.ok(start);
     f.emit("teams",teams,false); start.props.onClick(); assert.deepEqual(actions,["load"]);
+    assert.equal(reviewed,false);
     f.seed(); start=find(render(false),n=>n.props?.className==="start-match-btn"); assert.ok(start.props.disabled); start.props.onClick(); assert.deepEqual(actions,["load"]);
+    assert.equal(reviewed,false);
     start=find(render(),n=>n.props?.className==="start-match-btn"); start.props.onClick();
+    assert.equal(reviewed,true);
+    assert.deepEqual(actions,["load"]);
+    assert.equal(e.getState().started,false);
+    const reviewModule={exports:{}};
+    const jsx=readFileSync(new URL("../components/MatchReview.jsx",import.meta.url),"utf8");
+    const reviewCode=transformSync(jsx,{loader:"jsx",jsx:"automatic",format:"cjs"}).code;
+    let checked=false;
+    const react={useEffect:()=>{},useRef:value=>({current:value}),useState:()=>[checked,value=>{checked=value;}]};
+    new Function("require","module","exports",reviewCode)(name=>name==="react"?react:
+      name.endsWith(".css")?{}:mockRequire(name),reviewModule,reviewModule.exports);
+    const popup=()=>reviewModule.exports.default({details:startReview(e.getState(),tournament,f.data()),
+      onConfirm:()=>dispatch({type:"start"})});
+    find(popup(),n=>n.type==="input").props.onChange({target:{checked:true}});
+    find(popup(),n=>n.props?.children==="Confirm & Start").props.onClick();
     assert.deepEqual(actions,["load","start"]); assert.equal(f.calls.length,3);
   } finally { if(previous===undefined) delete globalThis.window; else globalThis.window=previous; }
 });

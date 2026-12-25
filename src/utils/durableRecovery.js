@@ -31,7 +31,7 @@ export function stateToken(game) {
   if (game && Object.isFrozen(game)) frozenTokens.set(game, token);
   return token;
 }
-export const unresolved = record => Boolean(record && (record.schema !== RECOVERY_SCHEMA || !record.game || record.pendingLive || record.resultOperation));
+export const unresolved = record => Boolean(record && (record.schema !== RECOVERY_SCHEMA || !record.game || record.pendingCancellation || record.pendingLive || record.resultOperation));
 export function resultIntent(type, id, epoch, expectation) {
   return { type, id, expected: expectation, operationId: sha256(canonical([type, id, epoch, expectation])) };
 }
@@ -48,7 +48,9 @@ export function inspectRecovery(record, { remote, authority, device, scope, veri
       !pullConfirmed || (authority.tournamentId && authority.tournamentId !== scope.tournamentId) ||
       (device.authorityTournamentId && device.authorityTournamentId !== scope.tournamentId) ||
       (device.userId && device.userId !== scope.userId)) return "authority-conflict";
+  if (record.pendingCancellation) return "cancellation";
   const token = stateToken(remote);
+  if (record.game.lastCancellationRevision !== remote?.lastCancellationRevision) return "conflict";
   if (token === stateToken(record.game)) return "equal";
   if (remote && Number(remote.revision) >= Number(record.game.revision)) return "conflict";
   if (token === record.baseline || token === record.inFlight) return "resume";
@@ -119,24 +121,43 @@ export function createRecoveryJournal(scope, { storage = recoveryStorage, onStat
     setStatusListener(listener) { statusListener = listener; notify(); },
     get: () => record, generation: () => generation, flush,
     updateBlocked: () => Boolean(dirty || running || failure || unresolved(record) || record?.inFlight),
+    beginCancellation(session) {
+      if (!session || !record || dirty || running || failure || unresolved(record) || record.inFlight ||
+          record.baseline !== stateToken(record.game)) throw Error("Wait for synchronization and local recovery.");
+      generation++;
+      change({ ...record, pendingCancellation: { previous: record.baseline, session } });
+      return record;
+    },
+    async resolveCancellation(expected, game, epoch) {
+      if (!expected?.pendingCancellation || expected !== record) throw Error("Cancellation record changed.");
+      const next = { ...record, game, epoch, identity: matchIdentity(game), baseline: stateToken(game),
+        baselineRevision: game.revision, pendingCancellation: null };
+      await flush();
+      if (record !== expected) throw Error("Cancellation record changed.");
+      await storage.put(next);
+      generation++;
+      record = next;
+      notify();
+    },
     initialize(game, epoch, remote = game, clean = false) {
+      if (record?.pendingCancellation) return;
       generation++;
       change({ schema: RECOVERY_SCHEMA, key, scope, epoch: Number(epoch), game,
         identity: matchIdentity(game), baseline: stateToken(remote), baselineRevision: remote?.revision ?? null, inFlight: null,
         pendingLive: !clean && stateToken(game) !== stateToken(remote), resultOperation: null });
     },
     capture(game, resultOperation = record?.resultOperation) {
-      if (!record || (stateToken(game) === stateToken(record.game) && resultOperation === record.resultOperation)) return;
+      if (!record || record.pendingCancellation || (stateToken(game) === stateToken(record.game) && resultOperation === record.resultOperation)) return;
       change({ ...record, game, identity: matchIdentity(game), pendingLive: stateToken(game) !== record.baseline, resultOperation: resultOperation || null });
     },
-    markSending(game) { if (record && record.inFlight !== stateToken(game)) change({ ...record, inFlight: stateToken(game) }); },
+    markSending(game) { if (record && !record.pendingCancellation && record.inFlight !== stateToken(game)) change({ ...record, inFlight: stateToken(game) }); },
     acknowledge(game, expectedGeneration = generation) {
-      if (!record || expectedGeneration !== generation) return;
+      if (!record || record.pendingCancellation || expectedGeneration !== generation) return;
       const baseline = stateToken(game);
       change({ ...record, baseline, baselineRevision: game?.revision ?? null, inFlight: null, pendingLive: stateToken(record.game) !== baseline });
     },
-    setResult(operation, expectedGeneration = generation) { if (record && expectedGeneration === generation) change({ ...record, resultOperation: operation }); },
-    discard() { generation++; change(null); return flush(); },
+    setResult(operation, expectedGeneration = generation) { if (record && !record.pendingCancellation && expectedGeneration === generation) change({ ...record, resultOperation: operation }); },
+    discard() { if (record?.pendingCancellation) throw Error("Resolve cancellation online first."); generation++; change(null); return flush(); },
   };
 }
 export function getRecoveryJournal(scope, onStatus = () => {}) {

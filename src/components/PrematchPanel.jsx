@@ -3,7 +3,7 @@ import { useState } from "react";
 import GuideHelp from "./GuideHelp.js";
 import { useDispatch, useStore } from "react-redux";
 import { useActiveTournament } from "../utils/tournament";
-import { loadPrematch, setFirstServerTeam, startMatch, swapTeams } from "../redux/gameSlice";
+import { loadPrematch, setFirstServerTeam, swapTeams } from "../redux/gameSlice";
 import { getStartingRoundIssue, getActiveTournamentRound, getFinalConflict, getMatchDisplayLabel, getSelectableMatches, getTournamentMatchRound, isMatchCompleted, isMatchReady } from "../utils/utility";
 import { tournamentDataReady } from "../utils/tournamentDataCache";
 import { getConfirmedPrematchOptions, getPrematchPayload, isPreparedMatchEligible } from "../utils/prematchData";
@@ -13,7 +13,7 @@ export default function PrematchPanel(props) {
   return tournament?.id ? <TournamentPrematchPanel key={tournament.id} activeTournament={tournament} {...props} /> : null;
 }
 
-function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament, tournamentData }) {
+function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament, tournamentData, onStartGame }) {
   const dispatch = useDispatch();
   const store = useStore();
   const [selectionError, setSelectionError] = useState("");
@@ -36,7 +36,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
 
   function handleSelect(matchId) {
     setSelectionError("");
-    if (globalThis.navigator?.onLine === false || !matchId || !canManageMatch || !ready || store.getState().game.matchStatus !== "idle") return;
+    if (globalThis.navigator?.onLine === false || !matchId || tournamentData.restartLocked || !canManageMatch || !ready || store.getState().game.matchStatus !== "idle") return;
     const payload = getPrematchPayload(cache.read(activeTournament.id), activeTournament, matchId);
     if (!payload) { setSelectionError("Match data changed. Select an eligible match again."); return; }
     if (!window.confirm("Load this match? Current setup will be replaced.")) return;
@@ -52,7 +52,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
       setSelectionError("Match data is not current or the selected match is no longer eligible. Refresh or select the match again.");
       return;
     }
-    dispatch(startMatch());
+    onStartGame();
   }
 
   return (
@@ -68,7 +68,7 @@ function TournamentPrematchPanel({ game, canManageMatch = true, activeTournament
                 aria-label="Select Match" {...fieldAttributes("prematch-selection-error", Boolean(selectionError))}
                 value={selectedMatchIsSelectable ? game.prematch.matchId : ""}
                 onChange={(e) => handleSelect(e.target.value)}
-                disabled={!canManageMatch || !ready || selectableMatches.length === 0}
+                disabled={tournamentData.restartLocked || !canManageMatch || !ready || selectableMatches.length === 0}
               >
                 <option value="">
                   {loadingTournamentData ? "Loading matches..." : !ready ? "Waiting for verified tournament data" : "-- Select Match --"}

@@ -845,6 +845,7 @@ button:hover {
   border-radius: 12px;
   background: var(--ui-surface-alt);
 }
+.menu-profile .profile-reset { background: #c1dcf5; color: #192b30; }
 .profile-identity { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 175px; }
 .profile-avatar { display: grid; place-items: center; background: #A8C9B4; color: #192b30; border-radius: 50%; width: 42px; height: 42px; flex: 0 0 42px; font-weight: 700; }
 .profile-name { min-width: 0; overflow-wrap: anywhere; font-size: 15px; }

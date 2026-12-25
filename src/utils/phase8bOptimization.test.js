@@ -1,3 +1,4 @@
+import * as cancellation from "./matchCancellation.js";
 import * as handoverGuidance from "../components/PrimaryHandoverGuidance.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -111,6 +112,7 @@ test("actual ScoreboardScreen renders passive Standby instead of stale court and
     "react":react,"react-redux":{useSelector:selector=>selector({game}),useDispatch:()=>()=>{}},
     "../utils/tournament":{useActiveTournament:()=>tournament,useActiveTournamentError:()=>null},
     "../utils/device":{getDeviceId:()=>"standby-device"},"../utils/useMatchAudio":{useMatchAudio:()=>({selected:false,receive(){},invalidate(){}})},
+    "../utils/matchCancellation":cancellation,
     "../utils/liveMatchListener":listenerPolicy,"../utils/tournamentDataCache":cacheUtils,"../utils/durableRecovery":recovery,
     "../utils/deviceAuthority":deviceAuthority,"../utils/pullStage":pullStage,"../utils/scoreboardView":scoreboardView,
     "../utils/useUpdateGate":updateHooks,"../utils/updateSafety":updateSafety,

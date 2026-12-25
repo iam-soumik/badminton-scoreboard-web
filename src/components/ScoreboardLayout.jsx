@@ -56,7 +56,7 @@ export default function ScoreboardLayout({
     ? Math.max(0, Math.floor((durationEnd - game.matchTiming.startTime) / 1000))
     : 0);
 
-  const serverName = game.teamInfo[game.server.team];
+  const serverName = game.teamInfo[game.matchStatus === "idle" ? game.matchConfig?.firstServerTeam ?? game.server.team : game.server.team];
   const canControl = !readOnly && canScore;
   const scoringEnabled = canControl &&
     game.matchStatus === "live" &&

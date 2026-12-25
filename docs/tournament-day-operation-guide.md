@@ -2,6 +2,21 @@
 
 **Planning document only. No production tournaments were created.** Use actual authorized accounts, tournament configuration, manual acceptance and release approval. This plan assumes 15-point best-of-three (format remains configurable in the app). The actual times must be confirmed with the organizer.
 
+## Account recovery
+
+Use **Forgot Password** at login with the registered address. Approved users can also select **Reset Password** in the Home profile and confirm the verified email. The login response does not confirm account existence. Check the inbox and spam folder. Never share the link.
+
+Change passwords between matches after confirming score, result and local recovery status. Sign in again if prompted. Verify the account and assigned device, then follow any required Pull and recovery prompts. Preserve browser storage. A reset does not grant application access or change roles.
+
+## Verify starts and correct an early setup
+
+Use these controls only after the coordinated B2/B4 release. All operational devices must run the approved build. Verify the active tournament, Primary device, mandatory Pull and confirmation. Keep the scoring tab connected.
+
+1. In Prematch choose the scheduled match. Set sides, player positions, serving team and format. **Start Match** opens a review. Read the visual left and right sides from the scoreboard, check the four names, diagonal server and receiver and any format override. Use **Back to Edit** to correct mistakes. Check verification and select **Confirm & Start** only when ready. Verify again before Games 2 and 3. The previous game winner serves.
+2. Use Undo for a wrong rally. For incorrect setup in live or paused Game 1, wait for local and cloud acknowledgement. At a current combined score of five or fewer with no game or result completed, the owning Primary can use **Cancel Match** below the court. An acknowledged Undo can restore eligibility. **Keep Match** leaves play intact.
+3. Confirm cancellation only to discard the current attempt. Wait for acknowledgement, the waiting display and the same fixture in Prematch. Correct positions, first serve and format, then review and confirm again. Verify a fresh timer and one 0-0 start before scoring. No winner advances.
+4. If interrupted, preserve the browser and its storage. Reconnect in the original account and device, open Scoreboard and select **Check cancellation**. Retry only when the server still shows the original attempt and cancellation remains intended. Resolve any Primary reassignment and mandatory Pull. Escalate persistent conflicts to the organizer. Never clear the journal or enter the same match on another device to bypass the lock.
+
 ## Planned workload and devices
 
 | Event | Dates (IST) | Teams | Knockout matches | Planned format |
