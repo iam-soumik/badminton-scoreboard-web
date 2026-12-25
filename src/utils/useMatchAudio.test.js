@@ -171,7 +171,7 @@ test("10L Test Audio and voice selection are local, never play while muted or be
     assert.equal(audio.voicePreference.select("test-local"),true);
     audio.initialize(); assert.equal(f.render().initialized,false); assert.equal(f.render().activating,true);
     assert.equal(f.start().initialized,true); f.finish();
-    f.render().test(); assert.deepEqual(f.spoken,["Audio initialized.","This is an audio test."]);
+    f.render().test(); assert.deepEqual(f.spoken,["Audio initialized.","This is a test announcement. Audio is working correctly."]);
     assert.deepEqual(f.spokenVoices,["test-local","test-local"]);
     f.finish(); f.deliver(f.snapshot(1)); assert.equal(f.spoken.length,2);
     f.render().toggle(); f.render().test(); assert.equal(f.spoken.length,2); assert.equal(f.reads,0);

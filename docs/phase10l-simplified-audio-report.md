@@ -1,5 +1,7 @@
 # Phase 10L â€” Simplified device-level audio implementation report
 
+> **Superseded requirement.** Phase 10L initially enabled audio by default. The approved 22 December 2026 follow-up changed the default to **OFF** for eligible accounts and devices without a saved preference. Phase 10N reconfirmed this decision. Saved ON and OFF settings remain valid. Earlier ON expectations below document the original implementation only.
+
 ## Baseline and scope
 
 22 December 2026 (IST). Starting HEAD: 6dc76f0a26d32d64851d1299f1a73c06ea3dce32 (Phase 10K). Accepted previous baseline: 646 application + 34 current-rule emulator + 1 archived-rule compatibility = 681 required tests; two supplemental device pressure and tournament workloads. Existing dirty .firebase/hosting.ZGlzdA.cache is unrelated and preserved. No production access or writes. The new release is frontend-only; existing Phase 10H integrity, Phase 10I validation, Phase 10J browser identity, and Phase 10K mandatory Pull guidance are retained.
@@ -58,6 +60,8 @@ Rule-dependent reads for actual existing transactions are unchanged; emulator co
 
 ## Regression changes
 
+The default-ON expectations in this original test inventory were superseded. The [approved follow-up](#approved-default-off-follow-up-22-dec-2026) records the revised tests.
+
 Deliberate changes to superseded expectations; no previous test case is removed:
 - src/utils/audioManagement.test.js: default ON for Primary and Projector; independent mute instead of remote transfer/off; passive Standby remains silent; legacy assignment predicates/authorization, transactional revocation and scoring mutation invariants retained. Speech adapter no longer calls global cancel before first own utterance. New legacy clear race test.
 - src/utils/finalMatch.test.js: default ON without assignment, duplicate event suppression and legacy New Match revocation retained.
@@ -79,7 +83,9 @@ The 22-match lifecycle passed with 754 effective rallies, 845 live-write calls, 
 ## Physical acceptance checklist (not performed)
 
 Use controlled test tournament or maintenance window; preserve recovery journals.
-- [ ] On intended Primary, Active, Projector and public Viewer views with no saved preference, ON appears; on devices with OFF, opt-in persists across refresh/restart/sign-out/in/new match/tournament/role-mode/build/reconnection.
+> **Superseded acceptance expectation (historical only).** On intended Primary, Active, Projector and public Viewer views with no saved preference, ON appears; on devices with OFF, opt-in persists across refresh/restart/sign-out/in/new match/tournament/role-mode/build/reconnection.
+
+- [ ] Verify Audio OFF for each eligible account and device with no saved preference. Verify saved ON and saved OFF separately after reopening the app. Check browser activation and physical output separately on the intended speaker.
 - [ ] Android/iOS Chrome/Safari where browser capabilities permit, desktop Chrome/Edge: browser activation prompt if required; status only ready after playback starts; deny/block speech and retry. Select System Default/available English voice and Test Audio; check actual selected sound and Bluetooth output.
 - [ ] With four operating devices, mute all but intended Bluetooth/projector; then deliberately enable two distinct eligible devices and confirm both play new events. No Admin permission required to toggle. No remote mute or misleading assignment control.
 - [ ] Alternate tab/window same browser ID: preference sync both ways, mute cancels current/queued speech, no competing playback, inactive close does not interrupt owner, safe close/reload only. Sign out/reconnect/account switch preserve independent settings.

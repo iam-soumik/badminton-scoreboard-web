@@ -276,3 +276,29 @@ test("10L legacy cleanup requires reviewed scope and assignment revision, withou
   const off=await f.run(null,{expectedAssignmentRevision:a.revision}); assert.equal(off.deviceId,null);
   assert.deepEqual(f.docs.get("live").gameState,before.gameState); assert.deepEqual(f.docs.get("live").authority,before.authority);
 });
+
+for (const format of [15, 21]) test("10N-A service changes keep server-first scores through game and match point in " + format, () => {
+  const e = engine(format);
+  for (let game = 1; game <= 2; game++) {
+    e.startMatch();
+    const spoken = () => newestAnnouncement(e.getState(), 0).text;
+    assert.match(spoken(), /to serve\. Love all\.$/);
+    point(e, "teamA");
+    point(e, "teamA");
+    for (let i = 1; i < format; i++) {
+      point(e, "teamB");
+      assert.equal(spoken(), (i === 1 ? "Service over. " : "") + i + " 2.");
+    }
+    const state = e.getState();
+    assert.equal(projectLive({gameState: state}).gameState.latestAnnouncement.text, spoken());
+    point(e, "teamB");
+    assert.match(spoken(), game === 1 ? /^Game over\./ : /wins the match/);
+    if (game === 1) e.clearLastSetResult();
+  }
+});
+
+test("10N-A older public service phrases lose only the server identification", () => {
+  const event = { key: "event", timestamp: 1, revision: 2, text: "Service over. A. Singh & B to serve. 8 5. Change court sides." };
+  assert.deepEqual(newestAnnouncement({ latestAnnouncement: event }, 1), { ...event, text: "Service over. 8 5. Change court sides." });
+  assert.equal(newestAnnouncement({ latestAnnouncement: event }, 2), null);
+});

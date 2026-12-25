@@ -23,6 +23,8 @@ The repository initially had a modified Hosting cache; preserve it. No commit, p
 
 ## Approved follow-up: default audio OFF
 
+Phase 10N reconfirmed this decision. The original ON requirement and its fresh-device acceptance check are superseded. For the current checklist, see [Phase 10N manual acceptance](phase10n-admin-audio-cleanup-report.md#manual-acceptance-and-release).
+
 - [x] Missing local preference now defaults OFF; saved explicit ON/OFF remains unchanged. Enable using the existing Audio ON/OFF control; browser activation still applies.
 - [x] Home, Admin Audio, Tournament Readiness and role-specific guide updated.
 - [x] Targeted tests 127/127 and consolidated application regression 657/657 (656 prior + 1 new); ESLint, production build and local artifact verification passed.

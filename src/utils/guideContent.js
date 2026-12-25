@@ -141,13 +141,13 @@ export const GUIDE_CONTENT = [
   {
     id: "projector-audio", category: TROUBLE, title: "Projector audio initialization and troubleshooting", screen: "projector", keywords: ["audio not playing", "bluetooth", "initialize audio", "test audio", "muted", "speaker"],
     description: "Prepare speech playback on this device.", path: "Home → Projector Display → audio status",
-    steps: ["Pair the Bluetooth speaker in system settings; check output and volume.", "Audio defaults OFF. Toggle ON to enable this device; settings persist.", "If prompted, Tap to activate audio; use Test Audio and choose a voice.", "If playback fails, check speaker, browser speech support and connection. Use the owning browser tab."],
+    steps: ["Pair the Bluetooth speaker in system settings; check output and volume.", "Audio defaults OFF. Toggle ON to enable this device; settings persist.", "Tap to activate audio if prompted. Choose a Voice by name and accent, then use Test Audio. Network voices may send speech text online.", "System Default is used while a saved voice is missing. More voices depend on your browser and device speech settings. Check the speaker and connection. Use the owning browser tab."],
     warnings: ["Multiple devices can speak independently; mute all but the intended speaker during play. Wait for playback to finish before updating."]
   },
   {
     id: "primary-audio", category: TROUBLE, title: "Primary audio playback", screen: "scoreboard", permission: "referee", modes: ["primary"], keywords: ["audio not playing", "bluetooth", "initialize audio", "test audio", "score", "announce"],
     description: "Control local playback independently after authority and Pull confirmation.", path: "Home → Scoreboard → audio status",
-    steps: ["Connect the speaker in system settings and complete Pull/confirmation.", "Audio defaults OFF; toggle ON, tap to activate if requested, then Test Audio.", "Use Score for current score or Announce for available final result when initialized and authorized.", "Your preference persists across matches and handover; mute other devices. No reassignment is needed."],
+    steps: ["Connect the speaker in system settings and complete Pull/confirmation.", "Audio defaults OFF. Toggle ON, activate if prompted, choose a Voice and use Test Audio. Network voices may send speech text online.", "Service over is followed by the serving side's score first. Use Score for current score or Announce for available final result when initialized and authorized.", "Your preference persists across matches and handover; mute other devices. No reassignment is needed."],
     warnings: ["Historical events are not replayed. Mute unintended speakers and wait for speech to finish before updating."]
   },
   {

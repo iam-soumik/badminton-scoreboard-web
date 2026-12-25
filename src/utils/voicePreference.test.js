@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createVoicePreference, englishVoices, voiceAccent, watchEnglishVoices, VOICE_STORAGE_KEY } from "./voicePreference.js";
+import { createVoicePreference, englishVoices, voiceId, voiceAccent, watchEnglishVoices, VOICE_STORAGE_KEY } from "./voicePreference.js";
 import { createSpeechOutput } from "./speak.js";
 import { audioScope, createAudioController } from "./audioManagement.js";
 
@@ -57,15 +57,15 @@ test("10D System Default preserves the existing browser voice, language and rate
   });
 });
 
-test("10D discovers local English voices, preserves browser names and URIs, and groups accents without gender assumptions", () => {
+test("10D discovers English voices, preserves browser names and URIs, and groups accents without gender assumptions", () => {
   const secondIndia = voice("example:in-2", "en-IN", "Another browser voice");
   const olderBrowser = { voiceURI: "example:other", lang: "en-ZA", name: "Other browser voice" };
   const f = fixture([remote, india, hindi, australia, america, britain, secondIndia, india, olderBrowser, voice("", "en-US", "No stable URI")]);
   const found = englishVoices(f.synthesis);
-  assert.deepEqual(found.map(v => v.voiceURI), [secondIndia.voiceURI, india.voiceURI, britain.voiceURI, america.voiceURI, australia.voiceURI, olderBrowser.voiceURI]);
-  assert.deepEqual(found.map(v => voiceAccent(v.lang)), ["Indian English", "Indian English", "British English", "American English", "Other English", "Other English"]);
+  assert.deepEqual(found.map(v => v.voiceURI), [secondIndia.voiceURI, india.voiceURI, britain.voiceURI, america.voiceURI, '', remote.voiceURI, australia.voiceURI, olderBrowser.voiceURI]);
+  assert.deepEqual(found.map(v => voiceAccent(v.lang)), ["Indian English", "Indian English", "British English", "American English", "American English", "American English", "Australian English", "South African English"]);
   assert.equal(found[1], india);
-  assert.equal(f.preference().select(remote.voiceURI), false);
+  assert.equal(f.preference().select(remote.voiceURI), true);
 });
 
 test("10D initially empty voice list loads asynchronously and subscription is removed on cleanup", () => {
@@ -189,8 +189,8 @@ test("10D initialization and Test Audio both use the actual selected browser voi
     assert.equal(f.utterances[0].voice, india);
     f.utterances[0].onend();
     output.voicePreference.select(britain.voiceURI);
-    output.play("This is an audio test.");
-    assert.equal(f.utterances[1].text, "This is an audio test.");
+    output.play("This is a test announcement. Audio is working correctly.");
+    assert.equal(f.utterances[1].text, "This is a test announcement. Audio is working correctly.");
     assert.equal(f.utterances[1].voice, britain);
   });
 });
@@ -225,4 +225,36 @@ test("10D synchronous browser NotAllowedError is also handled as local playback 
     assert.match(errors[0], /Tap to activate audio again/);
     assert.equal(output.isBusy(), false);
   }, { onPlaybackBlocked: () => refusals++, onError: error => errors.push(error) });
+});
+
+test("10N-A named voices without URI survive enumeration changes and support regional English tags", () => {
+  const named = voice("", "en_SG", "Lee");
+  const f = fixture([named, named, voice("", "en_SG", "Sam"), hindi]);
+  const p = f.preference();
+  assert.equal(p.voices().length, 2);
+  assert.equal(p.select(voiceId(named)), true);
+  f.changeVoices([]);
+  assert.equal(p.resolve(), undefined);
+  const restored = { ...named, lang: "en-SG" };
+  f.changeVoices([restored]);
+  assert.equal(f.preference().resolve(), restored);
+});
+
+test("10N-A scoped choices inherit the old URI until explicitly changed, including System Default", () => {
+  const f = fixture([india, britain, america, australia, remote]);
+  f.storage.set(VOICE_STORAGE_KEY, india.voiceURI);
+  const open = (extra = {}) => createVoicePreference({
+    identity: { projectId: "p", userId: "u", deviceId: "d", ...extra },
+    getStorage: () => f.localStorage, getSynthesis: () => f.synthesis,
+  });
+  assert.equal(open().resolve(), india);
+  assert.equal(f.storage.size, 1);
+  for (const item of [britain, america, australia, remote, india]) {
+    assert.ok(open().select(item.voiceURI));
+    assert.equal(open({ tournamentId: "other", mode: "projector", build: "new" }).resolve(), item);
+  }
+  assert.ok(open().select(""));
+  assert.equal(open().resolve(), undefined);
+  for (const extra of [{projectId:"q"}, {userId:"v"}, {deviceId:"e"}]) assert.equal(open(extra).resolve(), india);
+  assert.equal(f.storage.get(VOICE_STORAGE_KEY), india.voiceURI);
 });

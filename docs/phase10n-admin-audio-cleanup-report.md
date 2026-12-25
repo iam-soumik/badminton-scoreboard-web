@@ -1,5 +1,11 @@
 # Phase 10N — Admin audio cleanup report
 
+## Final audio default decision
+
+**Resolved and approved.** Audio defaults **OFF** for an eligible account and registered device with no saved preference. The [approved Phase 10L follow-up](phase10l-simplified-audio-report.md#approved-default-off-follow-up-22-dec-2026) supersedes the original default-ON requirement, its acceptance expectations and the ON assumption in the Phase 10N brief.
+
+Phase 10L originally used ON in `29807b2`. The follow-up in `5f4cd70` changed the missing-preference default to OFF. Phase 10N retained that behavior. Explicitly saved ON remains ON and OFF remains OFF. Each device controls its own output. Browser activation may still be required with ON selected. A blocked playback attempt leaves the preference intact.
+
 ## Operator changes
 
 Admin now opens with Devices, Tournament, Readiness for eligible accounts, Users and Security. The Audio tab, summary metric, duplicate roster, heartbeat advisories and assignment instructions are gone. There was no separate URL to migrate.
@@ -10,7 +16,7 @@ Readiness treats audio as a manual check. It links to Devices only when a legacy
 
 ## Compatibility, quota and security
 
-The user confirmed the final Phase 10L **default OFF** behavior. Scoreboard and Projector Display retain independent toggles, persistent preferences, voice selection, browser activation and Test Audio. Tab synchronization, single playback ownership, deduplication, replay prevention, passive Standby and Primary handover were untouched. Phase 10M history orientation is unchanged.
+Scoreboard and Projector Display retain independent toggles, persistent preferences, voice selection, browser activation and Test Audio. Tab synchronization, single playback ownership, deduplication, replay prevention, passive Standby and Primary handover were untouched. Phase 10M history orientation is unchanged.
 
 The shared devices and account subscriptions and on-demand match verifier remain necessary for authority, user management and deletion safety. The removed panel owned no subscriptions. Admin skips the old per-device audio eligibility calculation. Legacy eligibility and sorting helpers remain covered by their existing compatibility tests. No additional reads, writes, listeners, polling, heartbeats or per-rally work were introduced.
 
@@ -36,6 +42,8 @@ Cleanup retains the operation locks, fresh tournament and owner check, scope and
 
 ## Validation
 
+The results below are from Phase 10N implementation. Final confirmation changed documentation only. No tests or builds were rerun.
+
 - Targeted subset passed 176/176. The consolidated application suite passed 671/671, including the previous 669 tests with updated UI expectations and two new tests.
 - A separate in-memory transaction check rejected a Viewer, a stale revision and a changed preparation with zero writes. Successful cleanup read actor, active pointer and live state and staged the same incremented revision with a null owner in both projections. Retirement and deletion blockers pointed to Devices.
 - All 13 isolated loopback demo emulator runs exited successfully. Current rules passed 34/34 including device deletion, authorization, audio and the 22-match lifecycle. Archived pre-10H rules from b0d002a passed 1/1. **706/706 required tests passed** (671 application + 35 emulator), retaining the 704 baseline and adding two tests. Git diff and new-file whitespace checks passed.
@@ -44,9 +52,20 @@ Cleanup retains the operation locks, fresh tournament and owner check, scope and
 
 ## Manual acceptance and release
 
+**Pending explicit confirmation** for both manual UI checks and physical speaker testing. The default decision does not complete either check or authorize deployment.
+
 1. On desktop and mobile, check remaining tabs, Devices filters and contextual help. Confirm no empty audio section or obsolete link with no assignment or while offline.
 2. In an isolated test tournament, verify retirement and deletion remain blocked with a legacy assignment. Confirm only an authorized Admin can clear it. Check refresh, stale rejection, success feedback and disappearance of the action. Other safety restrictions still apply.
 3. Confirm fresh OFF and saved preferences on Scoreboard and Projector Display. Activate the intended browser, choose a voice and listen to Test Audio. Verify independent mute, refresh persistence, one announcement across tabs and no replay after handover.
 4. Verify manual speaker and audio checklist items, optional Devices link and uninterrupted scoring with audio off.
 
-Recommend Hosting only after manual acceptance. Use a safe maintenance window and update older clients together. No deployment, migration, commit or push was performed.
+### Hosting-only deployment after approval
+
+After both checks are confirmed and deployment is authorized, use the existing verified production output in a safe maintenance window. From the repository root, check that `dist/version.json` identifies production project `badminton-tournament-nasibpur` and build `42409ed8-7474-4490-bb1b-63c4f17c2c1b`. Stop if the output has changed or verification fails. A rebuild would generate a different ID.
+
+```powershell
+npm.cmd run verify:production
+firebase.cmd deploy --only hosting --project badminton-tournament-nasibpur
+```
+
+After deployment, compare the [served manifest](https://badminton-tournament-nasibpur.web.app/version.json) with the approved build ID and record the Hosting release ID. Follow the [rollback guide](deployment-and-rollback-guide.md) if needed. No deployment, migration, commit or push was performed for this confirmation.

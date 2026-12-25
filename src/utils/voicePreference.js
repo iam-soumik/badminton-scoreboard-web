@@ -1,27 +1,39 @@
-// A voice is a preference of this browser/device, not tournament or account data.
+// Original browser-wide URI remains a read-only fallback for scoped preferences.
 export const VOICE_STORAGE_KEY = "badminton.announcementVoiceURI";
 
 function speechSynthesis() { return globalThis.window?.speechSynthesis; }
 
-const accentOrder = new Map([["en-in", 0], ["en-gb", 1], ["en-us", 2]]);
+const accents = new Map([
+  ["en-in", "Indian English"], ["en-gb", "British English"], ["en-us", "American English"],
+  ["en-au", "Australian English"], ["en-ca", "Canadian English"], ["en-ie", "Irish English"],
+  ["en-nz", "New Zealand English"], ["en-za", "South African English"],
+]);
+const priority = [...accents.keys()];
+const locale = lang => (lang || "").trim().replaceAll("_", "-").toLowerCase();
+const rank = lang => {
+  const index = priority.indexOf(locale(lang));
+  return index < 0 ? priority.length : index;
+};
+
+export function voiceAccent(lang) {
+  return accents.get(locale(lang)) || "Other English";
+}
+
+export function voiceId(voice) {
+  return voice.voiceURI || "name:" + JSON.stringify([locale(voice.lang), voice.name, voice.localService]);
+}
 
 export function englishVoices(synthesis = speechSynthesis()) {
   let voices;
   try { voices = synthesis?.getVoices?.() || []; } catch { return []; }
   const unique = new Map();
   for (const voice of voices) {
-    // Explicitly remote voices may need an internet service. Never introduce
-    // that dependency; older browsers may not report localService at all.
-    if (!voice?.voiceURI || !/^en(?:-|$)/i.test(voice.lang || "") || voice.localService === false) continue;
-    if (!unique.has(voice.voiceURI)) unique.set(voice.voiceURI, voice);
+    if (!(voice?.name || voice?.voiceURI) || !/^en(?:-|$)/.test(locale(voice.lang))) continue;
+    const id = voiceId(voice);
+    if (!unique.has(id)) unique.set(id, voice);
   }
   return [...unique.values()].sort((a, b) =>
-    (accentOrder.get(a.lang.toLowerCase()) ?? 3) - (accentOrder.get(b.lang.toLowerCase()) ?? 3) ||
-    a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
-}
-
-export function voiceAccent(lang) {
-  return ({ "en-in": "Indian English", "en-gb": "British English", "en-us": "American English" })[lang.toLowerCase()] || "Other English";
+    rank(a.lang) - rank(b.lang) || locale(a.lang).localeCompare(locale(b.lang)) || (a.name || a.voiceURI).localeCompare(b.name || b.voiceURI));
 }
 
 // Only the visible selector listens for voiceschanged; no polling or backend.
@@ -36,9 +48,16 @@ export function watchEnglishVoices(onVoices, synthesis = speechSynthesis()) {
   };
 }
 
-export function createVoicePreference({ getStorage = () => globalThis.window?.localStorage, getSynthesis = speechSynthesis } = {}) {
+export function createVoicePreference({ identity, getStorage = () => globalThis.window?.localStorage, getSynthesis = speechSynthesis } = {}) {
+  const { projectId, userId, deviceId } = identity || {};
+  const key = projectId && userId && deviceId
+    ? VOICE_STORAGE_KEY + ":" + JSON.stringify([projectId, userId, deviceId])
+    : VOICE_STORAGE_KEY;
   let selected = "";
-  try { selected = getStorage()?.getItem(VOICE_STORAGE_KEY) || ""; } catch { /* storage can be unavailable */ }
+  try {
+    const storage = getStorage();
+    selected = storage?.getItem(key) ?? (key !== VOICE_STORAGE_KEY ? storage?.getItem(VOICE_STORAGE_KEY) : "") ?? "";
+  } catch { /* storage can be unavailable */ }
   return {
     get selected() { return selected; },
     voices: () => englishVoices(getSynthesis()),
@@ -46,15 +65,16 @@ export function createVoicePreference({ getStorage = () => globalThis.window?.lo
     select(uri) {
       // Never trust a stale or injected dropdown value. A missing saved voice
       // remains a preference until the operator explicitly chooses another.
-      if (uri !== "" && !englishVoices(getSynthesis()).some(voice => voice.voiceURI === uri)) return false;
+      if (uri !== "" && !englishVoices(getSynthesis()).some(voice => voiceId(voice) === uri)) return false;
       selected = uri;
       try {
         const storage = getStorage();
-        if (uri) storage?.setItem(VOICE_STORAGE_KEY, uri);
-        else storage?.removeItem(VOICE_STORAGE_KEY);
+        // An explicit scoped System Default must override an old browser-wide choice.
+        if (uri || key !== VOICE_STORAGE_KEY) storage?.setItem(key, uri);
+        else storage?.removeItem(key);
       } catch { /* retain the choice in memory for this screen session */ }
       return true;
     },
-    resolve: () => selected ? englishVoices(getSynthesis()).find(voice => voice.voiceURI === selected) : undefined,
+    resolve: () => selected ? englishVoices(getSynthesis()).find(voice => voiceId(voice) === selected) : undefined,
   };
 }

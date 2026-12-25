@@ -37,7 +37,7 @@ test("10D the actual audio status renders Voice beside Initialize/Test on the en
   assert.match(selected, /Tap to activate audio/);
   assert.match(selected, /<label><span>Voice<\/span><select>/);
   assert.match(selected, /System Default/);
-  for (const accent of ["Indian English", "British English", "American English", "Other English"]) assert.match(selected, new RegExp(`optgroup label="${accent}"`));
+  for (const accent of ["Indian English", "British English", "American English", "Canadian English"]) assert.match(selected, new RegExp(`optgroup label="${accent}"`));
   for (const voice of sampleVoices) assert.ok(selected.includes(`${voice.name} (${voice.lang})`));
   assert.doesNotMatch(selected, /Male|Female/);
   assert.match(render(Status, { audio: { ...audio, enabled: true, selected: true, initialized: true } }), /Test Audio/);
@@ -46,7 +46,7 @@ test("10D the actual audio status renders Voice beside Initialize/Test on the en
 test("10D saved unavailable and empty voice lists show truthful fallback with System Default available", () => {
   const missing = render(Selector, { preference: preferenceFor([], "missing-voice") });
   assert.match(missing, /Saved voice unavailable/);
-  assert.match(missing, /No selectable local English voices/);
+  assert.match(missing, /No English voices reported yet/);
   assert.match(missing, /value="">System Default/);
   assert.match(missing, /value="missing-voice"[^>]*selected=""/);
   const restored = render(Selector, { preference: preferenceFor(sampleVoices, "british") });
@@ -114,4 +114,19 @@ test("10L accessible ON/OFF toggle and owner/unsupported status use a wrapping t
   assert.match(render(Status,{audio:{...audio,supported:false}}),/Audio unavailable/);
   const css=readFileSync(new URL("../index.css",import.meta.url),"utf8");assert.match(css,/\.audio-playback-status \.audio-toggle[^}]*min-height: 44px/);
   for(const file of ["../pages/ScoreboardScreen.jsx","../pages/ProjectorView.jsx"])assert.match(readFileSync(new URL(file,import.meta.url),"utf8"),/<AudioPlaybackStatus audio=\{audio\}/);
+});
+
+test("10N-A real voice menu groups regional variants, labels service only when known and explains limited inventory", () => {
+  const locales = ["IN","GB","US","AU","CA","IE","NZ","ZA","PH"];
+  const voices = locales.map(region => ({ name: "Voice " + region, voiceURI: region, lang: "en-" + region }));
+  voices[1].localService = false;
+  voices[2].localService = true;
+  const markup = render(Selector, { preference: preferenceFor(voices.reverse()) });
+  assert.deepEqual([...markup.matchAll(/optgroup label="([^"]+)"/g)].map(m => m[1]),
+    ["Indian", "British", "American", "Australian", "Canadian", "Irish", "New Zealand", "South African", "Other"].map(name => name + " English"));
+  assert.match(markup, /Voice GB .* - Network/);
+  assert.match(markup, /Voice US .* - Local/);
+  assert.ok(markup.includes("Voice PH (en-PH)</option>"));
+  assert.doesNotMatch(markup, /male|female/i);
+  assert.match(render(Selector, { preference: preferenceFor([voices[0]]) }), /one English voice/);
 });

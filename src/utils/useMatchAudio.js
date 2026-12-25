@@ -10,7 +10,7 @@ import { getDeviceId } from "./device";
 export function isServerVerified(snap) {
   return Boolean(snap && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites);
 }
-const TEST_ANNOUNCEMENT = "This is an audio test.";
+const TEST_ANNOUNCEMENT = "This is a test announcement. Audio is working correctly.";
 const INITIALIZATION_ANNOUNCEMENT = "Audio initialized.";
 const liveRevision = data => Number(data?.revision ?? data?.gameState?.revision ?? -1);
 
@@ -30,6 +30,7 @@ export function useMatchAudio({ tournamentId, device, identity, tabGranted = fal
   const latest = useRef(null);
   const activeRequest = useRef(0);
   const [output] = useState(() => createSpeechOutput({
+    identity,
     onError: message => { setError(message); if (activationPending.current) { activationPending.current = false; setActivating(false); setInitialized(false); } },
     onActivity: updateGate.notify,
     onPlaybackBlocked: () => { activationPending.current = false; setActivating(false); setInitialized(false); },

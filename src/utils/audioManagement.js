@@ -61,7 +61,7 @@ function scoreText(game, rally) {
   }
   const target = game.gameFormat === 21 ? 21 : 15;
   const threshold = target === 21 ? 11 : 8;
-  const service = rally.server?.team !== server ? `Service over. ${game.teamInfo[server]} to serve. ` : "";
+  const service = rally.server?.team !== server ? "Service over. " : "";
   const swap = rally.gameNumber === 3 && score[rally.winnerTeam] === threshold && score[other] < threshold ? " Change court sides." : "";
   return `${service}${score[server]} ${score[other]}.${swap}`;
 }
@@ -73,8 +73,10 @@ export function newestAnnouncement(game, previousRevision) {
   if (Object.hasOwn(game, "latestAnnouncement")) {
     const event = game.latestAnnouncement;
     if (!(event?.revision > previousRevision)) return null;
-    // Older Primary builds may still publish the former spoken score suffix.
-    const text = typeof event.text === "string" ? event.text.replace(/(\d+ \d+\.) Deuce\.$/, "$1") : event.text;
+    // Older Primary builds can publish the former service phrase and tied-score suffix.
+    const text = typeof event.text === "string" ? event.text
+      .replace(/(\d+ \d+\.) Deuce\.$/, "$1")
+      .replace(/^Service over\. .+ to serve\. (?=\d+ \d+\.)/s, "Service over. ") : event.text;
     return text === event.text ? event : { ...event, text };
   }
   const rallies = (game.rallyHistory || []).filter(r => r.eventId && Number(r.revision) > previousRevision);

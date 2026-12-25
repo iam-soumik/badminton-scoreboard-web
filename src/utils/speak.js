@@ -3,10 +3,10 @@ import { createVoicePreference } from "./voicePreference.js";
 const MAX_SPEECH_MS = 12000;
 
 // Browser-only output adapter. The controller never queues historical speech.
-export function createSpeechOutput({ onError = () => {}, onActivity = () => {}, onPlaybackBlocked = () => {} } = {}) {
+export function createSpeechOutput({ identity, onError = () => {}, onActivity = () => {}, onPlaybackBlocked = () => {} } = {}) {
   let timer;
   let current;
-  const voicePreference = createVoicePreference();
+  const voicePreference = createVoicePreference({ identity });
   function cancel() {
     if (!current) return; // Never cancel another session's speech.
     clearTimeout(timer);
