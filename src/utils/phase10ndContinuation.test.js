@@ -18,6 +18,7 @@ const stalled=()=>new Promise(()=>{});
 test("10ND match timer includes pauses and both game breaks across restoration, with a fresh clock after cancellation",t=>{
   let time=100000;
   t.mock.method(Date,"now",()=>time);
+  t.mock.method(performance,"now",()=>time-100000);
   const e=createScoringEngine();
   e.setFullState(cancelledGame(fixture().initial,"new"));
   time+=5000;e.startMatch();

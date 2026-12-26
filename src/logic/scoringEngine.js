@@ -1,4 +1,5 @@
 import { getEffectiveRallyCount, getRallyPositions, encodeCourtState } from "../utils/rallyHistory.js";
+import { matchClock } from "../utils/matchClock.js";
 
 export function createScoringEngine() {
   const FORMAT_RULES = {
@@ -94,6 +95,7 @@ export function createScoringEngine() {
   }
 
   let state = initialState()
+  let clock = null;
 
   /* ---------------- HELPERS ---------------- */
   function getSnapshot(state) {
@@ -123,6 +125,14 @@ export function createScoringEngine() {
   }
 
   function setFullState(newState) {
+    // Acknowledgement echoes must not rebase the local clock on every rally.
+    const start = newState.matchTiming?.startTime;
+    if (start == null) clock = null;
+    else if (!clock || start !== state.matchTiming?.startTime ||
+        newState.preparationSessionId !== state.preparationSessionId ||
+        newState.prematch?.tournamentMatchId !== state.prematch?.tournamentMatchId) {
+      clock = matchClock(start);
+    }
     state = JSON.parse(JSON.stringify(newState));
     delete state.syncAuthorityEpoch; // Firestore transport metadata, not scoring state.
     if (state.gameFormat !== 15 && state.gameFormat !== 21) state.gameFormat = 15;
@@ -285,7 +295,7 @@ export function createScoringEngine() {
       if (isMatchOver) {
         state.matchFinished = true
         state.matchStatus = "finished";
-        state.matchTiming.endTime = Date.now();
+        state.matchTiming.endTime = clock?.() ?? null;
         return   // 🔒 DO NOT swap courts, DO NOT reset scores
       }
 
@@ -341,6 +351,7 @@ export function createScoringEngine() {
   }
 
   function reset() {
+    clock = null;
     state = initialState()
   }
 
@@ -419,6 +430,7 @@ export function createScoringEngine() {
     state.rallyHistory = [];
     state.gameInitialStates = [];
     state.matchTiming = { startTime: null, endTime: null };
+    clock = null;
 
     state.revision = (state.revision || 0) + 1;
   }
@@ -432,8 +444,9 @@ export function createScoringEngine() {
       state.server.playerIndex = getRightPlayerIndex(servingTeam);
       state.matchStatus = "live";
       state.started = true;
-      if(!state.matchTiming.startTime){
+      if(state.matchTiming.startTime == null){
         state.matchTiming.startTime = Date.now();
+        clock = matchClock(state.matchTiming.startTime, state.matchTiming.startTime);
       }
       state.revision++;
       captureGameStart();
@@ -511,6 +524,7 @@ export function createScoringEngine() {
   }
 
   function startNewMatch() {
+    clock = null;
     const nextMatchNumber = state.tournamentMatchNumber + 1;
     const fresh = initialState();
 

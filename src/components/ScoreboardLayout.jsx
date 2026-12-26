@@ -4,6 +4,7 @@ import CenterPanel from "./CenterPanel";
 import SetPopup from "./SetPopup";
 import { useEffect, useState } from "react";
 import { formatDuration, getMatchDisplayLabel } from "../utils/utility";
+import { matchClock, durationSeconds } from "../utils/matchClock.js";
 
 
 export default function ScoreboardLayout({
@@ -38,22 +39,20 @@ export default function ScoreboardLayout({
   scoreboardRoute = false,
   setShowHistory,
 }) {
-  const [time, setTime] = useState(0);
+  const [time, setTime] = useState(null);
+  const { startTime, endTime } = game.matchTiming;
+  const attempt = game.preparationSessionId;
+  const running = game.matchStatus === "live" || game.matchStatus === "paused";
 
   useEffect(() => {
-    if (game.matchStatus !== "live") return;
-
-    const interval = setInterval(() => {
-      setTime(Date.now());
-    }, 1000);
-
+    if (!running || startTime == null) return;
+    const read = matchClock(startTime);
+    const interval = setInterval(() => setTime({ startTime, attempt, now: read() }), 1000);
     return () => clearInterval(interval);
-  }, [game.matchStatus]);
+  }, [running, startTime, attempt]);
 
-  const durationEnd = game.matchTiming.endTime || time;
-  const elapsed = formatDuration(game.matchTiming.startTime && durationEnd
-    ? Math.max(0, Math.floor((durationEnd - game.matchTiming.startTime) / 1000))
-    : 0);
+  const current = time?.startTime === startTime && time?.attempt === attempt ? time?.now : null;
+  const elapsed = formatDuration(durationSeconds(startTime, running ? current : endTime));
 
   // Preparation selects the right-court player. During play the server slot
   // stays with the player even as the court and the visual side change.

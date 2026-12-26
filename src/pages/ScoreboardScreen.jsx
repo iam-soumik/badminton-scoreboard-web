@@ -2,7 +2,7 @@ import MatchReview from "../components/MatchReview";
 import { continuationMatches, reviewStillCurrent, startReview } from "../utils/startReview";
 import { auth } from "../firebase/auth";
 import { cancelMatch } from "../firebase/matchCancellation";
-import { cancellationReason, cancellationOutcome, restartSetup } from "../utils/matchCancellation";
+import { cancellationReason, cancellationOutcome, cancellationSession, restartSetup } from "../utils/matchCancellation";
 import Message, { feedback } from "../components/Message.js";
 import { hasPendingPrimaryPull, PrimaryPullSteps } from "../components/PrimaryHandoverGuidance.js";
 import { useDispatch, useSelector } from 'react-redux';
@@ -70,6 +70,10 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   const [operatorMessage, setOperatorMessage] = useState("");
   const [review, setReview] = useState(null);
   const [notice, setNotice] = useState("");
+  const noticeRef = useRef(null);
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [notice]);
   const [cancelling, setCancelling] = useState(false);
   const cancellationLock = useRef(false);
   const preparationLock = useRef(false);
@@ -967,7 +971,9 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   function confirmReview() {
     setReview(null);
     if (!review || JSON.stringify(reviewFor(review.kind)) !== JSON.stringify(review)) {
-      setNotice("Setup, authority or synchronization changed. Review again.");
+      setNotice(review?.kind === "cancel" && navigator.onLine === false
+        ? "Cancellation not sent. Reconnect and wait for synchronization before retrying."
+        : "Setup, authority or synchronization changed. Verify Primary Pull and review again.");
       return;
     }
     if (review.kind === "start") { setNotice(""); dispatch(startMatch()); }
@@ -984,13 +990,13 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     setNotice("Verifying cancellation with the server...");
     try {
       await protectUpdateOperation("match cancellation", async () => {
-        const record = reconcile ? journal.get() : journal.beginCancellation(crypto.randomUUID());
+        const record = reconcile ? journal.get() : journal.beginCancellation(cancellationSession());
         if (!record?.pendingCancellation || record.key !== journal.key || recoveryKey(record.scope) !== journal.key || record.scope.userId !== auth.currentUser?.uid) throw Error("Missing cancellation intent.");
         recoveryStage("cancellation");
         matchSyncRef.current?.sync.cancelPending();
         await journal.flush();
         if (!active()) return;
-        let next, outcome, authority;
+        let next, outcome, authority, denial;
         if (reconcile) {
           const snapshot = await getDocFromServer(tournamentLiveDoc(tournamentId));
           if (!active() || snapshot.data()?.tournamentId !== tournamentId || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache ||
@@ -998,7 +1004,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           next = snapshot.data().gameState;
           authority = snapshot.data().authority;
           outcome = cancellationOutcome(record, next, authority);
-          if (outcome === "blocked") throw Error("Unable to verify predecessor.");
+          if (outcome === "blocked") throw Error("The server score or authority differs. Verify the match and Primary before retrying.");
           if (outcome === "retry") {
             if (!isPrimaryPullConfirmed(deviceRef.current,tournamentId) ||
                 !window.confirm("The original score is still on the server. Retry the same cancellation?")) {
@@ -1021,6 +1027,9 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
                 (submissions === 1 && error.code !== "permission-denied")) throw error;
             next = record.game;
             outcome = "rejected";
+            denial = error.code === "permission-denied"
+              ? "Server denied cancellation. Verify Primary Pull, permissions, deployed cancellation rules and existing results before retrying."
+              : operationErrorMessage(error, "cancel the match");
             authority = authorityRef.current;
           }
         }
@@ -1031,6 +1040,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           authority = observed.nextAuthority;
           outcome = "superseded";
         }
+        if (outcome === "committed") invalidateAudio();
         await journal.resolveCancellation(record, next, authority?.epoch ?? record.epoch);
         if (!active()) return;
         // The blocked audio controller and new preparation retire queued speech.
@@ -1044,12 +1054,19 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           authority?.deviceId === deviceId && deviceRef.current?.mode === "primary" &&
           isPrimaryPullConfirmed(deviceRef.current,tournamentId);
         recoveryStage(owner ? "ready" : "clean");
-        setNotice(outcome === "rejected" ? "Cancellation denied. Verify authority and results before retrying." :
-          outcome === "committed" && restartSetup(next) ? "Match cancelled. Correct the setup and review before starting again." :
+        setNotice(outcome === "rejected" ? "Score preserved. " + denial :
+          outcome === "committed" && restartSetup(next) ? "Match cancelled. Prematch Setup is ready. Review the same fixture before restarting." :
           "Server state has advanced. Verify the latest match and Primary assignment.");
       });
-    } catch {
-      if (active()) setNotice("Cancellation could not be confirmed. Reconnect and check the cancellation before continuing.");
+    } catch (error) {
+      if (active()) {
+        const pending = journal.get()?.pendingCancellation;
+        const reason = error.name === "QuotaExceededError" || journal.updateBlocked() && !pending
+          ? "Local recovery is not saved. Check browser storage and keep this tab open."
+          : operationErrorMessage(error, "verify cancellation");
+        setNotice(pending ? reason + " Keep this browser’s data and select Check cancellation when online."
+          : "Cancellation not sent. Score preserved. " + reason);
+      }
     } finally {
       cancellationLock.current = false;
       setCancelling(false);
@@ -1212,7 +1229,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     <div className="app-root">
       <ActiveTournamentBanner compact />
       {review && !reviewInvalid && <MatchReview details={review.details} onBack={() => setReview(null)} onConfirm={confirmReview} />}
-      {notice && <div role="status">{notice}</div>}
+      {notice && <div ref={noticeRef} className="primary-pull-panel" role="status">{notice}</div>}
       {localRecord?.pendingCancellation && tabGranted && !cancelling && <section className="primary-pull-panel error" role="alert">
         <p>Cancellation pending for {localRecord.game.prematch.matchLabel}. Scoring is locked. Reconnect to check the server. Keep this browser's data.</p>
         <button onClick={() => processCancellation(true)}>Check cancellation</button>

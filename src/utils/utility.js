@@ -1,4 +1,5 @@
 import { buildRallyHistoryPayload } from "./rallyHistory.js";
+import { durationSeconds } from "./matchClock.js";
 
 export default function confirmAction(message) {
   return window.confirm(message)
@@ -412,9 +413,7 @@ export function buildMatchResultPayload(game, createdAt) {
   const winnerTeamName = game.teamInfo[winner];
   const start = game.matchTiming?.startTime;
   const end = game.matchTiming?.endTime;
-  const duration = start && end
-    ? Math.floor((end - start) / 1000)
-    : null;
+  const duration = durationSeconds(start, end);
 
   return {
     matchNumber: game.tournamentMatchNumber,

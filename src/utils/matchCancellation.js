@@ -1,5 +1,13 @@
 import { stateToken } from "./durableRecovery.js";
 
+// Some browsers expose getRandomValues but not randomUUID. The attempt
+// marker is opaque and must be generated before recording cancellation.
+export function cancellationSession(source = globalThis.crypto) {
+  if (source?.randomUUID) return source.randomUUID();
+  if (!source?.getRandomValues) throw Error("This browser cannot create a cancellation ID. Keep the score and use a supported secure browser after a verified handover.");
+  return Array.from(source.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export const restartSetup = game => game?.matchStatus === "idle" &&
   Number.isSafeInteger(game.lastCancellationRevision) && game.lastCancellationRevision === game.revision;
 

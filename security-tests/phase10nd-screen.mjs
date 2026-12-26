@@ -19,6 +19,7 @@ import * as handover from "../src/utils/primaryHandover.js";
 import * as history from "../src/utils/rallyHistory.js";
 import * as guidance from "../src/components/PrimaryHandoverGuidance.js";
 import * as messages from "../src/components/Message.js";
+import * as registration from "../src/utils/teamRegistration.js";
 
 const require = createRequire(import.meta.url);
 const noop = () => {};
@@ -80,6 +81,8 @@ export function dialog(props) {
   const button=name=>find(render(),n=>n.props.children===name).props;
   return {
     dismiss:()=>render().props.onCancel(), back:()=>button("Back to Edit").onClick(),
+    keep:()=>button("Keep Match").onClick(),
+    cancel(){const click=button("Cancel Match").onClick;click();click();},
     confirm() {
       assert.equal(button("Confirm & Start").disabled,true);
       button("Confirm & Start").onClick();
@@ -97,7 +100,7 @@ export function setup(format, id="cup") {
     matches:ready([{id:"QF1",label:"QF1",round:"QF",teamAId:"Alpha",teamBId:"Bravo",gameFormat:format}]),results:ready([])};
   return {tournament,data};
 }
-export async function screen({tournament,data,initial,epoch=1,userId="u",deviceId="d",push,verified=true}) {
+export async function screen({tournament,data,initial,epoch=1,userId="u",deviceId="d",push,verified=true,cancel}) {
   const scope={projectId:"demo-badminton-security-tests",tournamentId:tournament.id,userId,deviceId};
   const device={userId,deviceId,mode:"primary",permissions:["referee"],_serverVerified:verified,
     authorityTournamentId:tournament.id,authorityEpoch:epoch,primaryAssignmentEpoch:epoch,
@@ -119,7 +122,7 @@ export async function screen({tournament,data,initial,epoch=1,userId="u",deviceI
   const h=hooks();
   const snapshot=()=>({data:()=>live,metadata:{fromCache:!props.device._serverVerified,hasPendingWrites:false}});
   const onSnapshot=(_,opts,callback)=>{receive=callback;callback(snapshot());return noop;};
-  const audioHook={receive:()=>calls.audio++,invalidate:noop};
+  const audioHook={receive:()=>calls.audio++,invalidate:()=>{calls.stops=(calls.stops||0)+1;}};
   const Layout=()=>null, Review=()=>null;
   const Screen=load("pages/ScoreboardScreen.jsx",{
     react:h.react,"react-redux":{useSelector:selector=>selector({game:game()}),useDispatch:()=>dispatch},
@@ -137,8 +140,17 @@ export async function screen({tournament,data,initial,epoch=1,userId="u",deviceI
     "../components/PrimaryHandoverGuidance.js":guidance,"../components/Message.js":messages,
     "../components/ScoreboardLayout":{__esModule:true,default:Layout},
     "../components/MatchReview":{__esModule:true,default:Review},
-    "../firebase/auth":{auth:{currentUser:{uid:userId}}},"firebase/firestore":{onSnapshot,doc:noop},
-    "../firebase/matchCancellation":{cancelMatch:()=>{calls.cancel++;throw Error("unexpected cancel");}},
+    "../firebase/auth":{auth:{currentUser:{uid:userId}}},"firebase/firestore":{onSnapshot,doc:noop,
+      getDocFromServer:async()=>({...snapshot(),data:()=>({...live,tournamentId:tournament.id,revision:live.gameState.revision})})},
+    "../utils/teamRegistration.js":registration,
+    "../firebase/matchCancellation":{cancelMatch:async args=>{
+      calls.cancel++;
+      if(!cancel)throw Error("unexpected cancel");
+      const next=await cancel(args);
+      live.gameState=next;
+      receive(snapshot());
+      return next;
+    }},
     "../firebase/matchSync":{pushMatchState:async (...args)=>{
       calls.writes++;
       const ack=push ? await push(...args) : {written:true};
@@ -154,8 +166,10 @@ export async function screen({tournament,data,initial,epoch=1,userId="u",deviceI
   const layout=()=>find(root,n=>n.type===Layout)?.props;
   const modal=()=>find(root,n=>n.type===Review)?.props;
   return {game,journal,storage,scope,calls,props,browser,live,settle,render,layout,modal,
+    notices:()=>{const texts=[];find(root,n=>{if(typeof n.props.children==="string")texts.push(n.props.children);return false;});return texts;},
     sync:()=>sync, emit:()=>receive(snapshot()),
     cancel:()=>find(root,n=>n.props.children==="Cancel Match")?.props,
+    check:()=>find(root,n=>n.props.children==="Check cancellation")?.props,
     async offline() {
       browser.onLine=false;
       tournament._serverVerified=false;

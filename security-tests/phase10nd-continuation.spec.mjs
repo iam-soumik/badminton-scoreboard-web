@@ -51,7 +51,9 @@ test("10ND authenticated continuation through offline Game 2 and Game 3, guarded
     // real latest-state queue must retain and publish the final local snapshot.
     let disconnected=false, release;
     const gate=new Promise(resolve=>{release=resolve;});
-    const h=await screen({...config,initial,epoch,userId:a.uid,deviceId:a.deviceId,push:async(...args)=>{
+    const {cancelMatch}=await f.load("firebase/matchCancellation.js");
+    const h=await screen({...config,initial,epoch,userId:a.uid,deviceId:a.deviceId,
+      cancel:args=>cancelMatch({...args,db:a.db,auth:a.auth}),push:async(...args)=>{
       if(disconnected) await gate;
       return f.sync.pushMatchState(...args);
     }});
@@ -62,7 +64,6 @@ test("10ND authenticated continuation through offline Game 2 and Game 3, guarded
     const first=await read(live), game=first.gameState;
     assert.ok(game.started);assert.equal(game.gameNumber,1);
     const candidate=cancelledGame(game,crypto.randomUUID());
-    const {cancelMatch}=await f.load("firebase/matchCancellation.js");
     const cancel=()=>cancelMatch({...a,active:()=>true,record:{scope:{...owner,userId:a.uid},epoch,game,
       baseline:stateToken(game),pendingCancellation:{previous:stateToken(game),session:candidate.preparationSessionId}}});
     async function denied(reset) {
@@ -87,15 +88,38 @@ test("10ND authenticated continuation through offline Game 2 and Game 3, guarded
 
     // Positive control on the same predecessor. Continue the corrected
     // attempt, so every subsequent game also crosses the cancellation fence.
-    h.live.gameState=await cancel();
-    assert.equal(h.live.gameState.lastCancellationRevision,candidate.revision);
-    h.emit();await h.settle();
+    for(const points of [0,3]){
+      for(let i=0;i<points;i++){
+        h.layout().score("left");await h.settle();
+        await until(()=>h.sync().getStatus().state==="synced","rally acknowledged");await h.settle();
+      }
+      assert.equal(h.game().score.teamA,points);
+      const before=h.game(), calls=h.calls.cancel;
+      assert.equal(h.cancel().disabled,false);
+      h.cancel().onClick();await h.settle();dialog(h.modal()).cancel();await h.settle();
+      await until(()=>!h.journal.get().pendingCancellation,"cancellation resolved");
+      await h.settle();
+      assert.equal(h.calls.cancel,calls+1);
+      assert.equal(h.game().matchStatus,"idle",h.notices().join(" "));
+      assert.equal(h.game().lastCancellationRevision,before.revision+1);
+      assert.equal(h.layout().tournamentData.restartLocked,true);
+      assert.equal((await display()).gameState.matchStatus,"idle");
+      assert.equal((await read(live)).gameState.preparationSessionId,h.game().preparationSessionId);
+      assert.ok((await read(sdk.doc(a.db,"tournaments",t,"tournamentMatches","QF1"))).teamAId);
+      assert.equal(await read(sdk.doc(a.db,"tournaments",t,"matchResults","QF1")),undefined);
+      assert.equal(await read(sdk.doc(a.db,"tournaments",t,"resultSummaries","QF1")),undefined);
+      if(!points){
+        dialog(await h.open()).confirm();await h.settle();
+        await until(()=>h.sync().getStatus().state==="synced","first restart");await h.settle();
+      }
+    }
+    const correctedSession=h.game().preparationSessionId;
     dialog(await h.open()).confirm();await h.settle();
     await until(()=>h.sync().getStatus().state==="synced","corrected start");
     await h.settle();
     const restarted=await read(live);
     assert.equal(restarted.gameState.started,true);
-    assert.equal(restarted.gameState.preparationSessionId,candidate.preparationSessionId);
+    assert.equal(restarted.gameState.preparationSessionId,correctedSession);
 
     const spoken=[];
     const audio=createAudioController({play:text=>spoken.push(text),cancel:()=>{}});

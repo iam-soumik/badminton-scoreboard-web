@@ -238,7 +238,7 @@ test("10NE2 independent Admin decisions preserve one request outcome and matchin
       const target=await account(label+i);
       await verify(target);
       await submitRegistration(target.db,target.user,"Applicant");
-      await assert.rejects(manageAccount(target.db,target.uid,target.uid,approve),/Admin authorization required|permission/i);
+      await assert.rejects(manageAccount(target.db,target.uid,target.uid,approve),/Self-management is not permitted/);
       await denied(updateDoc(own(target,"userRegistrationRequests"),{status:"approved",reviewedBy:target.uid,reviewedAt:serverTimestamp()}));
       const choices=i?[other,approve]:[approve,other];
       const decide=(a,choice)=>manageAccount(a.db,a.uid,target.uid,choice);
