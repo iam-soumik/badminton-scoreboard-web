@@ -824,17 +824,6 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [primaryReady]);
 
-  function isServingPlayer(team, player) {
-    if (game.matchFinished) return false;
-    if (game.matchStatus === "idle" && game.matchConfig?.firstServerTeam)
-      return game.matchConfig.firstServerTeam === team && player.court === "RIGHT";
-    if (game.server.team !== team) return false;
-
-    return (
-        game.players[team][game.server.playerIndex]?.name === player.name
-    );
-  }
-
   function announceCurrentScore() {
     if (!audio.selected || !audio.initialized) return;
     void audio.announce(state => {
@@ -1299,7 +1288,6 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
           onRetrySync={retryMatchSynchronization}
           onRetryResult={() => saveMatchResult(store.getState().game)}
           onRetryResultDelete={() => deleteMatchResult(pendingResultDeleteRef.current)}
-          isServingPlayer={isServingPlayer}
           setPopup={setPopup}
           setSetPopup={setSetPopup}
           announceMatchResult={announceMatchResult}

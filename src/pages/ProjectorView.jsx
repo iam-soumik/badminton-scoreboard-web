@@ -81,10 +81,6 @@ function TournamentProjector({ activeTournament, tournamentError, device, recove
         device={{ mode: "projector" }}
         scoreboardRoute={!projectorView}
         canScore={false}
-        isServingPlayer={(team, player) =>
-          game.server.team === team &&
-          game.players[team][game.server.playerIndex]?.name === player.name
-        }
         readOnly={true}
       />}
     </div>

@@ -3,23 +3,24 @@ export default function RightTeamPanel({
   score,
   canScore,
   canSwap = false,
-  isServingPlayer,
+  servingSlot,
   onSwap           
 }) {
 
   const rightTeam = game.courtSides.right;
   const rightPlayers = game.players[rightTeam];
+  const teamId = game.prematch?.[rightTeam + "Id"] ?? rightTeam;
 
   return (
     <div className="team right">
       <div className="players-section">
         {rightPlayers[0] && (
           <div
-            key={rightPlayers[0].name}
+            key={teamId + ":0"}
             className={`
               player-badge
               court-${rightPlayers[0].court.toLowerCase()}
-              ${isServingPlayer(rightTeam, rightPlayers[0])
+              ${servingSlot === 0
                 ? "serving-player"
                 : "partner-player"}
             `}
@@ -40,11 +41,11 @@ export default function RightTeamPanel({
 
         {rightPlayers[1] && (
             <div
-              key={rightPlayers[1].name}
+              key={teamId + ":1"}
               className={`
                 player-badge
                 court-${rightPlayers[1].court.toLowerCase()}
-                ${isServingPlayer(rightTeam, rightPlayers[1])
+                ${servingSlot === 1
                   ? "serving-player"
                   : "partner-player"}
               `}

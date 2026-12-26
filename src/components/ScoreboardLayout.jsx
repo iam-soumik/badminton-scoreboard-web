@@ -18,7 +18,6 @@ export default function ScoreboardLayout({
   resume,
   manualSync,
   operatorMessage,
-  isServingPlayer,
   setPopup,
   announceMatchResult,
   onSwap,   
@@ -56,7 +55,15 @@ export default function ScoreboardLayout({
     ? Math.max(0, Math.floor((durationEnd - game.matchTiming.startTime) / 1000))
     : 0);
 
-  const serverName = game.teamInfo[game.matchStatus === "idle" ? game.matchConfig?.firstServerTeam ?? game.server.team : game.server.team];
+  // Preparation selects the right-court player. During play the server slot
+  // stays with the player even as the court and the visual side change.
+  const openingTeam = game.matchStatus === "idle" && game.matchConfig?.firstServerTeam;
+  const servingTeam = openingTeam || game.server.team;
+  const servingSlot = openingTeam
+    ? game.players[servingTeam].findIndex(player => player.court === "RIGHT")
+    : game.server.playerIndex;
+  const serverName = game.teamInfo[servingTeam];
+  const slotFor = team => !game.matchFinished && team === servingTeam ? servingSlot : null;
   const canControl = !readOnly && canScore;
   const scoringEnabled = canControl &&
     game.matchStatus === "live" &&
@@ -85,7 +92,7 @@ export default function ScoreboardLayout({
           score={readOnly ? () => {} : score}
           canScore={scoringEnabled}
           canSwap={canSwap}
-          isServingPlayer={isServingPlayer}
+          servingSlot={slotFor(game.courtSides.left)}
           onSwap={onSwap}
         />
 
@@ -121,7 +128,7 @@ export default function ScoreboardLayout({
           score={readOnly ? () => {} : score}
           canScore={scoringEnabled}
           canSwap={canSwap}
-          isServingPlayer={isServingPlayer}
+          servingSlot={slotFor(game.courtSides.right)}
           onSwap={onSwap}
         />
       </div>

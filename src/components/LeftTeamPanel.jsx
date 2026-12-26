@@ -4,13 +4,14 @@ export default function LeftTeamPanel({
   score,
   canScore,
   canSwap = false,
-  isServingPlayer,
+  servingSlot,
   onSwap           
 }) {
 
   // 🔁 Resolve logical team from visual left side
   const leftTeam = game.courtSides.left;
   const leftPlayers = game.players[leftTeam];
+  const teamId = game.prematch?.[leftTeam + "Id"] ?? leftTeam;
 
   return (
     <div className="team left">
@@ -18,10 +19,11 @@ export default function LeftTeamPanel({
         {/* Player 1 */}
         {leftPlayers[0] && (
           <div
+            key={teamId + ":0"}
             className={`
               player-badge
               court-${leftPlayers[0].court.toLowerCase()}
-              ${isServingPlayer(leftTeam, leftPlayers[0])
+              ${servingSlot === 0
                 ? "serving-player"
                 : "partner-player"}
             `}
@@ -43,10 +45,11 @@ export default function LeftTeamPanel({
         {/* Player 2 */}
         {leftPlayers[1] && (
           <div
+            key={teamId + ":1"}
             className={`
               player-badge
               court-${leftPlayers[1].court.toLowerCase()}
-              ${isServingPlayer(leftTeam, leftPlayers[1])
+              ${servingSlot === 1
                 ? "serving-player"
                 : "partner-player"}
             `}

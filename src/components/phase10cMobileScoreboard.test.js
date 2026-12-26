@@ -9,6 +9,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createScoringEngine } from "../logic/scoringEngine.js";
 import * as utility from "../utils/utility.js";
 import * as scoreboardView from "../utils/scoreboardView.js";
+import * as history from "../utils/rallyHistory.js";
+import { cancelledGame } from "../utils/matchCancellation.js";
+import { projectLive } from "../utils/publicProjections.js";
+import { getPrematchPayload } from "../utils/prematchData.js";
+import { startReview } from "../utils/startReview.js";
+import { setup, screen, dialog } from "../../security-tests/phase10nd-screen.mjs";
 
 // Exercise the actual scoreboard and team panels without mounting a browser
 // or any Firebase hooks. Only the unrelated center controls and popup are stubbed.
@@ -40,7 +46,6 @@ function propsFor(engine, overrides = {}) {
     device: { mode: "primary" },
     scoreboardRoute: true,
     score: engine.addPoint,
-    isServingPlayer: () => false,
     ...overrides,
   };
 }
@@ -203,16 +208,14 @@ test("referee screen chooses the mobile control layout independently of the reco
   assert.doesNotMatch(display, /scoreboard-control-grid/);
 });
 
-test("the actual public-live parent uses compact Scoreboard presentation for Admin/Viewer navigation but not dedicated Projector", () => {
-  const engine = createScoringEngine();
-  engine.startMatch();
+function projectorFor(game) {
   // Render the real ProjectorView parent with a confirmed public-match fixture.
   // Only data acquisition is stubbed; the parent chooses the layout prop itself.
   const noop = () => {};
   const Empty = () => null;
-  const projector = load("../pages/ProjectorView.jsx", {
+  return load("../pages/ProjectorView.jsx", {
     react: {
-      useState: initial => [initial === null ? engine.getState() : initial, noop],
+      useState: initial => [initial === null ? game : initial, noop],
       useEffect: noop,
       useRef: initial => ({ current: initial }),
     },
@@ -227,6 +230,12 @@ test("the actual public-live parent uses compact Scoreboard presentation for Adm
     "../utils/useUpdateGate": { useUpdateGuard: noop, useNavigationRisk: noop },
     "../utils/updateSafety": { displayUpdateReason: noop },
   }).default;
+}
+
+test("the actual public-live parent uses compact Scoreboard presentation for Admin/Viewer navigation but not dedicated Projector", () => {
+  const engine = createScoringEngine();
+  engine.startMatch();
+  const projector = projectorFor(engine.getState());
   const app = readFileSync(new URL("../App.jsx", import.meta.url), "utf8");
   assert.match(app, /<ProjectorView device=\{device\} recoveryScope=\{recoveryScope\} tabGranted=\{tabGranted\} projectorView=\{false\}/);
   assert.match(app, /case "projector":[\s\S]*?<ProjectorView device=\{device\} recoveryScope=\{recoveryScope\} tabGranted=\{tabGranted\} \/>/);
@@ -240,4 +249,128 @@ test("the actual public-live parent uses compact Scoreboard presentation for Adm
     assert.doesNotMatch(display, /scoreboard-control-grid/);
     assert.equal(scoringButtons(display).filter(markup => markup.includes("disabled")).length, 2);
   }
+});
+
+// 10N-B3 uses synthetic snapshots only. Registration protections stay active.
+function displayFixture(names = ["Roy", "Roy", "Roy", "Roy"]) {
+  const config = setup(15);
+  config.data.teams.records.forEach((team, i) => { team.players = names.slice(i * 2, i * 2 + 2); });
+  const e = createScoringEngine();
+  e.loadPrematchData(getPrematchPayload(config.data, config.tournament, "QF1"));
+  return { e, config };
+}
+
+function checkBadges(game, expectedSide, expectedSlot, hiddenProjector = false) {
+  const scoreboard = renderToStaticMarkup(createElement(layout, { game, scoreboardRoute: true, canScore: true }));
+  const projector = projectorFor(projectLive({ gameState: game }).gameState);
+  const display = renderToStaticMarkup(createElement(projector, { device: { mode: "projector", permissions: ["viewer"] } }));
+  if (hiddenProjector) assert.doesNotMatch(display, /player-badge/);
+  for (const markup of hiddenProjector ? [scoreboard] : [scoreboard, display]) {
+    const badges = [...markup.matchAll(/class="\s*player-badge\s+court-(left|right)\s+(serving|partner)-player\s*">([^<]*)</g)];
+    assert.equal(badges.length, 4);
+    badges.forEach(([, court, role, name], i) => {
+      const side = i < 2 ? "left" : "right";
+      const player = game.players[game.courtSides[side]][i % 2];
+      assert.equal(name, player.name);
+      assert.equal(court, player.court.toLowerCase());
+      assert.equal(role, side === expectedSide && i % 2 === expectedSlot ? "serving" : "partner");
+    });
+  }
+}
+
+for (const slot of [0, 1]) test(`10NB3 identical partners, only Player ${slot + 1} serves on both displays`, () => {
+  const { e } = displayFixture(["Roy", "Roy", "Das", "Maity"]);
+  if (slot) e.swapPlayers("teamA");
+  checkBadges(e.getState(), "left", slot);
+  e.startMatch();
+  checkBadges(e.getState(), "left", slot);
+  e.addPoint("left");
+  checkBadges(e.getState(), "left", slot);
+  e.addPoint("right");
+  checkBadges(e.getState(), "right", 1);
+  e.undo();
+  checkBadges(e.getState(), "left", slot);
+});
+
+test("10NB3 opposing names, distinct names and Swap Teams retain one serving badge", () => {
+  for (const names of [["Roy", "Das", "Roy", "Mia"], ["A", "B", "C", "D"]]) {
+    const { e } = displayFixture(names);
+    e.swapTeams();
+    e.setFirstServerTeam("teamB");
+    e.startMatch();
+    assert.equal(e.getState().prematch.teamBId, "Alpha");
+    checkBadges(e.getState(), "right", 0);
+    e.pauseMatch();
+    checkBadges(e.getState(), "right", 0);
+  }
+});
+
+const Review = load("./MatchReview.jsx", { "./MatchReview.css": {} }).default;
+function checkReview(details, game) {
+  const html = renderToStaticMarkup(createElement(Review, { details }));
+  for (const role of ["Server", "Receiver"]) {
+    assert.equal(html.split(" · " + role + "</b>").length, 2);
+    const side = details.court.find(item => item.role === role);
+    const team = game.courtSides[side.side];
+    assert.equal(team === game.server.team, role === "Server");
+    assert.equal(side.players.find(player => player.court === "RIGHT"), game.players[team].find(player => player.court === "RIGHT"));
+  }
+}
+
+test("10NB3 four identical names in initial review, mini-court, cancellation and restart", () => {
+  const { e, config } = displayFixture();
+  e.swapPlayers("teamB");
+  const game = e.getState();
+  checkReview(startReview(game, config.tournament, config.data), game);
+  e.startMatch();
+  e.addPoint("left");
+  const live = e.getState();
+  const d = history.getRallyDisplay(live.rallyHistory[0], history.getRallyRoster(live));
+  assert.equal(d.server, d.snapshot.players.teamA[0]);
+  assert.equal(d.receiver, d.snapshot.players.teamB[1]);
+  const Mini = load("./MiniCourt.jsx", { "../utils/rallyHistory": history }).default;
+  const html = renderToStaticMarkup(createElement(Mini, { ...d, serverSide: d.server.court }));
+  assert.equal(html.match(/receiver-cell/g)?.length, 1);
+  assert.equal(html.match(/server-cell/g)?.length, 1);
+  e.setFullState(cancelledGame(live, "fresh"));
+  checkBadges(e.getState(), "left", 1, true);
+  e.startMatch();
+  checkBadges(e.getState(), "left", 1);
+});
+
+test("10NB3 offline scoring and subsequent game confirmation retain identical-name slots", async () => {
+  const { e, config } = displayFixture();
+  e.startMatch();
+  const h = await screen({ ...config, initial: e.getState(), push: () => new Promise(() => {}) });
+  await h.offline();
+  await h.finishGame();
+  const review = await h.open();
+  checkReview(review.details, h.game());
+  dialog(review).confirm();
+  await h.settle();
+  assert.equal(h.game().started, true);
+  checkBadges(h.game(), "right", 0);
+  h.layout().score("left");
+  await h.settle();
+  assert.equal(h.game().score.teamB, 1);
+  checkBadges(h.game(), "left", 0);
+});
+
+test("10NB3 third-game side change moves the badge with its slot and completion clears it", () => {
+  const { e } = displayFixture();
+  for (let game = 1; game <= 3; game++) {
+    e.startMatch();
+    for (let i = 1; i <= 15; i++) {
+      e.addPoint(game === 3 && i > 8 ? "right" : "left");
+      if (game === 3 && i === 8) {
+        assert.deepEqual(e.getState().server, { team: "teamA", playerIndex: 0 });
+        checkBadges(e.getState(), "left", 0);
+        e.confirmThirdSetSwap();
+        checkBadges(e.getState(), "right", 0);
+      }
+    }
+    if (game < 3) e.clearLastSetResult();
+  }
+  assert.ok(e.getState().matchFinished);
+  checkBadges(e.getState(), null, null);
 });
