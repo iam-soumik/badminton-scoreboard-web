@@ -26,7 +26,7 @@ export default function MatchReview({ details, onBack, onConfirm }) {
             </div>)}
           </section>)}
         </div>
-        <p><strong>{details.points} points</strong> · Tournament {details.format} · Scheduled {details.scheduled}
+        <p><strong>{details.points} points</strong> · Tournament {details.format}{details.scheduled && ` · Scheduled ${details.scheduled}`}
           {details.points !== details.format && " · Match override"}</p>
         <p>Best of three. Win by two, capped at {short ? 21 : 30}. Change ends after each game and at {short ? 8 : 11} in Game 3.</p>
         <label><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /> I verified the players, positions, service and scoring format.</label>

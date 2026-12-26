@@ -2,7 +2,15 @@
 
 26 December 2026 · [Requirement traceability matrix](phase10nc-requirement-traceability-matrix.md) · [Updated B progress](phase10nb-account-match-corrections-progress.md)
 
-## Decision
+## Subsequent 10N-D verification · 26 December 2026
+
+**X-18 is closed locally. Tournament release remains NO-GO.** The corrected review allows an already authorized Primary to confirm Games 2 and 3 offline. Starting Game 1, restarting a cancelled fixture and cancelling a match still require online verification. The [remediation report](phase10nd-audit-remediation-report.md) lists all 37 extracted rows with their prior and current status. The [progress checklist](phase10nd-audit-remediation-progress.md) records the outstanding release gates.
+
+Seventeen automated evidence gaps and X-18 moved to verified. The current 309 rows comprise 176 verified, 110 manual pending, 4 automated pending, 3 partial, 7 unimplemented, 5 blocked, 2 deferred, 2 superseded and zero outstanding regressions. The four automated rows are 10H-05 and O-01 for one contention incident, O-02 for approval timing and O-03 for the reported duration. X-08 verifies the timer contract only. B3 remains subject to scope approval.
+
+The 232/232 focused application and 1/1 emulator results support this update. The expected consolidated inventory is 744. Neither these focused results nor the earlier 730 unique cases constitute a clean consolidated execution. The original findings, counts, line references and pre-fix comparison below remain the historical 10N-C record.
+
+## Original 10N-C decision
 
 **NO-GO for release or advancement to Phase 11. The requested feature set is incomplete.** B3 has no new player correction flow. B4 now prevents a previously possible offline transition between games. B1, B2 and B4 exist locally, with outstanding acceptance and test gaps. No deployment was attempted.
 

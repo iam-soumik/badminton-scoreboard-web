@@ -1,5 +1,14 @@
 # Phase 10N-B — Account and match corrections progress
 
+## 10N-D verification checkpoint · 26 December 2026
+
+- [x] B4 now permits mandatory review and explicit confirmation of Games 2 and 3 during an outage in an already authorized scoring session. X-18 is closed locally for 15 and 21 points. A new session cannot establish authority from cached data.
+- [x] B2 cancellation and the corrected Game 1 restart remain online-only. The emulator verified cancellation, restart, offline play and synchronization in one scenario.
+- [x] Reviewed B3 by stage. Existing team editing cannot prove same-person continuity. No B3 implementation, identity migration or new permission was introduced. B1 is unchanged.
+- [ ] Obtain owner decisions on B3 and contention risk. Complete real device, storage, speaker and mixed-client checks and a clean consolidated run of the final candidate.
+
+**NO-GO for release.** See [10N-D evidence and remaining requirements](phase10nd-audit-remediation-report.md) and [release checklist](phase10nd-audit-remediation-progress.md). The 10N-C regression below describes the earlier implementation.
+
 ## 10N-C verification checkpoint · 26 December 2026
 
 **NO-GO.** The [verification report](phase10nc-requirement-verification-report.md) and [matrix](phase10nc-requirement-traceability-matrix.md) qualify the implementation milestones below at `0a50b90`.

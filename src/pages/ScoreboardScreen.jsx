@@ -1,5 +1,5 @@
 import MatchReview from "../components/MatchReview";
-import { reviewStillCurrent, startReview } from "../utils/startReview";
+import { continuationMatches, reviewStillCurrent, startReview } from "../utils/startReview";
 import { auth } from "../firebase/auth";
 import { cancelMatch } from "../firebase/matchCancellation";
 import { cancellationReason, cancellationOutcome, restartSetup } from "../utils/matchCancellation";
@@ -453,7 +453,7 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
         const journal = journalRef.current;
         const verified = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites &&
           Boolean(currentDevice?._serverVerified && activeTournament?._serverVerified);
-        remoteRecoveryRef.current = { remoteGame, nextAuthority, verified };
+        remoteRecoveryRef.current = { remoteGame, nextAuthority, verified, fromCache: snap.metadata.fromCache };
         if (snap.metadata.fromCache && recoveryStageRef.current === "ready") recoveredWriteRef.current = true;
         if (tabGranted === true && !recoveryLoaded) return;
         if (tabGranted && journal?.get()?.pendingCancellation) {
@@ -934,27 +934,42 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
     const record = journal?.get();
     const current = store.getState().game;
     const remote = remoteRecoveryRef.current;
+    const owner = deviceRef.current;
     if (!canScore || !sessionActive.current || !primaryReady || recoveryStageRef.current !== "ready" ||
         !record || record.pendingCancellation || record.epoch !== authorityRef.current?.epoch ||
-        authorityRef.current.deviceId !== deviceId || !isPrimaryPullConfirmed(deviceRef.current, tournamentId) ||
-        !deviceRef.current?._serverVerified || !remote?.verified || tournamentError ||
-        verifiedLiveTournament !== tournamentId || navigator.onLine === false ||
+        !isCurrentPrimary({ device: { ...owner, id: deviceId }, deviceId, authority: authorityRef.current, tournamentId }) ||
+        !isPrimaryPullConfirmed(owner, tournamentId) || tournamentError ||
         journal.key !== recoveryKeyValue || record.scope.userId !== auth.currentUser?.uid ||
-        record.inFlight || record.resultOperation || pendingResultDeleteRef.current || resultWritePromiseRef.current ||
+        record.resultOperation || pendingResultDeleteRef.current || resultWritePromiseRef.current ||
         !["none","deleted"].includes(resultSyncStatus) || localSaveStatus !== "saved" ||
-        matchSyncRef.current?.sync.getStatus().state !== "synced" ||
-        current !== game || stateToken(current) !== stateToken(record.game) ||
+        current !== game || stateToken(current) !== stateToken(record.game)) return null;
+
+    const local = kind === "start" && [2, 3].includes(current.gameNumber) &&
+      (navigator.onLine === false || remote?.fromCache === true);
+    const queue = matchSyncRef.current?.sync.getStatus();
+    if (local) {
+      // A delayed publication is normal offline. Never treat a rejected
+      // owner, attempt or recovery lineage as a connectivity failure.
+      if (!queue || (queue.state === "failed" && !["unavailable", "deadline-exceeded"].includes(queue.error?.code)) ||
+          !["cached", "connected"].includes(liveReadStatus) ||
+          owner.deviceId !== deviceId || owner.userId !== record.scope.userId ||
+          record.key !== journal.key || recoveryKey(record.scope) !== journal.key ||
+          !continuationMatches(current, record, remote?.remoteGame)) return null;
+    } else if (!owner._serverVerified || !remote?.verified || verifiedLiveTournament !== tournamentId ||
+        navigator.onLine === false || record.inFlight || queue?.state !== "synced" ||
         record.baseline !== stateToken(remote.remoteGame)) return null;
-    const details = kind === "start" ? startReview(current, activeTournament, tournamentData.cache.read(tournamentId)) : null;
+    const details = kind === "start" ? startReview(current, activeTournament, tournamentData.cache.read(tournamentId), local) : null;
     if (kind === "start" ? !details || remote.remoteGame?.preparationSessionId !== game.preparationSessionId :
         cancellationReason(current) || journal.updateBlocked() || record.baseline !== stateToken(current)) return null;
-    return { kind, details, key: journal.key, epoch: record.epoch, generation: journal.generation(),
+    return { kind, local, details, key: journal.key, epoch: record.epoch, generation: journal.generation(),
       token: stateToken(current), baseline: record.baseline };
   }
 
   function openReview(kind) {
     const next = reviewFor(kind);
-    setNotice(next ? "" : "Verify match setup, Primary Pull, connectivity and synchronization, then try again.");
+    setNotice(next ? "" : kind === "start" && game.gameNumber > 1
+      ? "Wait for local recovery to save. Verify the current match, Primary and Pull before retrying. Reconnect if blocked."
+      : "Verify match setup, Primary Pull, connectivity and synchronization, then try again.");
     setReview(next);
   }
 
@@ -1172,8 +1187,10 @@ export default function ScoreboardScreen({ device, recoveryScope, tabGranted }) 
 
   const reviewInvalid = review && !reviewStillCurrent(review, {
     key: recoveryKeyValue, token: stateToken(game), epoch: liveAuthority?.epoch,
-    ready: canScore && liveReadStatus === "connected" && device?._serverVerified && !tournamentError,
-    details: review.details && startReview(game,activeTournament,tournamentData.data),
+    ready: canScore && !tournamentError && (review.local
+      ? ["cached", "connected"].includes(liveReadStatus)
+      : liveReadStatus === "connected" && device?._serverVerified),
+    details: review.details && startReview(game,activeTournament,tournamentData.data,review.local),
   });
   useEffect(() => {
     if (reviewInvalid) { setReview(null); setNotice("Setup or authority changed. Review again."); }
