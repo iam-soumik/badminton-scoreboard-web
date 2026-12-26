@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./phase8-fixture.mjs";
 import * as fs from "./phase8-firestore.mjs";
-import { pairEntries, matchIntegrityStep } from "../src/utils/registrationIntegrity.js";
+import { checkedRoster, pairEntries, matchIntegrityStep, verifyReferences } from "../src/utils/registrationIntegrity.js";
+import { operationErrorMessage } from "../src/utils/teamRegistration.js";
 import { getPrematchPayload } from "../src/utils/prematchData.js";
 import { createScoringEngine } from "../src/logic/scoringEngine.js";
 import { stateToken } from "../src/utils/durableRecovery.js";
@@ -104,16 +105,57 @@ test("10H direct schedule, live, completed and winner participant protection; re
     const t=f.prefix+"-active";
     await f.tournament.createTournament({id:t,name:t,teamCount:4,gameFormat:15});await f.tournament.setActiveTournament(t);
     for(const id of ["A","B","C","D"])await save(admin.db,t,{action:"create",teamId:id,input:input(id)});
-    // In parallel, one request attempts to schedule D and the other removes D.
-    const initial=await data(registration(admin,t)),dRecord=await data(team(admin,t,"D"));
-    const raceMatch=fs.writeBatch(ref.db);
     const raceData={round:"SF",label:"SF2",teamAId:"C",teamBId:"D",gameFormat:15};
-    raceMatch.set(schedule(ref,t,"SF2"),{...raceData,createdAt:fs.serverTimestamp()});
-    raceMatch.set(bracket(ref,t),matchIntegrityStep(null,[],"create","SF2",raceData));
-    const race=await Promise.allSettled([raceMatch.commit(),directMutation(admin,t,"D","delete",initial,dRecord)]);
-    assert.equal(race.filter(x=>x.status==="fulfilled").length,1);
-    if(race[0].status==="fulfilled")await f.schedule.saveTournamentMatch(t,{operation:"delete",matchId:"SF2"});
-    else await save(admin.db,t,{action:"create",teamId:"D",input:input("D")});
+    const snapshot=async()=>{
+      const [teams,matches,roster,guard]=await Promise.all([rows(admin,t,"teams"),rows(admin,t,"tournamentMatches"),
+        data(registration(admin,t)),data(bracket(admin,t))]);
+      checkedRoster({registrationIntegrityVersion:1,teamCount:4},teams,roster);
+      verifyReferences(matches,guard);
+      const assigned=matches.flatMap(m=>[m.teamAId,m.teamBId]);
+      assert.equal(new Set(assigned).size,assigned.length);
+      assert.ok(assigned.every(id=>teams.some(team=>team.id===id)));
+      return {teams,matches,roster,guard};
+    };
+    const scheduleBatch=(actor,guard)=>{
+      const batch=fs.writeBatch(actor.db);
+      batch.set(schedule(actor,t,"SF2"),{...raceData,createdAt:fs.serverTimestamp()});
+      batch.set(bracket(actor,t),matchIntegrityStep(guard,[],"create","SF2",raceData));
+      return batch.commit();
+    };
+    for(let attempt=1;attempt<=4;attempt++){
+      const before=await snapshot(), dRecord=await data(team(admin,t,"D"));
+      assert.equal(before.matches.length,0);
+      assert.equal(before.teams.length,4);
+      if(attempt===1){
+        await denied(scheduleBatch(viewer,before.guard));
+        await denied(directMutation(ref,t,"D","delete",before.roster,dRecord));
+        assert.deepEqual(await snapshot(),before);
+      }
+      const race=await Promise.allSettled([scheduleBatch(ref,before.guard),directMutation(admin,t,"D","delete",before.roster,dRecord)]);
+      const [scheduled,deleted]=race.map(r=>r.status==="fulfilled");
+      assert.ok(!(scheduled && deleted));
+      for(const r of race.filter(r=>r.status==="rejected")){
+        assert.ok(["permission-denied","aborted"].includes(r.reason.code),r.reason.message);
+        assert.match(operationErrorMessage(r.reason),/refresh/i);
+      }
+      const after=await snapshot();
+      assert.deepEqual(after.teams,before.teams.filter(team=>!deleted || team.id!=="D"));
+      if(!deleted)assert.deepEqual(after.roster,before.roster);
+      else assert.equal(after.roster.revision,before.roster.revision+1);
+      if(!scheduled){
+        assert.deepEqual(after.guard,before.guard);
+        assert.deepEqual(after.matches,[]);
+      }
+      if(deleted)await save(admin.db,t,{action:"create",teamId:"D",input:input("D")});
+      // A double denial must leave both guards untouched and allow a fresh schedule.
+      if(!scheduled)await f.schedule.saveTournamentMatch(t,{operation:"create",input:raceData});
+      const ready=await snapshot();
+      assert.equal(ready.matches.length,1);
+      assert.deepEqual(ready.matches[0],{...raceData,id:"SF2",createdAt:ready.matches[0].createdAt});
+      assert.deepEqual(ready.guard,matchIntegrityStep(before.guard,[],"create","SF2",raceData));
+      await f.schedule.saveTournamentMatch(t,{operation:"delete",matchId:"SF2"});
+      console.log("E2 schedule/delete",attempt,scheduled,deleted,"verified and released");
+    }
     await f.schedule.saveTournamentMatch(t,{operation:"create",input:{round:"SF",label:"SF1",teamAId:"A",teamBId:"B",gameFormat:15}});
     let guard=await data(bracket(admin,t));const old=await data(registration(admin,t));
     const a=await data(team(admin,t,"A")),b=await data(team(admin,t,"B"));

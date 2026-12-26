@@ -6,6 +6,7 @@ import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, sendEmail
 import { getFirestore, connectFirestoreEmulator, doc, setDoc, updateDoc, getDocFromServer, getDocsFromServer, collection, writeBatch, serverTimestamp, terminate, runTransaction, disableNetwork, enableNetwork } from "firebase/firestore";
 import { registerAccount } from "../src/firebase/accountRegistration.js";
 import { submitRegistration, manageAccount } from "../src/firebase/userManagement.js";
+import { operationErrorMessage } from "../src/utils/teamRegistration.js";
 import { projectLive } from "../src/utils/publicProjections.js";
 import { registerApprovedDevice } from "../src/utils/deviceRegistration.js";
 import { createScoringEngine } from "../src/logic/scoringEngine.js";
@@ -227,4 +228,57 @@ test("10G concurrent reciprocal Admin downgrade preserves an enabled Admin and a
   batch.update(own(actor,"appUsers"),{roles:["referee"],disabled:false,updatedAt:serverTimestamp(),updatedBy:actor.uid,lastAuditId:id,refereeRevokedAt:null});
   batch.set(doc(actor.db,"accountManagementAudit",id),{uid:actor.uid,actorUid:actor.uid,action:"update",previousRoles:["admin","referee"],previousDisabled:false,roles:["referee"],disabled:false,at:serverTimestamp()});
   await denied(batch.commit());
+});
+
+test("10NE2 independent Admin decisions preserve one request outcome and matching activation audit", {timeout:120000}, async()=>{
+  const admins=[await account("first-admin",["admin"]),await account("second-admin",["admin"])];
+  const approve={action:"approve",roles:["referee"]};
+  for(const [label,other] of [["same",approve],["opposite",{action:"reject"}],["different",{action:"approve",roles:["viewer"]}]]){
+    for(let i=0;i<2;i++){
+      const target=await account(label+i);
+      await verify(target);
+      await submitRegistration(target.db,target.user,"Applicant");
+      await assert.rejects(manageAccount(target.db,target.uid,target.uid,approve),/Admin authorization required|permission/i);
+      await denied(updateDoc(own(target,"userRegistrationRequests"),{status:"approved",reviewedBy:target.uid,reviewedAt:serverTimestamp()}));
+      const choices=i?[other,approve]:[approve,other];
+      const decide=(a,choice)=>manageAccount(a.db,a.uid,target.uid,choice);
+      const results=await Promise.allSettled(admins.map((a,j)=>decide(a,choices[j])));
+      const read=async a=>{
+        const get=async c=>(await getDocFromServer(doc(a.db,c,target.uid))).data();
+        const audits=(await getDocsFromServer(collection(a.db,"accountManagementAudit"))).docs
+          .filter(d=>d.data().uid===target.uid).map(d=>({id:d.id,...d.data()}));
+        return {request:await get("userRegistrationRequests"),profile:await get("appUsers"),audits};
+      };
+      const state=await read(admins[0]);
+      assert.deepEqual(await read(admins[1]),state);
+      const {request,profile,audits}=state;
+      const winner=admins.findIndex(a=>a.uid===request.reviewedBy);
+      assert.ok(winner>=0);
+      const rejected=choices[winner].action==="reject";
+      assert.equal(request.status,rejected?"rejected":"approved");
+      assert.equal(results[winner].value,rejected?"Registration rejected":"Registration approved");
+      if(rejected){
+        assert.equal(profile,undefined);
+        assert.deepEqual(audits,[]);
+      }else{
+        assert.equal(profile.disabled,false);
+        assert.equal(profile.approvedBy,request.reviewedBy);
+        assert.deepEqual(profile.roles,choices[winner].roles);
+        assert.equal(audits.length,1);
+        assert.equal(audits[0].id,profile.lastAuditId);
+        assert.equal(audits[0].action,"approve");
+        assert.equal(audits[0].actorUid,request.reviewedBy);
+        assert.deepEqual(audits[0].roles,profile.roles);
+      }
+      const loser=results[1-winner];
+      if(label==="same")assert.equal(loser.value,"Already approved");
+      else{
+        assert.equal(loser.status,"rejected");
+        assert.match(operationErrorMessage(loser.reason),/no longer pending|already approved|refresh/i);
+      }
+      assert.equal(await decide(admins[winner],choices[winner]),rejected?"Already rejected":"Already approved");
+      assert.deepEqual(await read(admins[1]),state);
+      console.log("E2 decisions",label,i,request.status,loser.value||operationErrorMessage(loser.reason));
+    }
+  }
 });
