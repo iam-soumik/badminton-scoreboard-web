@@ -1,5 +1,16 @@
 # Phase 10N-B — Account and match corrections progress
 
+## 10N-C verification checkpoint · 26 December 2026
+
+**NO-GO.** The [verification report](phase10nc-requirement-verification-report.md) and [matrix](phase10nc-requirement-traceability-matrix.md) qualify the implementation milestones below at `0a50b90`.
+
+- **B1** is implemented locally. The Auth emulator supports identity and registration continuity. Inbox, reauthentication and physical recovery checks remain open. Admin reset is explicitly deferred.
+- **B2** implements current effective score eligibility, durable intent, the mirrored revision and protected restart. The audit also checked live and paused 2–2 locally. Additional direct denial cases, parent workflow, real interruption, mixed clients and rules-first rollout remain open.
+- **B3** has no new implementation. The existing unreferenced Admin team editor provides no person identity guarantee. Slot correction remains a proposal. Scheduled, cancelled-but-selected, live and paused fixtures remain protected.
+- **B4** covers initial start, restart and Games 2 and 3. The handler comparison confirmed a loss of offline next-game start (X-18). Resolve the outage policy and verify parent side effects, devices and focus before acceptance.
+
+The latest inventory is 730 unique passing cases across runs, including 691/693 initially, 45/45 in the affected files and 37/37 emulator cases. A single clean final run remains outstanding. Historical pressure checks and the 10M operator’s 12/12 remain separate. The final paragraph below describes the earlier B1 baseline and original implementation work.
+
 ## B1 — Self-service password reset
 
 - [x] Kept Login → Forgot Password and normalized account-specific responses. Added confirmed Reset Password for the approved, signed-in profile using its verified Auth address.
